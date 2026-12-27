@@ -1,0 +1,492 @@
+--!strict
+-- Vida del mundo: faro, armas en exhibición, gaviotas, delfines, minas, niebla del final y las
+-- celebraciones que pide el servidor (FxEvent).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local Net = require(ReplicatedStorage.Shared.Net)
+local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
+local Audio = require(script.Parent.Parent.Controllers.Audio)
+local CameraController = require(script.Parent.Parent.Controllers.CameraController)
+local CombatText = require(script.Parent.Parent.Ui.CombatText)
+local Fx = require(script.Parent.Fx)
+local Kit = require(script.Parent.Parent.Ui.Kit)
+local Make = require(script.Parent.Make)
+local MonsterView = require(script.Parent.MonsterView)
+local WeaponModels = require(script.Parent.WeaponModels)
+
+local rgb = Color3.fromRGB
+local UP = Vector3.yAxis
+local A = CFrame.Angles
+local TAU = math.pi * 2
+
+local WorldView = {}
+local state: Instance
+
+type Piece = { Part: BasePart, Offset: CFrame }
+
+local function move(list: { Piece }, base: CFrame, parts: { BasePart }, frames: { CFrame })
+	for _, piece in list do
+		table.insert(parts, piece.Part)
+		table.insert(frames, base * piece.Offset)
+	end
+end
+
+-- Faro --------------------------------------------------------------------------------------------
+
+local lampGlow: Part? = nil
+local beams: { Part } = {}
+local lampOn = false
+local flare = 0
+
+local function setLamp(on: boolean, position: Vector3?)
+	lampOn = on
+	if on and position and not lampGlow then
+		local glow = Make.part(Make.Folder, Vector3.one * 5.4, CFrame.new(position), rgb(255, 244, 170), {
+			Shape = Enum.PartType.Ball,
+			Material = Enum.Material.Neon,
+		})
+		lampGlow = glow
+		Make.light(glow, rgb(255, 230, 140), 60, 1.1)
+		for _ = 1, 2 do
+			local beam = Make.part(Make.Folder, Vector3.new(7, 7, 260), CFrame.new(position), rgb(255, 246, 190), {
+				Material = Enum.Material.Neon,
+				Transparency = 0.72,
+			})
+			table.insert(beams, beam)
+		end
+		flare = 1
+	elseif not on and lampGlow then
+		lampGlow:Destroy()
+		lampGlow = nil
+		for _, beam in beams do
+			beam:Destroy()
+		end
+		table.clear(beams)
+	end
+end
+
+local function lampPosition(): Vector3?
+	local map = Workspace:FindFirstChild(GameConfig.Folders.Map)
+	local lamp = map and map:FindFirstChild("LuzFaro", true)
+	return if lamp and lamp:IsA("BasePart") then lamp.Position else nil
+end
+
+local function refreshLamp()
+	setLamp(state:GetAttribute("Lighthouse") == "On", lampPosition())
+end
+
+-- Armas en exhibición ----------------------------------------------------------------------------
+
+type Show = { Pedestal: BasePart, Pieces: { Piece }, Spin: number, Lift: number, Pose: CFrame }
+local shows: { [BasePart]: Show } = {}
+
+local function exhibit(pedestal: BasePart)
+	local id = pedestal:GetAttribute("Weapon")
+	if type(id) ~= "string" or shows[pedestal] then
+		return
+	end
+	local weapon = WeaponModels.create(id, true)
+	-- Con el atributo Show: pieza de vitrina, más grande y de pie.
+	local scale = pedestal:GetAttribute("Show") :: number?
+	if scale then
+		weapon.Model:ScaleTo(scale)
+	end
+	local center = weapon.Model:GetBoundingBox()
+	local size = weapon.Model:GetExtentsSize()
+	local list: { Piece } = {}
+	for _, part in weapon.Model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			table.insert(list, { Part = part, Offset = CFrame.new(center.Position):ToObjectSpace(part.CFrame) })
+		end
+	end
+	weapon.Model.Parent = Make.Folder
+	shows[pedestal] = {
+		Pedestal = pedestal,
+		Pieces = list,
+		Spin = math.random() * TAU,
+		Lift = (if scale then size.Z else size.Y) / 2 + 2.2,
+		Pose = if scale then A(math.pi / 2, 0, 0) else A(0, 0, 0.12),
+	}
+	-- La vitrina puede descargarse al alejarse y volver después.
+	pedestal.AncestryChanged:Connect(function()
+		weapon.Model.Parent = if pedestal:IsDescendantOf(Workspace) then Make.Folder else nil
+	end)
+	pedestal.Destroying:Once(function()
+		shows[pedestal] = nil
+		weapon.Model:Destroy()
+	end)
+end
+
+-- Gaviotas ---------------------------------------------------------------------------------------
+
+type Gull = {
+	Body: Part,
+	Left: Part,
+	Right: Part,
+	Beak: Part,
+	Radius: number,
+	Height: number,
+	Phase: number,
+	Speed: number,
+}
+local gulls: { Gull } = {}
+local flock = Vector3.zero
+
+local function hatchGulls()
+	for index = 1, 6 do
+		local white = rgb(255, 255, 255)
+		table.insert(gulls, {
+			Body = Make.part(
+				Make.Folder,
+				Vector3.new(0.9, 0.8, 2.6),
+				CFrame.new(0, -900, 0),
+				white,
+				{ Ellipsoid = true }
+			),
+			Left = Make.part(Make.Folder, Vector3.new(2.6, 0.16, 1), CFrame.new(0, -900, 0), rgb(214, 226, 240)),
+			Right = Make.part(Make.Folder, Vector3.new(2.6, 0.16, 1), CFrame.new(0, -900, 0), rgb(214, 226, 240)),
+			Beak = Make.part(Make.Folder, Vector3.new(0.25, 0.22, 0.6), CFrame.new(0, -900, 0), rgb(255, 160, 50)),
+			Radius = 34 + index * 9,
+			Height = 42 + (index * 17) % 34,
+			Phase = index * 0.9,
+			Speed = 0.24 + (index % 4) * 0.05,
+		})
+	end
+end
+
+-- Delfines ---------------------------------------------------------------------------------------
+
+local nextDolphin = 12
+
+local function dolphin(root: BasePart, side: number, delay: number)
+	local blue, pale = rgb(96, 170, 226), rgb(226, 242, 252)
+	local list: { Piece } = {}
+	local model = Instance.new("Model")
+	model.Name = "Delfin"
+	local function add(size: Vector3, offset: CFrame, color: Color3)
+		table.insert(list, {
+			Part = Make.part(model, size, CFrame.new(0, -900, 0), color, { Ellipsoid = true }) :: BasePart,
+			Offset = offset,
+		})
+	end
+	add(Vector3.new(2.6, 2.8, 8), CFrame.identity, blue)
+	add(Vector3.new(2.1, 1.8, 6.6), CFrame.new(0, -0.7, -0.2), pale)
+	add(Vector3.new(0.9, 0.8, 2.4), CFrame.new(0, -0.3, -4.4), blue)
+	add(Vector3.new(0.4, 2.2, 1.6), CFrame.new(0, 1.8, 0.6) * A(0.6, 0, 0), blue)
+	add(Vector3.new(4.4, 0.4, 1.4), CFrame.new(0, -0.6, -1.2) * A(0, 0, 0), blue)
+	add(Vector3.new(3.8, 0.4, 1.5), CFrame.new(0, 0, 4.4), blue)
+	model.Parent = Make.Folder
+	local age = -delay
+	local duration = 1.35
+	local wasUnder = true
+	Fx.run(function(dt)
+		age += dt
+		if age < 0 then
+			return nil
+		end
+		local t = age / duration
+		if t >= 1 or not root.Parent then
+			model:Destroy()
+			return true
+		end
+		local forward = root.CFrame.LookVector
+		local ahead = CFrame.lookAlong(root.Position, Vector3.new(forward.X, 0, forward.Z).Unit)
+		local position = (ahead * CFrame.new(side * 52, 0, 6 - t * 34)).Position
+		local y = -5 + math.sin(t * math.pi) * 17
+		local pitch = math.cos(t * math.pi) * 0.95
+		local parts: { BasePart }, frames: { CFrame } = {}, {}
+		move(list, CFrame.new(position.X, y, position.Z) * ahead.Rotation * A(pitch, 0, 0), parts, frames)
+		Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+		if (y < 0) ~= wasUnder then
+			wasUnder = y < 0
+			Fx.splash(Vector3.new(position.X, 0.3, position.Z), 0.7)
+		end
+		return nil
+	end)
+end
+
+-- Niebla del final -------------------------------------------------------------------------------
+
+-- Al final la bruma se acerca, pero el cielo sigue siendo claro. Es la niebla clásica de Lighting, no una
+-- Atmosphere: esa no se dibuja en todos los equipos, y con ella las islas lejanas no se verían azules.
+local CLEAR_FOG, FINAL_FOG = Lighting.FogEnd, 1900
+
+local function refreshSky()
+	local final = state:GetAttribute("Stage") == "Final"
+	TweenService:Create(Lighting, TweenInfo.new(6), { FogEnd = if final then FINAL_FOG else CLEAR_FOG }):Play()
+end
+
+-- Bruma donde acaba el mapa: tres telones anchos que se deshacen hacia arriba, cada uno más alto que el
+-- anterior. Roblox no dibuja un Beam a más de unos 1300 studs, así que de lejos esperan más cerca, casi
+-- transparentes, y van cuajando según te acercas.
+local FOG_TONES = { rgb(214, 222, 230), rgb(196, 208, 220), rgb(176, 192, 208) }
+local FOG_REACH, FOG_GAP = 1050, 90
+type Veil = { Holder: Part, Beam: Beam }
+local veils: { Veil } = {}
+
+local function refreshFog(eye: Vector3)
+	local first = RouteConfig.EndZ - 20
+	local gap = eye.Z - first
+	local thick = 1 - math.clamp((gap - 500) / 1200, 0, 1)
+	if thick <= 0 and #veils == 0 then
+		return
+	end
+	for row, tone in FOG_TONES do
+		local veil = veils[row]
+		if not veil then
+			local holder = Make.part(Make.Folder, Vector3.one, CFrame.identity, tone, { Transparency = 1 })
+			local beam = Instance.new("Beam")
+			beam.Attachment0 = Make.attachment(holder, CFrame.new(0, -6, 0))
+			beam.Attachment1 = Make.attachment(holder, CFrame.new(0, 90 + row * 60, 0))
+			beam.Color = ColorSequence.new(tone)
+			beam.Width0, beam.Width1 = 3200, 3200
+			beam.FaceCamera = true
+			beam.Segments = 12
+			beam.LightInfluence = 0
+			beam.Parent = holder
+			veil = { Holder = holder, Beam = beam }
+			veils[row] = veil
+		end
+		local z = math.max(first - row * FOG_GAP, eye.Z - FOG_REACH - row * 20)
+		veil.Holder.CFrame = CFrame.new(eye.X, 0, z)
+		veil.Beam.Enabled = thick > 0
+		veil.Beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1 - 0.95 * thick),
+			NumberSequenceKeypoint.new(0.35, 1 - 0.7 * thick),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+	end
+end
+
+-- Celebraciones y sustos que manda el servidor -----------------------------------------------------
+
+local on: { [string]: (...any) -> () } = {}
+
+function on.Blast(position: Vector3, radius: number)
+	Fx.explosion(position, radius, "Blast")
+end
+
+-- Mina de popa: vuela en arco hacia un tiburón y revienta donde esté al llegar.
+function on.Mine(from: Vector3, targetId: number, flight: number)
+	local part = Fx.take(Enum.PartType.Ball, rgb(62, 68, 92), Enum.Material.SmoothPlastic, 0)
+	part.Size = Vector3.one * 3.2
+	local spark = Fx.take(Enum.PartType.Ball, rgb(255, 90, 80), Enum.Material.Neon, 0)
+	spark.Size = Vector3.one * 1.3
+	Audio.play("Arpon", from, 0.7, 0.8)
+	local age, goal = 0, from
+	Fx.run(function(dt)
+		age += dt
+		local view = MonsterView.All[targetId]
+		if view then
+			goal = view.Center
+		end
+		local t = math.min(age / flight, 1)
+		local position = from:Lerp(goal, t) + UP * math.sin(t * math.pi) * 16
+		part.CFrame = CFrame.new(position)
+		spark.CFrame = CFrame.new(position + UP * 1.7)
+		if t >= 1 then
+			Fx.give(part)
+			Fx.give(spark)
+			return true
+		end
+		return nil
+	end)
+end
+
+function on.MineBoom(position: Vector3)
+	Fx.explosion(position, 20, "Mine")
+end
+
+function on.Chest(position: Vector3)
+	Audio.play("Cofre", position)
+	Fx.confetti(position + UP * 2, 46)
+	Fx.ring(position + UP, 2, 16, rgb(255, 230, 120), 0.7, 3)
+end
+
+function on.Fuel(position: Vector3, amount: number)
+	Audio.play("Repostar", position)
+	Fx.emit("Heart", position + UP * 3, 16)
+	CombatText.show(position + UP * 6, `+{math.floor(amount)} de combustible`, Kit.Colors.Green, 30, 1.6)
+end
+
+function on.Upgrade(position: Vector3)
+	Audio.play("Fiesta", position)
+	for index = 0, 3 do
+		task.delay(index * 0.16, Fx.confetti, position + Vector3.new(math.random(-12, 12), 9, math.random(-24, 20)), 30)
+	end
+end
+
+function on.Confetti(position: Vector3)
+	Audio.play("Fiesta", position)
+	Fx.confetti(position, 60)
+end
+
+function on.Bell(position: Vector3)
+	for index = 0, 2 do
+		task.delay(index * 0.75, function()
+			Audio.play("Campana", position)
+			Fx.ring(position, 2, 34, rgb(255, 236, 150), 0.9, 2)
+		end)
+	end
+	CameraController.shake(0.2)
+end
+
+function on.Quake(position: Vector3, strength: number)
+	CameraController.shakeFrom(position, strength, 700)
+	Audio.play("TragamaresRugido", position, 0.7, 0.8)
+	task.delay(0.5, CameraController.shakeFrom, position, strength * 0.8, 700)
+	task.delay(1, CameraController.shakeFrom, position, strength * 0.6, 700)
+end
+
+function on.Swallow(tower: Vector3)
+	Audio.play("TragamaresRugido", tower)
+	Audio.play("Pop", nil, 1.4, 0.45)
+	Fx.sphere(tower, 26, 0.5, rgb(255, 240, 150), 0.45, 0.1)
+	Fx.bits(tower, 40, {
+		Colors = { rgb(255, 240, 150), rgb(255, 255, 255) },
+		Speed = 40,
+		Up = 36,
+		Size = 0.8,
+		Life = 1.6,
+		Glow = true,
+	})
+	CameraController.shake(1)
+	CombatText.show(tower + UP * 12, "¡GLUP!", Kit.Colors.Yellow, 62, 1.8)
+end
+
+function on.Splash(position: Vector3, size: number)
+	Fx.splash(position, size)
+end
+
+-- Bucle -------------------------------------------------------------------------------------------
+
+local parts: { BasePart }, frames: { CFrame } = {}, {}
+local nextFog = 0
+
+local function step(dt: number)
+	local now = os.clock()
+	local camera = Workspace.CurrentCamera
+	local eye = camera.CFrame.Position
+	table.clear(parts)
+	table.clear(frames)
+
+	nextFog -= dt
+	if nextFog <= 0 then
+		nextFog = 0.2
+		refreshFog(eye)
+	end
+
+	-- Faro
+	local glow = lampGlow
+	if lampOn and glow then
+		flare = math.max(flare - dt * 0.7, 0)
+		local center = CFrame.new(glow.Position)
+		glow.Size = Vector3.one * (5.4 + math.sin(now * 6) * 0.3 + flare * 14)
+		for index, beam in beams do
+			table.insert(parts, beam)
+			table.insert(frames, center * A(0, now * 0.9 + index * math.pi, 0) * CFrame.new(0, 0, -132))
+		end
+	end
+
+	-- Exhibición
+	for _, show in shows do
+		if (show.Pedestal.Position - eye).Magnitude < 260 then
+			show.Spin += dt * 1.1
+			local base = CFrame.new(show.Pedestal.Position + UP * (show.Lift + math.sin(now * 1.8 + show.Spin) * 0.25))
+			move(show.Pieces, base * A(0, show.Spin, 0) * show.Pose, parts, frames)
+		end
+	end
+
+	-- Gaviotas: siempre rondando cerca de ti
+	local goal = Vector3.new(eye.X, 0, eye.Z)
+	flock = if (flock - goal).Magnitude > 700 then goal else flock:Lerp(goal, 1 - math.exp(-0.25 * dt))
+	for index, gull in gulls do
+		local angle = now * gull.Speed + gull.Phase
+		local position = flock
+			+ Vector3.new(
+				math.cos(angle) * gull.Radius,
+				gull.Height + math.sin(now * 0.7 + index) * 5,
+				math.sin(angle) * gull.Radius
+			)
+		local heading = Vector3.new(-math.sin(angle), math.cos(now * 0.7 + index) * 0.15, math.cos(angle))
+		local base = CFrame.lookAlong(position, heading) * A(0, 0, 0.35)
+		-- Aletea un rato y luego planea.
+		local gliding = math.sin(now * 0.5 + index * 1.7) > 0.2
+		local flap = if gliding then 0.12 + math.sin(now * 2) * 0.05 else math.sin(now * 11 + index) * 0.6
+		table.insert(parts, gull.Body)
+		table.insert(frames, base)
+		table.insert(parts, gull.Beak)
+		table.insert(frames, base * CFrame.new(0, 0, -1.5))
+		table.insert(parts, gull.Left)
+		table.insert(frames, base * CFrame.new(-0.35, 0.1, 0) * A(0, 0, -flap) * CFrame.new(-1.3, 0, 0))
+		table.insert(parts, gull.Right)
+		table.insert(frames, base * CFrame.new(0.35, 0.1, 0) * A(0, 0, flap) * CFrame.new(1.3, 0, 0))
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+	-- Delfines junto al barco cuando el mar está tranquilo
+	nextDolphin -= dt
+	if nextDolphin <= 0 then
+		nextDolphin = 14 + math.random() * 14
+		local _, boat = SimWorld.getBoat()
+		if
+			boat
+			and state:GetAttribute("Stage") == "Mar"
+			and state:GetAttribute("Music") ~= "Combate"
+			and boat.AssemblyLinearVelocity.Magnitude > 22
+			and (boat.Position - eye).Magnitude < 160
+		then
+			local side = if math.random() < 0.5 then 1 else -1
+			for index = 0, 2 do
+				dolphin(boat, side * (1 + index * 0.16), index * 0.32)
+			end
+		end
+	end
+end
+
+function WorldView.start()
+	state = ReplicatedStorage:WaitForChild("State")
+	hatchGulls()
+	state:GetAttributeChangedSignal("Lighthouse"):Connect(refreshLamp)
+	state:GetAttributeChangedSignal("Stage"):Connect(refreshSky)
+	refreshLamp()
+	refreshSky()
+
+	local map = Workspace:WaitForChild(GameConfig.Folders.Map)
+	local function check(item: Instance)
+		if item:IsA("BasePart") and string.sub(item.Name, 1, 9) == "Pedestal_" then
+			exhibit(item)
+		elseif item.Name == "LuzFaro" then
+			refreshLamp()
+		end
+	end
+	map.DescendantAdded:Connect(function(item)
+		task.defer(check, item)
+	end)
+	for _, item in map:GetDescendants() do
+		check(item)
+	end
+
+	Net.event("FxEvent").OnClientEvent:Connect(function(kind: string, ...)
+		local handler = on[kind]
+		if handler then
+			handler(...)
+		end
+	end)
+	RunService:BindToRenderStep("Mundo", Enum.RenderPriority.Camera.Value + 8, step)
+	task.spawn(function()
+		while true do
+			task.wait(18 + math.random() * 20)
+			Audio.play("Gaviotas", flock + UP * 40)
+		end
+	end)
+end
+
+return WorldView

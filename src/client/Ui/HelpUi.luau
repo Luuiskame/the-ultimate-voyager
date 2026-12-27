@@ -1,0 +1,363 @@
+--!strict
+-- Tarjeta de controles (H, cruceta arriba o su botón en táctil), los botones redondos de ayuda, música y bolsa,
+-- y, solo dentro de Studio, el panel de pruebas (P).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local Audio = require(script.Parent.Parent.Controllers.Audio)
+local Input = require(script.Parent.Parent.Controllers.Input)
+local BagUi = require(script.Parent.BagUi)
+local Hud = require(script.Parent.Hud)
+local Icons = require(script.Parent.Icons)
+local Kit = require(script.Parent.Kit)
+local Notices = require(script.Parent.Notices)
+
+local player = Players.LocalPlayer
+local C = Kit.Colors
+local make, label = Kit.make, Kit.label
+
+local HelpUi = {}
+
+local KEYBOARD = {
+	{ "W A S D", "Moverte" },
+	{ "SHIFT", "Correr" },
+	{ "ESPACIO", "Saltar · otra vez en el aire" },
+	{ "Q", "Dash (2 cargas)" },
+	{ "C / CTRL", "Deslizarte" },
+	{ "CLIC", "Atacar" },
+	{ "CLIC DER.", "Poder del arma" },
+	{ "R", "Recargar" },
+	{ "1-7 / RUEDA", "Cambiar de arma" },
+	{ "F", "Curarte" },
+	{ "B", "Bolsa: ordenar y soltar cosas" },
+	{ "E", "Usar" },
+	{ "M", "Música" },
+	{ "H", "Ver u ocultar esto" },
+}
+local GAMEPAD = {
+	{ "PALANCA", "Moverte · a fondo, correr" },
+	{ "A", "Saltar · otra vez en el aire" },
+	{ "B", "Dash (2 cargas)" },
+	{ "L1", "Deslizarte" },
+	{ "R2", "Atacar" },
+	{ "L2", "Poder del arma" },
+	{ "R1", "Recargar" },
+	{ "CRUCETA ◄ ►", "Cambiar de arma" },
+	{ "Y", "Curarte" },
+	{ "CRUCETA ▼", "Bolsa: ordenar y soltar cosas" },
+	{ "X", "Usar" },
+	{ "CRUCETA ▲", "Ver u ocultar esto" },
+	{ "SELECT", "Música" },
+}
+-- Con @, el icono de ese botón.
+local TOUCH = {
+	{ "PALANCA", "Moverte · a fondo, correr" },
+	{ "ARRASTRAR", "Mirar y apuntar" },
+	{ "FLECHA", "Saltar · otra vez en el aire" },
+	{ "@Dash", "Dash (2 cargas)" },
+	{ "@Slide", "Deslizarte" },
+	{ "@Fire", "Atacar · solo si apuntas" },
+	{ "@Power", "Poder del arma" },
+	{ "@Reload", "Recargar" },
+	{ "@Heal", "Curarte" },
+	{ "@Bag", "Bolsa: ordenar y soltar cosas" },
+	{ "ARMAS", "Toca una para cambiar" },
+	{ "CARTELES", "Tócalos para usar cosas" },
+	{ "@Music", "Música" },
+	{ "@Help", "Ver u ocultar esto" },
+}
+
+local screen: ScreenGui
+local help: Frame
+local helpScale: UIScale
+local rows: Frame
+local leaveButton: TextButton
+local closeButton: TextButton
+local bar: ScreenGui -- táctil: en la barra de arriba
+local menu: Frame -- teclado y mando: abajo a la izquierda
+type Set = { Help: Kit.Round, Music: Kit.Round, Bag: Kit.Round }
+local sets: { Set } = {}
+local DARK = Color3.fromRGB(58, 60, 66)
+local HEIGHT = 414
+local pinned = false -- abierta a propósito con H
+local dismissed = false
+
+local function fill()
+	for _, child in rows:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	local entries = if Input.isGamepad() then GAMEPAD elseif Input.isTouch() then TOUCH else KEYBOARD
+	for index, entry in entries do
+		local row = make("Frame", {
+			LayoutOrder = index,
+			Size = UDim2.new(1, 0, 0, 25),
+			BackgroundTransparency = 1,
+			Parent = rows,
+		})
+		local cap = make("Frame", {
+			Size = UDim2.fromOffset(104, 21),
+			BackgroundColor3 = Color3.fromRGB(236, 237, 240),
+			BorderSizePixel = 0,
+			Parent = row,
+		}, { Kit.corner(4) })
+		local icon = string.match(entry[1], "^@(%w+)")
+		if icon then
+			Icons.tint(Icons.create(icon, 18, { Parent = cap }), DARK)
+		else
+			label({
+				Size = UDim2.fromScale(1, 1),
+				Text = entry[1],
+				TextSize = 12,
+				TextColor3 = DARK,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Parent = cap,
+			})
+		end
+		label({
+			Position = UDim2.fromOffset(114, 0),
+			Size = UDim2.new(1, -114, 0, 22),
+			Text = entry[2],
+			TextSize = 17,
+			FontFace = Kit.BodyFont,
+			Parent = row,
+		})
+	end
+end
+
+local function refresh()
+	local voyage = player:GetAttribute("InVoyage") == true
+	-- En el lobby se muestra sola hasta que la cierres; en el viaje, solo si la pides.
+	local boarding = (player:GetAttribute("CrewId") :: number? or 0) ~= 0 -- ahí manda el panel de tripulación
+	local touch = Input.isTouch()
+	-- En el lobby acompaña desde la esquina, y se aparta si se abre un panel. En el viaje (y en táctil)
+	-- es un menú y va al centro.
+	local central = voyage or touch
+	local show = pinned
+	if not central then
+		show = not Input.MenuOpen and (pinned or not boarding and not dismissed)
+	end
+	local fit = Kit.baseScale(helpScale)
+	help.Visible = show
+	help.BackgroundTransparency = if central then 0.06 else 0.3
+	help.AnchorPoint = if central then Vector2.new(0.5, 0.5) else Vector2.new(0, 1)
+	help.Position = if central then UDim2.fromScale(0.5, 0.5) else UDim2.new(0, 18, 1, -14 - Hud.ROW * fit)
+	Input.setMenu("Ayuda", pinned and central)
+	bar.Enabled = touch
+	menu.Visible = not touch and not boarding
+	menu.Position = UDim2.new(0, 20, 1, -12 - 10 * fit)
+	local pad = Input.isGamepad()
+	for _, set in sets do
+		set.Bag.Button.Visible = voyage
+		Icons.set(set.Music.Icon, if Audio.MusicEnabled then "Music" else "MusicOff")
+	end
+	local keys = sets[2]
+	keys.Help.Key(if pad then "▲" else "H")
+	keys.Music.Key(if pad then "SELECT" else "M")
+	keys.Bag.Key(if pad then "▼" else "B")
+	closeButton.Visible = pinned and central
+	leaveButton.Visible = pinned and voyage
+	help.Size = UDim2.fromOffset(352, if pinned and voyage then HEIGHT + 50 else HEIGHT)
+end
+
+function HelpUi.toggle()
+	if pinned then
+		pinned = false
+	elseif help.Visible then
+		dismissed = true
+	else
+		pinned = true
+	end
+	refresh()
+	Kit.focus(if closeButton.Visible then closeButton else nil)
+end
+
+local function toggleMusic()
+	Notices.show(if Audio.toggleMusic() then "Música: sí" else "Música: no")
+	refresh()
+end
+
+-- Los tres botones de menú. En táctil van en la barra de arriba, junto a los de Roblox, sin nombre ni tecla.
+local function buildButtons(parent: Instance, size: number, step: number, topbar: boolean)
+	local function add(index: number, name: string, icon: string, onClick: () -> ()): Kit.Round
+		local round = Kit.round({ Name = name, Icon = icon, Size = size }, {
+			AnchorPoint = if topbar then Vector2.new(1, 0.5) else Vector2.new(0, 1),
+			Position = if topbar
+				then UDim2.new(1, -12 - (index - 1) * step, 0.5, 0)
+				else UDim2.new(0, (index - 1) * step, 1, 0),
+			Parent = parent,
+		}, onClick)
+		if topbar then
+			round.Name.Visible = false
+			round.Icon.Position = UDim2.fromScale(0.5, 0.5)
+		end
+		return round
+	end
+	table.insert(sets, {
+		Help = add(1, "Ayuda", "Help", HelpUi.toggle),
+		Music = add(2, "Música", "Music", toggleMusic),
+		Bag = add(3, "Bolsa", "Bag", BagUi.toggle),
+	})
+end
+
+local function buildMenus()
+	bar = Kit.screen("Barra", 40)
+	bar.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
+	buildButtons(bar, 40, 48, true)
+	menu = make("Frame", {
+		Name = "Menu",
+		AnchorPoint = Vector2.new(0, 1),
+		Size = UDim2.fromOffset(270, 74),
+		BackgroundTransparency = 1,
+		Parent = screen,
+	})
+	Kit.scaled(menu)
+	buildButtons(menu, 74, 95, false)
+end
+
+local function buildHelp()
+	help = Kit.panel({
+		Size = UDim2.fromOffset(352, HEIGHT),
+		BackgroundTransparency = 0.3,
+		Parent = screen,
+	})
+	helpScale = Kit.scaled(help)
+	label({
+		Position = UDim2.fromOffset(18, 10),
+		Size = UDim2.fromOffset(300, 26),
+		Text = "CONTROLES",
+		TextSize = 24,
+		FontFace = Kit.NumberFont,
+		Parent = help,
+	})
+	closeButton = Kit.close({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -8, 0, 6),
+		Visible = false,
+		Parent = help,
+	}, HelpUi.toggle)
+	rows = make("Frame", {
+		Position = UDim2.fromOffset(16, 42),
+		Size = UDim2.new(1, -32, 0, HEIGHT - 52),
+		BackgroundTransparency = 1,
+		Parent = help,
+	}, { Kit.list(Enum.FillDirection.Vertical, 1) })
+	leaveButton = Kit.button({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -12),
+		Size = UDim2.fromOffset(300, 40),
+		Text = "Abandonar el viaje",
+		TextSize = 17,
+		BackgroundColor3 = C.Red,
+		Visible = false,
+		Parent = help,
+	}, function()
+		pinned = false
+		refresh()
+		Net.event("VoyageAction"):FireServer("Leave")
+	end)
+	fill()
+	refresh()
+end
+
+-- Panel de pruebas (solo Studio) --------------------------------------------------------------------
+
+local function buildDev()
+	local remote = ReplicatedStorage:WaitForChild("DevCommand", 20) :: RemoteEvent?
+	if not remote then
+		return
+	end
+	local panel = Kit.panel({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -20, 0.5, -20),
+		Size = UDim2.fromOffset(252, 546),
+		Visible = false,
+		Parent = screen,
+	}, { Kit.padding(14, 12), Kit.list(Enum.FillDirection.Vertical, 7) })
+	Kit.scaled(panel)
+	label({
+		LayoutOrder = 0,
+		Size = UDim2.new(1, 0, 0, 40),
+		Text = `PRUEBAS <font size="14" color="#BCC0C8">solo en Studio · P</font>`,
+		TextSize = 18,
+		Parent = panel,
+	})
+	local options: { { any } } = {
+		{ "Ir a isla 1: Cangrejal", "Go", 2, C.Teal },
+		{ "Ir a isla 2: Selva Rebote", "Go", 3, C.Teal },
+		{ "Ir a isla 3: Volcancito", "Go", 4, C.Teal },
+		{ "Ir a la ciudad", "Go", 5, C.Teal },
+		{ "+2000 monedas", "Coins", nil, C.Yellow },
+		{ "Todas las armas", "Weapons", nil, C.Orange },
+		{ "Curaciones", "Items", nil, C.Green },
+		{ "Tanque lleno", "Fuel", nil, C.Green },
+		{ "Inmortal sí / no", "God", nil, C.Purple },
+		{ "Corona: oro, roja, ninguna", "Crown", nil, C.Pink },
+	}
+	local crowns = { "Gold", "Red" }
+	local crown = 0
+	for index, option in options do
+		Kit.button({
+			LayoutOrder = index,
+			Size = UDim2.new(1, 0, 0, 40),
+			Text = option[1],
+			TextSize = 14,
+			BackgroundColor3 = option[4],
+			Parent = panel,
+		}, function()
+			Audio.play("Click")
+			local value = option[3]
+			if option[2] == "Crown" then
+				crown = (crown + 1) % 3
+				value = crowns[crown]
+			end
+			remote:FireServer(option[2], value)
+			if option[2] == "Go" then
+				panel.Visible = false
+				Input.setMenu("Pruebas", false)
+			end
+		end)
+	end
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.P and not processed then
+			panel.Visible = not panel.Visible
+			Input.setMenu("Pruebas", panel.Visible)
+		end
+	end)
+end
+
+function HelpUi.start()
+	screen = Kit.screen("Ayuda", 12)
+	buildMenus()
+	buildHelp()
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.DPadUp then
+			HelpUi.toggle()
+		elseif input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.ButtonSelect then
+			toggleMusic()
+		end
+	end)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		fill()
+		refresh()
+	end)
+	player:GetAttributeChangedSignal("InVoyage"):Connect(function()
+		pinned = false
+		refresh()
+	end)
+	player:GetAttributeChangedSignal("CrewId"):Connect(refresh)
+	table.insert(Input.MenuChanged, refresh)
+	Kit.onResize(screen, refresh)
+	if RunService:IsStudio() then
+		task.spawn(buildDev)
+	end
+end
+
+return HelpUi

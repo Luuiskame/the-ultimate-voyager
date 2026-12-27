@@ -1,0 +1,938 @@
+--!strict
+-- Armas en las manos: sostenerlas, dispararlas, blandirlas y decidir a quién le diste.
+--
+-- La simulación decide CUÁNDO atacas (cadencia, munición...). Cada ataque sube el contador `Seq`
+-- del Humanoid; aquí lo vemos cambiar, dibujamos el ataque y, si es nuestro, calculamos los
+-- impactos y se los contamos al servidor para que los valide.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local SimInput = require(ReplicatedStorage.Shared.Simulation.SimInput)
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
+local WeaponSim = require(ReplicatedStorage.Shared.Simulation.WeaponSim)
+local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
+local Audio = require(script.Parent.Parent.Controllers.Audio)
+local CameraController = require(script.Parent.Parent.Controllers.CameraController)
+local Fx = require(script.Parent.Fx)
+local Input = require(script.Parent.Parent.Controllers.Input)
+local Make = require(script.Parent.Make)
+local MonsterView = require(script.Parent.MonsterView)
+local Projectiles = require(script.Parent.Projectiles)
+local Rigs = require(script.Parent.Rigs)
+local WeaponModels = require(script.Parent.WeaponModels)
+
+type Rig = Rigs.Rig
+type Stats = WeaponStats.Stats
+
+local rgb = Color3.fromRGB
+local UP = Vector3.yAxis
+local TAU = math.pi * 2
+local A = CFrame.Angles
+local Kind = WeaponSim.Kind
+local Bits = SimInput.Bits
+local HAND = A(math.pi / 2, 0, 0) -- la mano "apunta" con su -Y
+
+local WeaponView = {}
+-- (crítico, posición) cuando uno de tus golpes conecta
+WeaponView.Hit = {} :: { (crit: boolean) -> () }
+-- Lo que hay bajo la mira en este instante (lo usa la interfaz)
+WeaponView.Target = nil :: MonsterView.View?
+
+type Swing = { Kind: string, At: number, Time: number }
+type Held = {
+	Slot: number,
+	Id: string,
+	Weapon: WeaponModels.Weapon,
+	Weld: Weld,
+	Trail: Trail?,
+	RightTarget: Attachment,
+	LeftTarget: Attachment,
+	RightIK: IKControl?,
+	LeftIK: IKControl?,
+	Seq: number,
+	AttackAt: number,
+	Ready: number,
+	Kick: number,
+	KickSpeed: number,
+	Swing: Swing?,
+	EquipAt: number,
+	ReloadAt: number,
+	Reloading: boolean,
+	Hidden: boolean, -- ¿falta el arpón?
+	Rope: { Beam: Beam, Hook: Part, End: Attachment }?,
+	Slash: { Until: number, Hit: { [number]: boolean }, Seq: number, Stats: Stats }?,
+	Whirl: number, -- radianes girados en el trompo del hacha (0 = quieto)
+}
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function held(rig: Rig): Held?
+	return rig.Data.Held
+end
+
+-- Poses ------------------------------------------------------------------------------------------
+-- Posición de la mano en "brazos" respecto al hombro, y rotación del arma. Todo relativo a hacia
+-- dónde apuntas (Ready) o al cuerpo (Relaxed).
+
+type PoseDef = { At: Vector3, Turn: CFrame, Weight: number }
+type HoldDef = { Ready: PoseDef, Relaxed: PoseDef }
+
+local Holds: { [string]: HoldDef } = {
+	revolver = {
+		Ready = { At = Vector3.new(-0.2, 0.02, -0.94), Turn = CFrame.identity, Weight = 1 },
+		Relaxed = { At = Vector3.new(0.1, -0.6, -0.55), Turn = A(0.5, 0.1, 0), Weight = 0 },
+	},
+	trabuco = {
+		Ready = { At = Vector3.new(-0.34, -0.2, -0.5), Turn = CFrame.identity, Weight = 1 },
+		Relaxed = { At = Vector3.new(-0.1, -0.62, -0.32), Turn = A(0.35, 0.85, 0), Weight = 1 },
+	},
+	metralleta = {
+		Ready = { At = Vector3.new(-0.32, -0.16, -0.62), Turn = CFrame.identity, Weight = 1 },
+		Relaxed = { At = Vector3.new(-0.05, -0.6, -0.4), Turn = A(0.4, 0.8, 0), Weight = 1 },
+	},
+	arponera = {
+		Ready = { At = Vector3.new(-0.2, 0.02, -0.4), Turn = CFrame.identity, Weight = 1 },
+		Relaxed = { At = Vector3.new(-0.05, -0.62, -0.32), Turn = A(0.4, 0.85, 0), Weight = 1 },
+	},
+	sable = {
+		Ready = { At = Vector3.new(0.1, -0.3, -0.62), Turn = A(0.95, 0.35, 0), Weight = 1 },
+		Relaxed = { At = Vector3.new(0.28, -0.86, 0.18), Turn = A(-0.2, 2.75, 0), Weight = 1 },
+	},
+	ancla = {
+		Ready = { At = Vector3.new(0.05, -0.25, -0.55), Turn = A(1, 0.25, 0), Weight = 1 },
+		Relaxed = { At = Vector3.new(0.05, 0.02, -0.42), Turn = A(0.55, math.pi - 0.25, 0), Weight = 1 },
+	},
+	hacha = {
+		Ready = { At = Vector3.new(0.12, -0.3, -0.6), Turn = A(0.9, 0.3, 0), Weight = 1 },
+		-- En reposo va erguida y de plano: que se vea entera también desde la espalda.
+		Relaxed = {
+			At = Vector3.new(0.34, -0.9, -0.16),
+			Turn = A(0, 0, -0.14) * A(0, -0.95, 0) * A(1.24, 0, 0),
+			Weight = 1,
+		},
+	},
+}
+
+local GLOW_LOW, GLOW_HIGH = rgb(44, 140, 226), rgb(120, 214, 255)
+local WHIRL_SPEED = 15 -- radianes por segundo
+local WATER = rgb(96, 196, 255)
+-- Color del tajo y de la estela de cada arma cuerpo a cuerpo.
+local EDGES: { [string]: Color3 } = {
+	sable = rgb(170, 255, 246),
+	ancla = rgb(255, 224, 140),
+	hacha = rgb(150, 218, 255),
+}
+
+local function easeOut(t: number): number
+	return 1 - (1 - t) ^ 3
+end
+
+local function direction(yaw: number, pitch: number): Vector3
+	return Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
+end
+
+-- Devuelve posición de la mano (en brazos, desde el centro del pecho) y rotación del arma.
+local function swingPose(kind: string, t: number): (Vector3, CFrame)
+	local k = easeOut(math.clamp(t, 0, 1))
+	if kind == "derecha" or kind == "izquierda" then
+		local side = if kind == "derecha" then 1 else -1
+		local yaw = side * math.rad(118 - 225 * k)
+		local lead = yaw - side * 0.35
+		local along = direction(lead, 0.12)
+		return direction(yaw, 0) * 0.9 + UP * (0.12 - 0.3 * k),
+			CFrame.lookAlong(Vector3.zero, along) * A(0, 0, side * math.pi / 2)
+	elseif kind == "giro" then
+		local yaw = math.rad(62)
+		return direction(yaw, 0) * 0.98 - UP * 0.12,
+			CFrame.lookAlong(Vector3.zero, direction(yaw - 0.15, -0.05)) * A(0, 0, math.pi / 2)
+	elseif kind == "arriba" then
+		local pitch = math.rad(135 - 190 * k)
+		return direction(0.12, pitch) * 0.95,
+			CFrame.lookAlong(Vector3.zero, direction(0.05, pitch + 0.25), Vector3.zAxis * -1)
+	elseif kind == "estocada" then
+		return Vector3.new(0.05, 0, -1), A(0.02, 0, 0)
+	elseif kind == "subir" then
+		return Vector3.new(0.1, 1.1, 0.1), A(1.9, 0, 0)
+	else -- "caer"
+		return Vector3.new(0.05, 0.25, -0.95), A(-1.15, 0, 0)
+	end
+end
+
+local function clearHeld(rig: Rig)
+	local h = held(rig)
+	if not h then
+		return
+	end
+	rig.Data.Held = nil
+	rig.Data.Spin = 0
+	h.Weapon.Model:Destroy()
+	h.RightTarget:Destroy()
+	h.LeftTarget:Destroy()
+	if h.RightIK then
+		h.RightIK:Destroy()
+	end
+	if h.LeftIK then
+		h.LeftIK:Destroy()
+	end
+	if h.Rope then
+		h.Rope.Hook:Destroy()
+	end
+end
+
+local function reach(rig: Rig, hand: string, upper: string, target: Attachment): IKControl?
+	local effector, root = rig.Character:FindFirstChild(hand), rig.Character:FindFirstChild(upper)
+	if not effector or not root then
+		return nil
+	end
+	local control = Instance.new("IKControl")
+	control.Type = Enum.IKControlType.Transform
+	control.EndEffector = effector
+	control.ChainRoot = root
+	control.Target = target
+	control.SmoothTime = 0
+	control.Weight = 0
+	control.Parent = rig.Humanoid
+	return control
+end
+
+local function equip(rig: Rig, slot: number, previous: Held?)
+	clearHeld(rig)
+	local id = WeaponStats.idOfSlot(slot)
+	local hand = rig.RightHand
+	if not id or not hand then
+		return
+	end
+	local weapon = WeaponModels.create(id, false)
+	local weld = Instance.new("Weld")
+	weld.Part0, weld.Part1 = hand, weapon.Handle
+	weld.C0 = CFrame.new(0, -0.1, 0) * HAND:Inverse()
+	weld.Parent = weapon.Handle
+	weapon.Model.Parent = Make.Folder
+
+	local trail: Trail? = nil
+	if weapon.Edge0 and weapon.Edge1 then
+		local created = Instance.new("Trail")
+		created.Attachment0, created.Attachment1 = weapon.Edge0, weapon.Edge1
+		created.Color = ColorSequence.new(EDGES[id] or rgb(255, 255, 255))
+		created.Transparency = NumberSequence.new(0.25, 1)
+		created.Lifetime = 0.14
+		created.LightEmission = 0.7
+		created.LightInfluence = 0
+		created.Enabled = false
+		created.Parent = weapon.Handle
+		trail = created
+	end
+	local right = Make.attachment(rig.Root, CFrame.new(rig.RightShoulder), "ObjetivoDerecho")
+	local left = Make.attachment(rig.Root, CFrame.new(rig.LeftShoulder), "ObjetivoIzquierdo")
+	local now = os.clock()
+	local h: Held = {
+		Slot = slot,
+		Id = id,
+		Weapon = weapon,
+		Weld = weld,
+		Trail = trail,
+		RightTarget = right,
+		LeftTarget = left,
+		RightIK = reach(rig, "RightHand", "RightUpperArm", right),
+		LeftIK = if weapon.Left then reach(rig, "LeftHand", "LeftUpperArm", left) else nil,
+		Seq = if previous then previous.Seq else (rig.Humanoid:GetAttribute("Seq") :: number? or 0),
+		AttackAt = -9,
+		Ready = 0,
+		Kick = 0,
+		KickSpeed = 0,
+		Swing = nil,
+		EquipAt = now,
+		ReloadAt = 0,
+		Reloading = false,
+		Hidden = false,
+		Rope = nil,
+		Slash = nil,
+		Whirl = 0,
+	}
+	rig.Data.Held = h
+	if rig.IsLocal and previous then
+		Audio.play("Cambio")
+	end
+end
+
+-- Apuntar ----------------------------------------------------------------------------------------
+
+local function lookOf(rig: Rig): Vector3
+	if rig.IsLocal then
+		return CameraController.Aim.LookVector
+	end
+	local pitch = rig.Humanoid:GetAttribute("AimY") :: number? or 0
+	local forward = flat(rig.Root.CFrame.LookVector)
+	forward = if forward.Magnitude > 0.05 then forward.Unit else Vector3.new(0, 0, -1)
+	return (forward * math.sqrt(math.max(1 - pitch * pitch, 0)) + UP * pitch).Unit
+end
+
+-- Punto de partida del rayo: sobre la línea de la mira, a la altura del personaje.
+local function aimOrigin(rig: Rig, look: Vector3): Vector3
+	if not rig.IsLocal then
+		return rig.Root.Position + UP * 1.5
+	end
+	local camera = CameraController.Aim.Position
+	return camera + look * math.max((rig.Root.Position - camera):Dot(look), 0)
+end
+
+local function assistRadius(): number
+	if Input.isTouch() then
+		return 2.6
+	elseif Input.isGamepad() then
+		return 1.7
+	end
+	return 0.35
+end
+
+local function spreadLook(look: Vector3, degrees: number): Vector3
+	if degrees <= 0 then
+		return look
+	end
+	local radius = math.rad(degrees) * math.sqrt(math.random())
+	local angle = math.random() * TAU
+	return (CFrame.lookAlong(Vector3.zero, look) * A(math.sin(angle) * radius, math.cos(angle) * radius, 0)).LookVector
+end
+
+local function carriedVelocity(rig: Rig): Vector3
+	local _, boat = SimWorld.getBoat()
+	if boat and rig.Root:GetAttribute("OnBoat") == true then
+		return SimWorld.velocityAt(boat, rig.Root.Position)
+	end
+	return Vector3.zero
+end
+
+local function announce(crit: boolean)
+	for _, listener in WeaponView.Hit do
+		listener(crit)
+	end
+end
+
+local TRACERS: { [string]: Color3 } = {
+	revolver = rgb(255, 236, 150),
+	trabuco = rgb(255, 200, 110),
+	metralleta = rgb(255, 248, 190),
+}
+
+type Reports = { [number]: { Count: number, Crits: number, View: MonsterView.View } }
+
+local function bullets(rig: Rig, h: Held, stats: Stats, seq: number, count: number, degrees: number, range: number)
+	local look = lookOf(rig)
+	local origin = aimOrigin(rig, look)
+	local muzzle = h.Weapon.Muzzle.WorldPosition
+	local assist = if rig.IsLocal then assistRadius() else 0.35
+	local reports: Reports = {}
+	local color = TRACERS[h.Id] or rgb(255, 240, 180)
+	local dusted = 0
+	for index = 1, count do
+		local heading =
+			spreadLook(look, if count == 1 and index == 1 and stats.Id == "revolver" then degrees * 0.5 else degrees)
+		local wall = Workspace:Raycast(origin, heading * range, SimWorld.groundParams)
+		local limit = if wall then wall.Distance else range
+		local hit = MonsterView.raycast(origin, heading, limit, assist)
+		local finish = origin + heading * limit
+		if hit then
+			finish = hit.Point
+			local entry = reports[hit.View.Id]
+			if not entry then
+				entry = { Count = 0, Crits = 0, View = hit.View }
+				reports[hit.View.Id] = entry
+			end
+			entry.Count += 1
+			entry.Crits += if hit.Crit then 1 else 0
+			if entry.Count <= 2 then
+				Fx.emit("Spark", hit.Point, if hit.Crit then 7 else 4, if hit.Crit then rgb(255, 220, 90) else nil)
+			end
+		elseif wall then
+			dusted += 1
+			if dusted <= 5 then
+				Fx.emit("Dust", wall.Position, 2)
+				if dusted <= 2 then
+					Fx.bits(
+						wall.Position,
+						2,
+						{ Colors = { wall.Instance.Color }, Speed = 10, Up = 14, Size = 0.35, Life = 0.5 }
+					)
+				end
+			end
+		elseif finish.Y < 0 and origin.Y > 0 then
+			local water = origin + heading * (origin.Y / -heading.Y)
+			if index <= 2 then
+				Fx.emit("Foam", water, 3)
+			end
+		end
+		if index <= 6 then
+			Fx.tracer(muzzle, finish, color, if h.Id == "trabuco" then 0.2 else 0.3)
+		end
+	end
+	if not rig.IsLocal then
+		return
+	end
+	local list: { { number | boolean } } = {}
+	local critical = false
+	for id, entry in reports do
+		local crit = entry.Crits * 2 >= entry.Count
+		critical = critical or crit
+		table.insert(list, { id, entry.Count, crit })
+		MonsterView.react(entry.View, look, stats.Knockback * math.min(entry.Count, 5) * 0.6)
+	end
+	if #list > 0 then
+		Net.event("WeaponHit"):FireServer(seq, list)
+		announce(critical)
+		Audio.play(if critical then "Critico" else "Golpe", nil, if h.Id == "metralleta" then 0.6 else 1)
+	end
+end
+
+local function muzzleFlash(rig: Rig, h: Held, size: number)
+	local muzzle = h.Weapon.Muzzle.WorldPosition
+	Fx.flash(CFrame.lookAlong(muzzle, lookOf(rig)), size, rgb(255, 190, 80))
+end
+
+local function kick(rig: Rig, h: Held, amount: number)
+	h.KickSpeed += amount * 5
+	if rig.IsLocal then
+		CameraController.kick(amount)
+	end
+end
+
+-- Reporta golpes cuerpo a cuerpo una sola vez por bicho.
+local function meleeHits(
+	rig: Rig,
+	seq: number,
+	targets: { MonsterView.View },
+	look: Vector3,
+	force: number,
+	already: { [number]: boolean }?
+)
+	local list: { { number | boolean } } = {}
+	for _, view in targets do
+		if already and already[view.Id] then
+			continue
+		end
+		if already then
+			already[view.Id] = true
+		end
+		table.insert(list, { view.Id, 1, false })
+		local away = flat(view.Center - rig.Root.Position)
+		MonsterView.react(view, if away.Magnitude > 0.1 then away.Unit else flat(look), force)
+		Fx.emit("Spark", view.Center:Lerp(rig.Root.Position, 0.25), 9)
+		Fx.emit("Star", view.Center, 3, rgb(255, 255, 255))
+	end
+	if #list > 0 then
+		Net.event("WeaponHit"):FireServer(seq, list)
+		announce(force >= 40)
+		Audio.play("Golpe", nil, 1.2, if force >= 40 then 0.75 else 1.05)
+		if force >= 40 then
+			Audio.play("Critico", nil, 0.8, 0.7)
+		end
+		CameraController.shake(if force >= 40 then 0.42 else 0.2)
+	end
+end
+
+local function swing(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
+	local combo = stats.Combo[math.max(step, 1)]
+	local now = os.clock()
+	local duration = math.min(combo.Delay * 1.05, if combo.Swing == "giro" then 0.42 else 0.3)
+	h.Swing = { Kind = combo.Swing, At = now, Time = duration }
+	local heavy = h.Id == "ancla"
+	Audio.play(if heavy then "AnclaGiro" else "Tajo", rig.Root.Position, nil, if step == 3 then 0.8 else 1)
+	local color = EDGES[h.Id] or rgb(255, 255, 255)
+	local root = rig.Root
+	local look = lookOf(rig)
+	local pitch = math.asin(math.clamp(look.Y, -0.7, 0.7))
+	local function frame(): CFrame
+		local facing = flat(lookOf(rig))
+		facing = if facing.Magnitude > 0.05 then facing.Unit else flat(root.CFrame.LookVector)
+		return CFrame.lookAlong(root.Position + UP * 0.6, facing) * A(pitch * 0.8, 0, 0)
+	end
+	local radius = combo.Reach * 0.78
+	if combo.Swing == "arriba" then
+		Fx.slash(function()
+			return frame() * A(0, 0, math.pi / 2)
+		end, radius, 150, color, 0.24, 0)
+	elseif combo.Swing == "giro" then
+		Fx.slash(frame, radius, 350, color, 0.36, 0.06)
+	else
+		Fx.slash(frame, radius, combo.Arc + 20, color, 0.2, if combo.Swing == "derecha" then 0.28 else math.pi - 0.28)
+	end
+	if not rig.IsLocal then
+		return
+	end
+	CameraController.kick(if heavy then -1.6 else -0.6)
+	-- El golpe conecta a mitad del movimiento.
+	task.delay(if heavy then 0.11 else 0.045, function()
+		if root.Parent then
+			local facing = lookOf(rig)
+			meleeHits(
+				rig,
+				seq,
+				MonsterView.inArc(root.Position, facing, combo.Reach, combo.Arc),
+				facing,
+				combo.Knockback
+			)
+		end
+	end)
+end
+
+local function blast(seq: number, position: Vector3, radius: number, monster: MonsterView.View?)
+	Fx.explosion(position, radius, "Blast")
+	Net.event("WeaponBlast"):FireServer(seq, position, if monster then monster.Id else nil)
+	local struck = MonsterView.inRadius(position, radius)
+	for _, view in struck do
+		local away = flat(view.Center - position)
+		MonsterView.react(view, if away.Magnitude > 0.1 then away.Unit else UP, 40)
+	end
+	if #struck > 0 then
+		announce(monster ~= nil)
+		Audio.play("Critico")
+	end
+end
+
+local attack: { [number]: (Rig, Held, Stats, number, number) -> () } = {}
+
+attack[Kind.Primary] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
+	if stats.Kind == "Melee" then
+		swing(rig, h, stats, seq, step)
+	elseif stats.Kind == "Projectile" then
+		local look = lookOf(rig)
+		local origin = aimOrigin(rig, look)
+		local muzzle = h.Weapon.Muzzle.WorldPosition
+		-- Converge en el punto que marca la mira.
+		local wall = Workspace:Raycast(origin, look * stats.Range, SimWorld.groundParams)
+		local target = MonsterView.raycast(origin, look, if wall then wall.Distance else stats.Range, assistRadius())
+		local point = if target then target.Point elseif wall then wall.Position else origin + look * stats.Range
+		local heading = point - muzzle
+		heading = if heading.Magnitude > 5 and heading:Dot(look) > 0 then heading.Unit else look
+		muzzleFlash(rig, h, 1.5)
+		Fx.emit("Smoke", muzzle, 4)
+		Audio.play("Arpon", muzzle)
+		kick(rig, h, stats.Kick)
+		Projectiles.harpoon(
+			muzzle,
+			heading,
+			stats.ProjectileSpeed,
+			stats.Range,
+			carriedVelocity(rig),
+			if rig.IsLocal then assistRadius() else 0,
+			if rig.IsLocal
+				then function(position, monster)
+					blast(seq, position, stats.Radius, monster)
+				end
+				else nil
+		)
+	else
+		bullets(rig, h, stats, seq, stats.Pellets, stats.Spread, stats.Range)
+		muzzleFlash(rig, h, if h.Id == "trabuco" then 2.4 elseif h.Id == "metralleta" then 1 else 1.35)
+		Audio.play(
+			if h.Id == "revolver" then "Revolver" elseif h.Id == "trabuco" then "Trabuco" else "Metralleta",
+			h.Weapon.Muzzle.WorldPosition
+		)
+		if h.Id == "trabuco" then
+			Fx.emit("Smoke", h.Weapon.Muzzle.WorldPosition, 5)
+		end
+		kick(rig, h, stats.Kick)
+	end
+end
+
+attack[Kind.Alt] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
+	local alt = stats.Alt
+	local muzzle = h.Weapon.Muzzle.WorldPosition
+	if alt.Kind == "Fan" then
+		bullets(rig, h, stats, seq, 1, alt.Radius, alt.Range)
+		muzzleFlash(rig, h, 1.5)
+		Audio.play("Revolver", muzzle, 0.85, 1.12)
+		kick(rig, h, stats.Kick * 0.8)
+	elseif alt.Kind == "Blast" then
+		bullets(rig, h, stats, seq, stats.Pellets * math.max(step, 1), alt.Radius, alt.Range)
+		muzzleFlash(rig, h, 3.6)
+		Fx.emit("Smoke", muzzle, 10, nil, 1.5)
+		Fx.emit("Fire", muzzle, 9)
+		Audio.play("TrabucoDoble", muzzle)
+		kick(rig, h, stats.Kick * 1.7)
+		if rig.IsLocal then
+			CameraController.shake(0.4)
+			CameraController.punch(8)
+		end
+	elseif alt.Kind == "Duck" then
+		local look = lookOf(rig)
+		local velocity = look * alt.Speed + UP * 20 + carriedVelocity(rig)
+		kick(rig, h, 2.4)
+		Projectiles.duck(
+			muzzle,
+			velocity,
+			if rig.IsLocal
+				then function(position, monster)
+					blast(seq, position, alt.Radius, monster)
+					Fx.bits(position, 16, {
+						Colors = { rgb(255, 222, 70), rgb(255, 250, 220) },
+						Speed = 26,
+						Up = 34,
+						Size = 0.6,
+						Life = 1.3,
+						Gravity = 45,
+					})
+				end
+				else nil
+		)
+	elseif alt.Kind == "Grapple" then
+		Audio.play("Gancho", muzzle)
+		kick(rig, h, 2)
+		if rig.IsLocal then
+			CameraController.punch(10)
+		end
+	elseif alt.Kind == "DashSlash" then
+		h.Swing = { Kind = "estocada", At = os.clock(), Time = alt.Range / alt.Speed + 0.12 }
+		h.Slash = { Until = os.clock() + alt.Range / alt.Speed + 0.05, Hit = {}, Seq = seq, Stats = stats }
+		Audio.play("TajoRelampago", rig.Root.Position)
+		Fx.emit("Star", rig.Root.Position, 10, rgb(150, 255, 245))
+		if rig.IsLocal then
+			CameraController.punch(16)
+		end
+	elseif alt.Kind == "Slam" then
+		Audio.play("AnclaGiro", rig.Root.Position, 1, 0.8)
+		Fx.emit("Dust", rig.Root.Position - UP * 2.5, 10, nil, 1.5)
+	elseif alt.Kind == "Whirl" then
+		-- Un golpe por vuelta: `step` cuenta las vueltas.
+		local root = rig.Root
+		Audio.play("AnclaGiro", root.Position, 0.8, 1.25 + step * 0.05)
+		Fx.slash(function()
+			return CFrame.new(root.Position + UP * 0.4) * A(0, step * 1.7, 0)
+		end, alt.Radius * 0.72, 330, WATER, 0.3, 0.05, true)
+		Fx.emit("Foam", root.Position - UP * 1.5, 3, rgb(200, 238, 255), 1.4)
+		if rig.IsLocal then
+			CameraController.shake(0.1)
+			meleeHits(rig, seq, MonsterView.inRadius(root.Position, alt.Radius), lookOf(rig), alt.Knockback)
+		end
+	end
+end
+
+attack[Kind.Impact] = function(rig: Rig, h: Held, stats: Stats, _seq: number, _step: number)
+	local alt = stats.Alt
+	local ground = rig.Root.Position - UP * 2.6
+	h.Swing = { Kind = "caer", At = os.clock(), Time = 0.3 }
+	Fx.explosion(ground, alt.Radius, "Slam")
+	Fx.ring(ground + UP * 0.4, 2, alt.Radius * 1.5, rgb(120, 230, 235), 0.5, 3)
+	Audio.play("Anclazo", ground)
+	if rig.IsLocal then
+		CameraController.shake(0.85)
+		CameraController.kick(-4)
+		local struck = MonsterView.inRadius(ground, alt.Radius)
+		for _, view in struck do
+			MonsterView.react(view, UP, 40)
+		end
+		if #struck > 0 then
+			announce(true)
+		end
+	end
+end
+
+-- Cuerda del gancho ------------------------------------------------------------------------------
+
+local function rope(rig: Rig, h: Held)
+	local untilTime = rig.Root:GetAttribute("GrapUntil") :: number? or 0
+	if untilTime <= 0 or h.Id ~= "arponera" then
+		if h.Rope then
+			h.Rope.Hook:Destroy()
+			h.Rope = nil
+		end
+		return
+	end
+	local anchor = rig.Root:GetAttribute("GrapPos")
+	if typeof(anchor) ~= "Vector3" then
+		return
+	end
+	local point = anchor
+	if rig.Root:GetAttribute("GrapBoat") == true then
+		local _, boat = SimWorld.getBoat()
+		if boat then
+			point = boat.CFrame:PointToWorldSpace(anchor)
+		end
+	end
+	local line = h.Rope
+	if not line then
+		local hook = Make.part(Make.Folder, Vector3.one * 1.1, CFrame.new(point), rgb(255, 208, 74), {
+			Shape = Enum.PartType.Ball,
+			Material = Enum.Material.Neon,
+		})
+		local finish = Make.attachment(hook, CFrame.identity)
+		local beam = Instance.new("Beam")
+		beam.Attachment0, beam.Attachment1 = h.Weapon.Muzzle, finish
+		beam.Width0, beam.Width1 = 0.35, 0.35
+		beam.FaceCamera = true
+		beam.Color = ColorSequence.new(rgb(255, 240, 200))
+		beam.LightInfluence = 0.2
+		beam.Segments = 1
+		beam.Transparency = NumberSequence.new(0)
+		beam.Parent = hook
+		line = { Beam = beam, Hook = hook, End = finish }
+		h.Rope = line
+		Fx.emit("Spark", point, 10)
+	end
+	(line :: any).Hook.CFrame = CFrame.new(point)
+end
+
+-- Bucle ------------------------------------------------------------------------------------------
+
+local function hold(rig: Rig, h: Held, now: number, dt: number)
+	local root = rig.Root
+	local poses = Holds[h.Id]
+	local buttons = root:GetAttribute("InHeld") :: number? or 0
+	local pressing = bit32.btest(buttons, Bits.Fire) and not bit32.btest(buttons, Bits.Menu)
+	local wantsReady = pressing or now - h.AttackAt < 1.3 or h.Reloading
+	local rate = if wantsReady then 22 else 5
+	h.Ready += ((if wantsReady then 1 else 0) - h.Ready) * (1 - math.exp(-rate * dt))
+
+	-- Muelle del retroceso
+	local step = math.min(dt, 1 / 30)
+	h.KickSpeed += (-h.Kick * 320 - h.KickSpeed * 24) * step
+	h.Kick += h.KickSpeed * step
+
+	local arm = rig.Arm
+	local shoulder = rig.RightShoulder
+	local look = root.CFrame:VectorToObjectSpace(lookOf(rig))
+	local aim = CFrame.lookAlong(Vector3.zero, look)
+	local ready, relaxed = poses.Ready, poses.Relaxed
+
+	-- El hombro de referencia baja y se inclina con el cuerpo (deslizarse, etc.).
+	local readyAt = shoulder + aim:VectorToWorldSpace(ready.At * arm)
+	local relaxedAt = shoulder + relaxed.At * arm
+	local bob = math.sin(now * 9) * math.clamp(root.AssemblyLinearVelocity.Magnitude / 60, 0, 1) * 0.12 * (1 - h.Ready)
+	local position = relaxedAt:Lerp(readyAt, h.Ready) + UP * bob
+	local rotation = relaxed.Turn:Lerp(aim.Rotation * ready.Turn, h.Ready)
+	local weight = relaxed.Weight + (ready.Weight - relaxed.Weight) * h.Ready
+
+	-- Golpes cuerpo a cuerpo
+	local spin = 0
+	local current = h.Swing
+	if current then
+		local t = (now - current.At) / current.Time
+		if t >= 1 then
+			h.Swing = nil
+		else
+			local yawed = flat(look)
+			local facing =
+				CFrame.lookAlong(Vector3.zero, if yawed.Magnitude > 0.05 then yawed.Unit else Vector3.new(0, 0, -1))
+			local tilt = facing * A(math.asin(math.clamp(look.Y, -0.6, 0.6)) * 0.7, 0, 0)
+			local at, turn = swingPose(current.Kind, t)
+			local chest = Vector3.new(shoulder.X * 0.35, shoulder.Y - 0.1, 0)
+			position = chest + tilt:VectorToWorldSpace(at * arm)
+			rotation = tilt.Rotation * turn
+			weight = 1
+			if current.Kind == "giro" then
+				spin = -easeOut(t) * TAU
+			end
+		end
+	end
+	-- Trompo: gira mientras dure y, al acabar, completa la vuelta para no dar un tirón.
+	if (rig.Humanoid:GetAttribute("SpinUntil") :: number? or 0) > 0 then
+		h.Whirl += WHIRL_SPEED * dt
+	elseif h.Whirl > 0 then
+		local goal = math.ceil(h.Whirl / TAU) * TAU
+		h.Whirl += WHIRL_SPEED * 0.8 * dt
+		if h.Whirl >= goal then
+			h.Whirl = 0
+		end
+	end
+	if h.Whirl > 0 then
+		local at, turn = swingPose("giro", 0)
+		position = Vector3.new(shoulder.X * 0.35, shoulder.Y - 0.1, 0) + at * arm
+		rotation = turn
+		weight = 1
+		spin = -h.Whirl
+	end
+	local slam = root:GetAttribute("Slam") :: number? or 0
+	if h.Id == "ancla" and slam ~= 0 then
+		local at, turn = swingPose(if slam == 1 then "subir" else "caer", 0)
+		position = Vector3.new(0, shoulder.Y, 0) + at * arm
+		rotation = turn
+		weight = 1
+	end
+	rig.Data.Spin = spin
+	if spin ~= 0 then
+		local turned = A(0, spin, 0)
+		position = turned:VectorToWorldSpace(position)
+		rotation = turned * rotation
+	end
+
+	-- El hacha se mece apenas en la mano y su grabado late como el agua.
+	local glow = h.Weapon.Glow
+	if glow then
+		local calm = 1 - h.Ready
+		rotation *= A(math.sin(now * 1.5) * 0.045 * calm, 0, math.sin(now * 1.1 + 1) * 0.06 * calm)
+		glow.Color = GLOW_LOW:Lerp(GLOW_HIGH, if h.Whirl > 0 then 1 else 0.5 + math.sin(now * 1.8) * 0.5)
+	end
+
+	-- Sacar el arma: sube desde la cadera con un giro.
+	local drawing = math.clamp((now - h.EquipAt) / 0.2, 0, 1)
+	if drawing < 1 then
+		position += UP * -(1 - easeOut(drawing)) * arm * 0.8
+		rotation *= A((1 - drawing) * 1.6, 0, 0)
+	end
+	-- Recargar: el arma baja y da vueltas.
+	if h.Reloading then
+		local t = now - h.ReloadAt
+		position += UP * -0.14 * arm
+		if h.Id == "revolver" then
+			rotation *= A(t * 15, 0, 0)
+		else
+			rotation *= A(0.55 + math.sin(t * 13) * 0.12, 0, math.sin(t * 8) * 0.25)
+		end
+	end
+	-- Retroceso
+	rotation *= A(math.rad(math.clamp(h.Kick, -40, 60)) * 1.6, 0, 0)
+	position -= rotation.LookVector * math.clamp(h.Kick, -10, 30) * 0.02
+
+	-- Nadando se guarda la pose salvo que estés atacando.
+	local swimming = rig.Humanoid:GetState() == Enum.HumanoidStateType.Swimming
+	if swimming then
+		weight *= h.Ready
+	end
+
+	local along = position - shoulder
+	along = if along.Magnitude > 0.05 then along.Unit else Vector3.new(0, 0, -1)
+	local handFrame = CFrame.lookAlong(position, along, if math.abs(along.Y) > 0.98 then Vector3.zAxis else UP) * HAND
+	h.RightTarget.CFrame = handFrame
+	if h.RightIK then
+		h.RightIK.Weight = weight
+		h.RightIK.Enabled = weight > 0.01
+	end
+	-- La muñeca sigue al brazo; el arma, al objetivo.
+	local free = CFrame.new(0, -0.1, 0) * HAND:Inverse()
+	local locked = CFrame.new(0, -0.1, 0) * (handFrame.Rotation:Inverse() * rotation)
+	h.Weld.C0 = free:Lerp(locked, weight)
+
+	local leftSpot = h.Weapon.Left
+	if h.LeftIK and leftSpot then
+		local grip = (rotation + position) * leftSpot.CFrame
+		local reachLeft = grip.Position - rig.LeftShoulder
+		local toward = if reachLeft.Magnitude > 0.05 then reachLeft.Unit else Vector3.new(0, 0, -1)
+		h.LeftTarget.CFrame = CFrame.lookAlong(
+			grip.Position,
+			toward,
+			if math.abs(toward.Y) > 0.98 then Vector3.zAxis else UP
+		) * HAND
+		local both = if h.Id == "ancla" then (if h.Swing ~= nil or slam ~= 0 then 1 else h.Ready * 0.6) else weight
+		h.LeftIK.Weight = both
+		h.LeftIK.Enabled = both > 0.01
+	end
+
+	if h.Trail then
+		h.Trail.Enabled = h.Swing ~= nil or slam == 2 or h.Whirl > 0
+	end
+	-- El arpón puesto solo se ve si hay uno cargado.
+	if #h.Weapon.Loaded > 0 then
+		local empty = (rig.Humanoid:GetAttribute("Mag" .. h.Slot) :: number? or 0) <= 0
+		if empty ~= h.Hidden then
+			h.Hidden = empty
+			for _, part in h.Weapon.Loaded do
+				part.Transparency = if empty then 1 else 0
+			end
+		end
+	end
+end
+
+local emptyAt = 0
+
+local function step(rig: Rig, now: number, dt: number)
+	local humanoid = rig.Humanoid
+	local slot = humanoid:GetAttribute("Slot") :: number? or 0
+	local h = held(rig)
+	if slot > 0 and (not h or h.Slot ~= slot) then
+		equip(rig, slot, h)
+		h = held(rig)
+	end
+	if not h then
+		return
+	end
+	local item = WeaponSim.item(rig.Player, slot)
+	local stats = WeaponStats.resolve(h.Id, item)
+
+	-- Ataques nuevos (si la predicción retrocede, no se repiten).
+	local seq = humanoid:GetAttribute("Seq") :: number? or 0
+	local ahead = (seq - h.Seq) % 100000
+	if ahead > 0 and ahead < 50000 then
+		local shot = humanoid:GetAttribute("Shot") :: number? or 10
+		local kind, comboStep = shot // 10, shot % 10
+		for index = math.max(1, ahead - 2), ahead do
+			local handler = attack[kind]
+			if handler then
+				handler(rig, h, stats, (h.Seq + index) % 100000, comboStep)
+			end
+		end
+		h.Seq = seq
+		h.AttackAt = now
+	end
+
+	local reloading = (humanoid:GetAttribute("ReloadEnd") :: number? or 0) > 0
+	if reloading ~= h.Reloading then
+		h.Reloading = reloading
+		h.ReloadAt = now
+		if reloading and rig.IsLocal then
+			Audio.play("Recarga", nil, 1, math.clamp(1 / stats.ReloadTime, 0.8, 1.3))
+		end
+	end
+
+	rope(rig, h)
+	hold(rig, h, now, dt)
+
+	-- Tajo relámpago: golpea a todo lo que atraviesa.
+	local slash = h.Slash
+	if slash then
+		if now > slash.Until then
+			h.Slash = nil
+		else
+			Fx.emit("Star", rig.Root.Position, 1, rgb(150, 255, 245))
+			if rig.IsLocal then
+				local struck = MonsterView.inRadius(rig.Root.Position, slash.Stats.Alt.Radius)
+				if #struck > 0 then
+					meleeHits(rig, slash.Seq, struck, lookOf(rig), 45, slash.Hit)
+				end
+			end
+		end
+	end
+
+	if rig.IsLocal then
+		CameraController.FaceCamera = now - h.AttackAt < 0.8
+			or bit32.btest(rig.Root:GetAttribute("InHeld") :: number? or 0, Bits.Fire)
+		-- Clic en seco
+		local pressing = bit32.btest(rig.Root:GetAttribute("InHeld") :: number? or 0, Bits.Fire)
+		local dry = stats.Mag > 0 and (humanoid:GetAttribute("Mag" .. slot) :: number? or 0) <= 0 and not reloading
+		if pressing and dry and now > emptyAt then
+			emptyAt = now + 0.35
+			Audio.play("Vacio")
+		end
+		-- ¿Qué hay bajo la mira?
+		local look = lookOf(rig)
+		local range = if stats.Kind == "Melee" then stats.Combo[1].Reach else stats.Range
+		local origin = aimOrigin(rig, look)
+		local wall = Workspace:Raycast(origin, look * range, SimWorld.groundParams)
+		local under = MonsterView.raycast(origin, look, if wall then wall.Distance else range, assistRadius())
+		WeaponView.Target = if under then under.View else nil
+	end
+end
+
+function WeaponView.start()
+	table.insert(Rigs.Removed, clearHeld)
+	RunService:BindToRenderStep("Armas", Enum.RenderPriority.Camera.Value + 6, function(dt)
+		local now = os.clock()
+		local eye = Workspace.CurrentCamera.CFrame.Position
+		for _, rig in Rigs.All do
+			if rig.IsLocal or (rig.Root.Position - eye).Magnitude < 450 then
+				step(rig, now, dt)
+			elseif held(rig) then
+				clearHeld(rig)
+			end
+		end
+		if not Rigs.All[Players.LocalPlayer] then
+			WeaponView.Target = nil
+			CameraController.FaceCamera = false
+		end
+	end)
+end
+
+return WeaponView
