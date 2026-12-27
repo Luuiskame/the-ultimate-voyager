@@ -18,6 +18,8 @@ local Boat = {}
 
 Boat.Model = nil :: Model?
 Boat.Root = nil :: BasePart?
+-- Alguien quiere echar combustible en la caldera (lo atiende Loot).
+Boat.OnFeed = nil :: ((Player) -> ())?
 
 local UPGRADES = { "Turret", "Spikes", "Mines", "Engine", "Tank" }
 
@@ -37,7 +39,13 @@ function Boat.dockFrame(stop: RouteConfig.Stop): CFrame
 	)
 end
 
-local function wireHelm(model: Model)
+local function wire(model: Model)
+	local feed = model:FindFirstChild("EcharCombustible", true) :: ProximityPrompt
+	feed.Triggered:Connect(function(player)
+		if Boat.OnFeed then
+			Boat.OnFeed(player)
+		end
+	end)
 	local prompt = model:FindFirstChild("TomarTimon", true) :: ProximityPrompt
 	prompt.Triggered:Connect(function(player)
 		local root = Boat.Root
@@ -63,7 +71,7 @@ function Boat.spawn(stop: RouteConfig.Stop)
 	end
 	model.Parent = Workspace:WaitForChild(GameConfig.Folders.Boats)
 	Boat.Model, Boat.Root = model, root
-	wireHelm(model)
+	wire(model)
 end
 
 function Boat.remove()

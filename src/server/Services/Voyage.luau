@@ -16,6 +16,7 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local StoryConfig = require(ReplicatedStorage.Shared.Config.StoryConfig)
+local Bag = require(ReplicatedStorage.Shared.Bag)
 local BoatSim = require(ReplicatedStorage.Shared.Simulation.BoatSim)
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
 local World = require(script.Parent.Parent.World)
@@ -289,6 +290,8 @@ end
 
 local function reachSafePort(index: number)
 	safeIndex = index
+	-- Qué armas vende la armería: las de este puerto y las de los anteriores.
+	State.set("Checkpoint", RouteConfig.Stops[index].Checkpoint or 0)
 	State.set("SafeStop", RouteConfig.Stops[index].Name)
 	State.set("Lifebuoys", math.max(State.get("Lifebuoys") or 0, GameConfig.Respawn.Lifebuoys))
 end
@@ -311,7 +314,7 @@ local function island(mine: number, stop: Stop): boolean
 		local carrying = false
 		local reference = dockPoint(stop)
 		for _, player in aliveMembers() do
-			if (player:GetAttribute("CarryFuel") :: number? or 0) > 0 then
+			if Bag.count(player, "barril") > 0 then
 				carrying = true
 			end
 			local root = Profiles.root(player)
@@ -319,13 +322,14 @@ local function island(mine: number, stop: Stop): boolean
 				reference = root.Position
 			end
 		end
-		local barrel = Loot.nearestBarrel(stop.Id, reference)
+		local barrel = Loot.nearestBarrel(stop, reference)
 		if carrying or not barrel then
 			State.objective(text, BoatConfig.FuelTank, true)
 		else
 			State.objective(text, barrel + Vector3.new(0, 5, 0))
 		end
-		return Loot.FuelDelivered >= goal or passed(stop, 110)
+		local full = Boat.number("Fuel") >= Boat.number("FuelMax") - 1
+		return Loot.FuelDelivered >= goal or (Loot.FuelDelivered > 0 and full) or passed(stop, 110)
 	end)
 	if not ok then
 		return false
@@ -619,7 +623,7 @@ local function wipe(reason: string)
 	State.set("Lifebuoys", GameConfig.Respawn.Lifebuoys)
 	for index, player in Voyage.members() do
 		player:SetAttribute("Coins", math.floor(Profiles.coins(player) * (1 - GameConfig.Respawn.WipeCoinPenalty)))
-		player:SetAttribute("CarryFuel", 0)
+		Items.take(player, "barril", math.huge)
 		respawning[player] = nil
 		task.spawn(Spawner.at, player, stopSpawn(stop, index))
 	end
@@ -633,6 +637,15 @@ local function wipe(reason: string)
 	end
 end
 
+-- Los barriles son de todos: si quien los lleva se va, aparecen en cubierta. (Al desconectarse ya no hay
+-- personaje, así que no se sabe dónde estaba.)
+local function leaveBarrels(player: Player)
+	local deck = Boat.spawnFrame(1)
+	if deck then
+		Items.dropAll(player, "barril", deck.Position)
+	end
+end
+
 local function onDeath(player: Player)
 	if respawning[player] or wiping then
 		return
@@ -640,7 +653,7 @@ local function onDeath(player: Player)
 	respawning[player] = true
 	local root = Profiles.root(player)
 	if root then
-		Loot.dropFuel(player, root.Position)
+		Items.dropAll(player, "barril", root.Position)
 	end
 	State.noticeAll(Voyage.members(), `{player.DisplayName} se fue a pique`, "Danger")
 	task.wait(0.3)
@@ -727,6 +740,7 @@ local function begin(crew: number)
 	State.set("Lifebuoys", GameConfig.Respawn.Lifebuoys)
 	State.set("SafeStop", home.Name)
 	State.set("SafeCity", nil)
+	State.set("Checkpoint", 0)
 	guide(nil)
 	Boss.hide()
 	Boat.spawn(home)
@@ -802,6 +816,7 @@ function Voyage.leave(player: Player)
 	if not player:GetAttribute("InVoyage") or player:GetAttribute("Traveling") then
 		return
 	end
+	leaveBarrels(player)
 	goHome({ player })
 	Voyage.crewChanged()
 	if #Voyage.members() == 0 then
@@ -944,6 +959,7 @@ function Voyage.start()
 	Players.PlayerRemoving:Connect(function(player)
 		respawning[player] = nil
 		if player:GetAttribute("InVoyage") then
+			leaveBarrels(player)
 			player:SetAttribute("InVoyage", false)
 			Voyage.crewChanged()
 			if #Voyage.members() == 0 then

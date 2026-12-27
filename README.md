@@ -20,6 +20,10 @@ El archivo `.rbxlx` se vuelve a generar con cada `rojo build`: lo que construyas
 
 **Panel de pruebas:** dentro de Studio, pulsa `P` para saltar a cualquier isla, darte monedas, armas o curaciones, llenar el tanque, probarte las coronas o hacerte inmortal. No existe en el juego publicado.
 
+**Modo dueño:** quien publica el juego lo tiene todo gratis y desde el principio, y en Studio lo tiene quien lo prueba. Para jugar como lo hará todo el mundo (dificultad, precios), apágalo en el panel de pruebas.
+
+**En móvil:** es donde está casi todo el público, así que prueba ahí cada cambio. En Studio, el [Device Simulator](https://create.roblox.com/docs/studio/device-simulator) (la barra que hay encima de la vista 3D) imita la pantalla y los controles de un teléfono. Si no te sale, actívalo en **File → Beta Features → New Device Simulator**. No imita lo rápido que es el teléfono: para eso hace falta uno de verdad.
+
 **Controles:** `H` los muestra dentro del juego (en mando, cruceta arriba; en táctil, el botón `?`).
 
 ## Lobby y viajes
@@ -39,7 +43,7 @@ El lobby es un servidor público. Al zarpar, cada tripulación pasa a un **servi
 Nada de esto está hecho todavía: hay que tener el juego publicado para poder crearlo.
 
 1. **Viajes aparte:** no hay que activar nada. El máximo de jugadores por servidor vale a la vez para el lobby y para los viajes, así que tiene que ser 6 o más. Compruébalo con dos grupos zarpando a la vez.
-2. **Hacha:** crea un pase (Creator Hub → Monetization → Passes) y pega su ID en `Pass`, en `LobbyShopConfig.luau`. Con 0 se enseña, pero no se vende.
+2. **Armas de pago:** crea 11 pases de 800 Robux, uno por arma (Creator Hub → Monetization → Passes), y pega sus ID en `PASSES`, en `LobbyShopConfig.luau`. Con 0, el arma se enseña pero no se vende.
 3. **Coronas:** crea dos insignias y pega sus ID en `Badge`, en `TrophyConfig.luau`. Falta quien las entregue: cuando exista el final, `Trophies.award(player, "Gold")` o `"Red"`.
 
 ## Agentes para conversar
@@ -70,10 +74,15 @@ Cada comando abre una conversación directa con ese agente. Desde una sesión no
 | Ajustar un arma, un bicho, un precio o la velocidad | El archivo que toque en `src/shared/Config` |
 | Cambiar diálogos u objetivos | `StoryConfig.luau` |
 | Cambiar lo que cura o cuánto cabe en la bolsa | `ItemConfig.luau` |
+| Cambiar el precio de un arma o en qué ciudad se vende | `Price` y `Checkpoint`, en `WeaponConfig.luau` |
+| Cambiar lo que dan los cofres de las islas | `Chest`, en `RouteConfig.luau` |
+| Cambiar cómo se ve una moneda, una poción o lo que venden las tiendas | `shared/LootModels.luau`: vale para el suelo, la bolsa y las tiendas |
+| Cambiar cómo se ve un personaje | `client/View/NpcModels.luau`: vale para el mundo y para su retrato |
+| Hacer el juego más fácil o más difícil | `Tiers`, en `MonsterConfig.luau` |
 | Cambiar lo que hay dentro de las casas | `HouseLoot`, en `GameConfig.luau` |
 | Cambiar cuántos bichos salen en el mar | `Encounters`, en `RouteConfig.luau` |
 | Dibujar otro icono para un botón | `client/Ui/Icons.luau` |
-| Añadir algo a la tienda del lobby | `LobbyShopConfig.luau`: rellena uno de los huecos con `Soon = true`. Si es un arma, va también en `WeaponConfig.luau` con `Pass` igual a su `Id` |
+| Añadir un arma | `WeaponConfig.luau` (también en `Order`) y su dibujo en `client/View/WeaponModels.luau`. Sale sola en la armería de su puerto y en la tienda del lobby; para venderla por Robux, su pase va en `PASSES`, en `LobbyShopConfig.luau`. Un poder que no exista todavía se programa en `Simulation/WeaponSim.luau` y `Services/Combat.luau` |
 | Dar nombre y aspecto al mini jefe | `Name` en `MonsterConfig.luau` (`minijefe`) y un modelo `assets/Monstruos/minijefe.rbxm` |
 | Activar un accesorio de arma | `UpgradeConfig.luau` (`Available = true`) y venderlo en `ShopConfig.luau`. Falta programar la compra (`Kind = "Attachment"`) en `Services/Shop.luau` |
 | Añadir una isla | Una entrada en `RouteConfig.luau` y su archivo en `World/Islands` (o un modelo en `assets/Islas`) |

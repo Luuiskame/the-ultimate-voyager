@@ -59,12 +59,12 @@ local function build()
 	panel = Kit.panel({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -24),
-		Size = UDim2.fromOffset(700, 326),
+		Size = UDim2.fromOffset(700, 336),
 		BackgroundTransparency = 0.06,
 		Visible = false,
 		Parent = screen,
 	})
-	fit = Kit.scaled(panel)
+	fit = Kit.scaled(panel, nil, nil, Vector2.new(700, 400))
 	titleText = label({
 		Position = UDim2.fromOffset(26, 10),
 		Size = UDim2.new(1, -52, 0, 34),
@@ -133,7 +133,7 @@ local function build()
 	end
 	sizeRow = make("Frame", {
 		Position = UDim2.fromOffset(26, 198),
-		Size = UDim2.new(1, -52, 0, 46),
+		Size = UDim2.new(1, -52, 0, 52),
 		BackgroundTransparency = 1,
 		Parent = panel,
 	}, { Kit.list(Enum.FillDirection.Horizontal, 9, nil, Enum.VerticalAlignment.Center) })
@@ -147,7 +147,7 @@ local function build()
 	for size = 1, GameConfig.MaxCrew do
 		sizeButtons[size] = Kit.button({
 			LayoutOrder = size,
-			Size = UDim2.fromOffset(58, 42),
+			Size = UDim2.fromOffset(64, 52),
 			Text = tostring(size),
 			BackgroundColor3 = C.InkSoft,
 			Parent = sizeRow,
@@ -159,7 +159,7 @@ local function build()
 	launchButton = Kit.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(330, 56),
+		Size = UDim2.fromOffset(330, 60),
 		Text = "¡ZARPAR!",
 		TextSize = 30,
 		FontFace = Kit.NumberFont,

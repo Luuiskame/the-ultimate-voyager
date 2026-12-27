@@ -98,6 +98,7 @@ end
 function CombatText.start()
 	RunService:BindToRenderStep("Textos", Enum.RenderPriority.Last.Value + 1, function(dt)
 		local camera = Workspace.CurrentCamera
+		local origin = screen.AbsolutePosition -- en un teléfono con muesca no es la esquina que mide la cámara
 		for index = #entries, 1, -1 do
 			local entry = entries[index]
 			entry.Age += dt
@@ -110,7 +111,7 @@ function CombatText.start()
 			end
 			entry.Velocity *= math.exp(-3.4 * dt)
 			entry.Position += entry.Velocity * dt
-			local point, visible = camera:WorldToViewportPoint(entry.Position)
+			local point, visible = camera:WorldToScreenPoint(entry.Position)
 			entry.Label.Visible = visible
 			if visible then
 				local t = entry.Age / entry.Life
@@ -120,7 +121,7 @@ function CombatText.start()
 					else 1.35 - math.min((entry.Age - 0.08) / 0.1, 1) * 0.35
 				local near = math.clamp(70 / math.max(point.Z, 1), 0.55, 1.25)
 				entry.Label.TextSize = math.max(entry.Size * pop * near, 8)
-				entry.Label.Position = UDim2.fromOffset(point.X, point.Y)
+				entry.Label.Position = UDim2.fromOffset(point.X - origin.X, point.Y - origin.Y)
 				local fade = math.clamp((t - 0.65) / 0.35, 0, 1)
 				entry.Label.TextTransparency = fade
 				local outline = entry.Label:FindFirstChildOfClass("UIStroke")

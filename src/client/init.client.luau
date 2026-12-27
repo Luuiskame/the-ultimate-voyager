@@ -30,6 +30,7 @@ for _, module in
 		View.MonsterView,
 		View.WeaponView,
 		View.CrownView,
+		View.NpcView,
 		View.DropView,
 		View.BoatView,
 		View.BossView,

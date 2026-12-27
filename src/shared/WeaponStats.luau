@@ -14,6 +14,10 @@ function WeaponStats.idOfSlot(slot: number): string?
 	return WeaponConfig.Order[slot]
 end
 
+function WeaponStats.slotOf(id: string): number
+	return WeaponConfig.Weapons[id].Slot
+end
+
 function WeaponStats.base(id: string): Stats?
 	return WeaponConfig.Weapons[id]
 end
@@ -39,6 +43,9 @@ local function apply(stats: any, modifier: UpgradeConfig.Modifier)
 			stats.Alt.Damage *= factor
 			for _, step in stats.Combo do
 				step.Damage *= factor
+			end
+			if stats.Chain then
+				stats.Chain.Damage *= factor
 			end
 		end
 	end

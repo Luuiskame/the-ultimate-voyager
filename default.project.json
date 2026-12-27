@@ -21,7 +21,8 @@
         "CharacterJumpPower": 58,
         "CharacterWalkSpeed": 28,
         "CharacterMaxSlopeAngle": 75,
-        "EnableMouseLockOption": false
+        "EnableMouseLockOption": false,
+        "DevTouchCameraMovementMode": "Classic"
       },
       "StarterPlayerScripts": {
         "Client": {

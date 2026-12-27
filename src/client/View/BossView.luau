@@ -1,5 +1,6 @@
 --!strict
--- El Tragamares, dibujado con piezas. Diseño provisional: para usar el modelo definitivo pon un
+-- El Tragamares, dibujado con piezas: una mole de piel de pizarra, percebes y colmillos de hueso. Diseño
+-- provisional: para usar el modelo definitivo pon un
 -- Model llamado "Tragamares" en Assets/Jefe (PrimaryPart, mirando a -Z, unos 100 studs de largo).
 -- El servidor dice qué hace (atributos Boss* en State); aquí se calcula cómo se ve.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,12 +15,16 @@ local Make = require(script.Parent.Make)
 local rgb = Color3.fromRGB
 local UP = Vector3.yAxis
 local A = CFrame.Angles
-local ROUND = { Ellipsoid = true, Shadow = true } :: Make.Look
-local SOFT = { Ellipsoid = true } :: Make.Look
-local BALL = { Shape = Enum.PartType.Ball } :: Make.Look
+local at, v3 = CFrame.new, Vector3.new
+local M = Enum.Material
+local ROCK = { Material = M.Slate, Shadow = true } :: Make.Look
+local HIDE = { Material = M.Leather } :: Make.Look
+local FANG = { Material = M.Slate, Shape = Enum.PartType.Wedge } :: Make.Look
+local GLOWING = { Material = M.Neon } :: Make.Look
 
-local PURPLE, DEEP, LILAC = rgb(112, 72, 196), rgb(72, 44, 140), rgb(206, 178, 255)
-local GLOW = rgb(255, 226, 110)
+local HULL, SHADE, PALE = rgb(84, 66, 114), rgb(60, 49, 84), rgb(146, 134, 156)
+local BONE, INK = rgb(212, 202, 178), rgb(24, 22, 30)
+local GLOW, DIM_GLOW = rgb(172, 104, 34), rgb(116, 62, 18) -- luz de faro en la panza (el Neon sale más claro)
 -- De la boca (lo que sigue la trayectoria) al centro del cuerpo.
 local BODY_FROM_MOUTH = CFrame.new(0, 9, 40)
 
@@ -82,87 +87,81 @@ local function build()
 	created.Name = "Tragamares"
 	model = created
 
-	-- Cuerpo
-	add(body, Vector3.new(46, 38, 82), CFrame.new(0, 0, 0), PURPLE, ROUND)
-	table.insert(belly, add(body, Vector3.new(39, 28, 70), CFrame.new(0, -7.5, 1), LILAC, SOFT))
-	add(body, Vector3.new(47, 27, 48), CFrame.new(0, 5, -27), PURPLE, ROUND)
-	add(body, Vector3.new(40, 15, 40), CFrame.new(0, -4, -31), rgb(64, 18, 72), SOFT) -- garganta
-	for index = 0, 6 do
-		local angle = (index - 3) * 0.33
-		local at = CFrame.new(0, 0.5, -27) * A(0, angle, 0) * CFrame.new(0, -4.4, -21.5)
-		add(body, Vector3.new(3.8, 6.5, 2.6), at * A(math.pi, 0, 0), rgb(255, 252, 240), SOFT)
+	-- Cuerpo: tres moles cruzadas que cortan las esquinas
+	add(body, v3(40, 30, 58), at(0, 0, 6), HULL, ROCK)
+	add(body, v3(47, 19, 52), at(0, 0, 4), SHADE, ROCK)
+	add(body, v3(27, 38, 50), at(0, 1, 6), HULL, ROCK)
+	table.insert(belly, add(body, v3(33, 6, 56), at(0, -15.5, 2), PALE, HIDE))
+	table.insert(belly, add(body, v3(23, 5, 46), at(0, -18.6, 4), PALE, HIDE))
+	-- Cabeza, con el morro en cuña, y la garganta
+	add(body, v3(44, 20, 26), at(0, 6.5, -31), HULL, ROCK)
+	add(body, v3(30, 10, 22), at(0, 15, -27), SHADE, ROCK)
+	add(
+		body,
+		v3(40, 12, 9),
+		at(0, 6.6, -46.5),
+		SHADE,
+		{ Material = M.Slate, Shape = Enum.PartType.Wedge, Shadow = true }
+	)
+	add(body, v3(38, 12, 36), at(0, -4, -28), rgb(52, 22, 34), HIDE)
+	for index = -3, 3 do
+		-- Colmillos: en cuña, con la punta hacia abajo
+		local back = math.abs(index) * 1.4
+		add(body, v3(4, 8.4 - math.abs(index), 3), at(index * 5.7, -6.6, -46.5 + back) * A(math.pi, 0, 0), BONE, FANG)
 	end
-	-- Manchas
-	for _, spot in
-		{
-			CFrame.new(16, 12, 4),
-			CFrame.new(-15, 13, 12),
-			CFrame.new(9, 17, 18),
-			CFrame.new(-19, 7, -4),
-			CFrame.new(20, 5, 16),
-		}
-	do
-		add(body, Vector3.one * 8, spot, rgb(140, 100, 224), SOFT)
+	-- Percebes y cicatrices
+	for _, spot in { { 17, 11, 6 }, { -16, 13, 14 }, { 11, 19, 22 }, { -22, 5, -2 }, { 22, 6, 18 } } do
+		local place = at(spot[1], spot[2], spot[3])
+		add(body, v3(6, 4, 6), place * A(0.4, 0.5, 0.3), rgb(132, 128, 122), ROCK)
+		add(body, v3(3, 3, 3), place * at(3, 1.4, 2) * A(0.7, 0.2, 0.5), rgb(160, 154, 142), ROCK)
 	end
-	-- Cresta
+	-- Cresta de espinas
 	for index = 0, 5 do
-		local z = -22 + index * 11
-		local size = 11 - math.abs(index - 2) * 1.6
+		local size = 12 - math.abs(index - 2) * 1.6
 		add(
 			body,
-			Vector3.new(2.6, size, size),
-			CFrame.new(0, 18.4 - math.abs(z) * 0.09, z) * A(-0.5, 0, 0),
-			if index % 2 == 0 then rgb(255, 120, 160) else rgb(255, 160, 90),
-			SOFT
+			v3(2.4, size, size * 0.9),
+			at(0, 19 + size * 0.32, -20 + index * 10),
+			if index % 2 == 0 then rgb(112, 52, 62) else rgb(92, 44, 58),
+			{ Material = M.Slate, Shape = Enum.PartType.Wedge }
 		)
 	end
-	-- Ojos con cara de pocos amigos
+	-- Ojos con cara de pocos amigos, y cuernos
 	for _, side in { -1, 1 } do
-		add(body, Vector3.one * 11, CFrame.new(side * 15.5, 12.5, -39), rgb(255, 250, 225), BALL)
-		add(body, Vector3.one * 5.4, CFrame.new(side * 16.4, 12.8, -42.6), rgb(35, 20, 50), BALL)
-		add(body, Vector3.one * 1.8, CFrame.new(side * 15.6, 14.4, -44.9), rgb(255, 255, 255), {
-			Shape = Enum.PartType.Ball,
-			Material = Enum.Material.Neon,
-		})
-		add(body, Vector3.new(13, 4, 9), CFrame.new(side * 15.2, 18.2, -39.5) * A(-0.2, 0, side * 0.42), DEEP, SOFT)
-		add(
-			body,
-			Vector3.new(4, 13, 4),
-			CFrame.new(side * 12, 22, -24) * A(0.6, 0, -side * 0.45),
-			rgb(255, 236, 200),
-			SOFT
-		)
+		-- El ojo da la vuelta a la esquina: se ve igual de frente que de perfil.
+		add(body, v3(11, 7.6, 11), at(side * 17.2, 12.4, -39.4), INK, ROCK)
+		add(body, v3(9.6, 4.8, 9.6), at(side * 18.2, 12.2, -40.4), rgb(150, 98, 30), GLOWING)
+		add(body, v3(3, 5.2, 3), at(side * 21.2, 12.2, -43.4) * A(0, math.pi / 4, 0), INK)
+		add(body, v3(14, 4, 11), at(side * 16.6, 17.4, -39.6) * A(-0.1, 0, side * 0.42), SHADE, ROCK)
+		add(body, v3(4.6, 11, 4.6), at(side * 13, 23, -24) * A(0.6, 0, -side * 0.45), BONE, ROCK)
+		add(body, v3(3, 8, 3), at(side * 17, 30.6, -18.6) * A(0.9, 0, -side * 0.5), BONE, ROCK)
 	end
 
 	-- Mandíbula
-	local jaw = bone("Jaw", body, CFrame.new(0, -5, -10))
-	add(jaw, Vector3.new(44, 13, 46), CFrame.new(0, -4, -19), DEEP, ROUND)
-	table.insert(belly, add(jaw, Vector3.new(38, 10, 40), CFrame.new(0, -7, -17), LILAC, SOFT))
-	add(jaw, Vector3.new(34, 3, 34), CFrame.new(0, 1.6, -19), rgb(255, 120, 150), SOFT) -- lengua
-	for index = 0, 5 do
-		local angle = (index - 2.5) * 0.36
-		add(
-			jaw,
-			Vector3.new(4.2, 7, 2.8),
-			CFrame.new(0, 1, -17) * A(0, angle, 0) * CFrame.new(0, 2, -21),
-			rgb(255, 252, 240),
-			SOFT
-		)
+	local jaw = bone("Jaw", body, at(0, -5, -10))
+	add(jaw, v3(42, 8, 42), at(0, -3.6, -17), SHADE, ROCK)
+	table.insert(belly, add(jaw, v3(34, 6, 36), at(0, -8.6, -15), PALE, HIDE))
+	add(jaw, v3(30, 2, 32), at(0, 1.2, -17), rgb(128, 54, 62), HIDE) -- lengua
+	for index = -2, 2 do
+		local back = math.abs(index) * 1.4
+		add(jaw, v3(4.2, 7.6, 3), at(index * 7.6, 3.6, -35.6 + back), BONE, FANG)
 	end
 
 	-- Aletas
 	for _, side in { -1, 1 } do
-		local fin = bone(if side < 0 then "FinL" else "FinR", body, CFrame.new(side * 20, -6, -4))
-		add(fin, Vector3.new(36, 4, 17), CFrame.new(side * 16, 0, 5) * A(0, -side * 0.45, 0), DEEP, ROUND)
+		local fin = bone(if side < 0 then "FinL" else "FinR", body, at(side * 20, -6, -4))
+		add(fin, v3(20, 4, 16), at(side * 9, 0, 3) * A(0, -side * 0.35, 0), SHADE, ROCK)
+		add(fin, v3(20, 2.6, 10), at(side * 24, 0, 10) * A(0, -side * 0.6, 0), SHADE, ROCK)
 	end
 	-- Cola en dos tramos
-	local tail = bone("Tail", body, CFrame.new(0, 0, 32))
-	add(tail, Vector3.new(29, 24, 44), CFrame.new(0, 0, 14), PURPLE, ROUND)
-	table.insert(belly, add(tail, Vector3.new(23, 16, 34), CFrame.new(0, -5, 12), LILAC, SOFT))
-	local tip = bone("Tip", tail, CFrame.new(0, 0, 30))
-	add(tip, Vector3.new(14, 12, 34), CFrame.new(0, 0, 11), PURPLE, ROUND)
+	local tail = bone("Tail", body, at(0, 0, 32))
+	add(tail, v3(26, 18, 36), at(0, 0, 12), HULL, ROCK)
+	add(tail, v3(18, 25, 32), at(0, 0, 11), SHADE, ROCK)
+	table.insert(belly, add(tail, v3(17, 4, 30), at(0, -11.6, 10), PALE, HIDE))
+	local tip = bone("Tip", tail, at(0, 0, 30))
+	add(tip, v3(14, 13, 32), at(0, 0, 10), HULL, ROCK)
 	for _, side in { -1, 1 } do
-		add(tip, Vector3.new(34, 4, 15), CFrame.new(side * 14, 0, 30) * A(0, side * 0.5, 0), DEEP, ROUND)
+		add(tip, v3(32, 3.4, 14), at(side * 14, 0, 30) * A(0, side * 0.5, 0), SHADE, ROCK)
 	end
 	for _, part in belly do
 		part.Name = "Panza"
@@ -201,8 +200,8 @@ local suckAt = 0
 local function setGlow(on: boolean)
 	glowing = on
 	for _, part in belly do
-		part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		part.Color = if on then GLOW else LILAC
+		part.Material = if on then M.Neon else M.Leather
+		part.Color = if on then GLOW else PALE
 	end
 	if lamp then
 		lamp.Enabled = on
@@ -237,11 +236,11 @@ local function leap(state: Instance, now: number): boolean
 	if t < 0 or t > 1.12 then
 		return false
 	end
-	local function at(alpha: number): Vector3
+	local function arc(alpha: number): Vector3
 		return from:Lerp(to, alpha) + UP * apex * 4 * alpha * (1 - alpha)
 	end
-	local mouth = at(t)
-	local heading = (at(t + 0.01) - at(t - 0.01)).Unit
+	local mouth = arc(t)
+	local heading = (arc(t + 0.01) - arc(t - 0.01)).Unit
 	local roll = math.sin(t * math.pi) * 0.22
 	-- Abre la bocota al subir y la cierra justo en lo más alto: ¡glup!
 	local open = math.clamp((t - 0.16) / 0.2, 0, 1) * (1 - math.clamp((t - 0.49) / 0.05, 0, 1))
@@ -275,10 +274,10 @@ end
 
 -- La despedida: se asoma con la panza brillando, levanta la cola y se va derecho al fondo.
 local function sink(state: Instance, now: number): boolean
-	local at = state:GetAttribute("BossTo")
+	local where = state:GetAttribute("BossTo")
 	local duration = state:GetAttribute("BossTime") :: number? or 7
 	local began = state:GetAttribute("BossAt") :: number? or 0
-	if typeof(at) ~= "Vector3" then
+	if typeof(where) ~= "Vector3" then
 		return false
 	end
 	local t = (Workspace:GetServerTimeNow() - began) / duration
@@ -297,15 +296,15 @@ local function sink(state: Instance, now: number): boolean
 	pose("FinL", A(0, 0, flap))
 	pose("FinR", A(0, 0, -flap))
 	-- De perfil a la isla: se ve bien la panza encendida.
-	local frame = CFrame.lookAlong(Vector3.new(at.X, y, at.Z), Vector3.new(-0.35, 0, -1).Unit)
+	local frame = CFrame.lookAlong(Vector3.new(where.X, y, where.Z), Vector3.new(-0.35, 0, -1).Unit)
 		* A(pitch, 0, math.sin(now * 1.3) * 0.07)
 	place(frame)
 
 	local tail = (frame * CFrame.new(0, 0, 74)).Position
 	local top = math.max(tail.Y, y + 18)
 	if (lastY < 0) ~= (top < 0) then
-		bigSplash(at, if top < 0 then 6 else 4)
-		Audio.play(if top < 0 then "TragamaresRugido" else "Tragamares", at, 1, if top < 0 then 0.75 else 1)
+		bigSplash(where, if top < 0 then 6 else 4)
+		Audio.play(if top < 0 then "TragamaresRugido" else "Tragamares", where, 1, if top < 0 then 0.75 else 1)
 	end
 	lastY = top
 	if lamp then
@@ -317,15 +316,25 @@ local function sink(state: Instance, now: number): boolean
 		local radius = 34 - 18 * tip
 		for index = 0, 1 do
 			local angle = now * 5 + index * math.pi
-			local spot = surface(at) + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius
+			local spot = surface(where) + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius
 			Fx.emit("Foam", spot, 2, if glowing then rgb(255, 244, 200) else nil, 4)
 		end
 	end
 	if now > suckAt then
 		suckAt = now + 0.7
-		Fx.ring(surface(at), 78, 14, rgb(225, 250, 255), 1.1, 4)
+		Fx.ring(surface(where), 78, 14, rgb(170, 196, 206), 1.1, 4)
 	end
 	return true
+end
+
+-- Una copia quieta, con la boca entreabierta: su retrato en los diálogos.
+function BossView.portrait(): Model
+	pose("Jaw", A(-0.3, 0, 0))
+	place(CFrame.identity)
+	local copy = (model :: Model):Clone()
+	pose("Jaw", CFrame.identity)
+	place(CFrame.new(0, -2000, 0))
+	return copy
 end
 
 function BossView.start()
@@ -364,7 +373,7 @@ function BossView.start()
 		if visible and glowing then
 			local pulse = 0.75 + math.sin(now * 3) * 0.25
 			for _, part in belly do
-				part.Color = GLOW:Lerp(rgb(255, 170, 60), 1 - pulse)
+				part.Color = GLOW:Lerp(DIM_GLOW, 1 - pulse)
 			end
 		end
 	end)

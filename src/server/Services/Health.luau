@@ -1,5 +1,5 @@
 --!strict
--- Vida de los jugadores: daño, chaleco, esquivas, quemaduras y regeneración.
+-- Vida de los jugadores: daño, chaleco, esquivas, quemaduras, regeneración y pociones que curan poco a poco.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,6 +20,20 @@ local Health = {}
 
 local lastHurt: { [Player]: number } = {}
 local burning: { [Player]: number } = {}
+local soothing: { [Player]: { Humanoid: Humanoid, Until: number, PerSecond: number } } = {}
+
+-- Cura poco a poco, aunque te peguen mientras tanto. Otra dosis alarga la que ya haya.
+function Health.soothe(player: Player, perSecond: number, seconds: number)
+	local humanoid = Profiles.humanoid(player)
+	if not humanoid then
+		return
+	end
+	local now = os.clock()
+	local active = soothing[player]
+	local from = if active and active.Humanoid == humanoid then math.max(active.Until, now) else now
+	soothing[player] = { Humanoid = humanoid, Until = from + seconds, PerSecond = perSecond }
+	player:SetAttribute("Soothed", true) -- lo leen los efectos y la interfaz
+end
 
 function Health.isProtected(player: Player): boolean
 	return player:GetAttribute("Safe") == true or player:GetAttribute("God") == true
@@ -90,6 +104,7 @@ function Health.start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastHurt[player] = nil
 		burning[player] = nil
+		soothing[player] = nil
 		nextBurn[player] = nil
 	end)
 
@@ -99,6 +114,15 @@ function Health.start()
 			task.wait(0.25)
 			for _, player in Players:GetPlayers() do
 				local humanoid = Profiles.humanoid(player)
+				local dose = soothing[player]
+				if dose then
+					if os.clock() > dose.Until or dose.Humanoid ~= humanoid or humanoid.Health <= 0 then
+						soothing[player] = nil
+						player:SetAttribute("Soothed", nil)
+					else
+						humanoid.Health = math.min(humanoid.Health + dose.PerSecond * 0.25, humanoid.MaxHealth)
+					end
+				end
 				if humanoid and humanoid.Health > 0 and os.clock() - (lastHurt[player] or 0) > rules.RegenDelay then
 					local cap = humanoid.MaxHealth * rules.RegenCap
 					if humanoid.Health < cap then

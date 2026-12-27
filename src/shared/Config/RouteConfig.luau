@@ -14,13 +14,15 @@ export type Stop = {
 	Center: Vector3,
 	Radius: number,
 	Tier: number,
+	Checkpoint: number?, -- ciudades: qué puerto es. Decide qué armas vende su armería (WeaponConfig)
 	-- Muelle, relativo al centro: de dónde a dónde va (PierTo = borde de fuera) y dónde aparece el barco, a
 	-- 28 studs de ese borde: media manga (22) y sitio para la pasarela.
 	PierFrom: Vector2,
 	PierTo: Vector2,
 	BoatSpot: Vector2,
 	Fuel: { Vector2 },
-	Chest: { At: Vector2, Weapon: string?, Coins: number }?,
+	-- Las monedas y lo que haya en Items lo recibe entero cada tripulante.
+	Chest: { At: Vector2, Weapon: string?, Coins: number, Items: { { Id: string, Count: number } }? }?,
 	Monsters: { Spawn },
 }
 
@@ -54,7 +56,7 @@ local Stops: { Stop } = {
 		PierTo = at(310, 30),
 		BoatSpot = at(338, 30),
 		Fuel = { at(120, 104), at(-34, 178), at(-204, 62), at(76, -172), at(-90, -14) },
-		Chest = { At = at(-122, -102), Weapon = "trabuco", Coins = 80 },
+		Chest = { At = at(-122, -102), Coins = 50, Items = { { Id = "pocionroja", Count = 2 } } },
 		Monsters = {
 			{ Species = "cangrejo", Count = 4, At = at(140, 86), Spread = 24, Y = 7 },
 			{ Species = "cangrejo", Count = 4, At = at(-24, 178), Spread = 20, Y = 7 },
@@ -78,7 +80,7 @@ local Stops: { Stop } = {
 		PierTo = at(-320, 20),
 		BoatSpot = at(-348, 20),
 		Fuel = { at(-112, 132), at(34, 196), at(196, 8), at(8, -186), at(-150, -122), at(124, -122) },
-		Chest = { At = at(20, -4), Weapon = "ancla", Coins = 110 },
+		Chest = { At = at(20, -4), Coins = 80, Items = { { Id = "pocionverde", Count = 2 } } },
 		Monsters = {
 			{ Species = "coquero", Count = 3, At = at(-118, 116), Spread = 26 },
 			{ Species = "cangrejo", Count = 4, At = at(28, 180), Spread = 22 },
@@ -103,7 +105,7 @@ local Stops: { Stop } = {
 		PierTo = at(330, 30),
 		BoatSpot = at(358, 30),
 		Fuel = { at(184, 146), at(-34, 240), at(-240, 42), at(-172, -176), at(104, -214), at(-150, 40) },
-		Chest = { At = at(0, 62), Weapon = nil, Coins = 300 },
+		Chest = { At = at(0, 62), Coins = 130, Items = { { Id = "pociondorada", Count = 1 } } },
 		Monsters = {
 			{ Species = "cangrejo", Count = 4, At = at(186, 122), Spread = 24 },
 			{ Species = "coquero", Count = 3, At = at(-18, 234), Spread = 22 },
@@ -124,6 +126,7 @@ local Stops: { Stop } = {
 		Center = Vector3.new(0, 0, -6290),
 		Radius = 240,
 		Tier = 3,
+		Checkpoint = 1,
 		PierFrom = at(84, 20),
 		PierTo = at(38, 20),
 		BoatSpot = at(10, 20),

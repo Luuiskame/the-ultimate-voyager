@@ -1,5 +1,5 @@
 --!strict
--- Tienda del lobby: los 6 objetos de LobbyShopConfig. Se abre desde su mostrador.
+-- Tienda del lobby: las armas de LobbyShopConfig, todas al mismo precio. Se abre desde su mostrador.
 -- La compra de un pase la pide siempre quien compra, desde su pantalla; quién lo tiene lo comprueba el
 -- servidor (server/Services/LobbyShop).
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -15,6 +15,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Kit = require(script.Parent.Kit)
+local Portrait = require(script.Parent.Portrait)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
 type Item = LobbyShopConfig.Item
@@ -30,7 +31,11 @@ local IS_STUDIO = RunService:IsStudio()
 local PROMPT = "AbrirTiendaLobby"
 local ROBUX = utf8.char(0xE002) -- el símbolo de Robux, incluido en las fuentes de Roblox
 local WIDTH, HEIGHT = 780, 606
+local FACE = 50 -- el retrato de quien atiende
 
+local screen: ScreenGui
+local plate: Frame
+local titleText: TextLabel
 local panel: Frame
 local fit: UIScale
 local goalScale = 1
@@ -46,14 +51,18 @@ local function rootPosition(): Vector3?
 	return if root then root.Position else nil
 end
 
+-- Quien es dueño del juego las tiene todas.
 local function owns(item: Item): boolean
-	return player:GetAttribute("Owns_" .. item.Id) == true
+	return player:GetAttribute("Owner") == true or player:GetAttribute("Owns_" .. item.Id) == true
 end
 
 local function refresh()
 	for _, card in cards do
 		local item, button = card.Item, card.Button
-		if item.Soon or item.Pass == 0 and not IS_STUDIO then
+		if player:GetAttribute("Owner") == true then
+			button.Text = "Ya es tuya"
+			button.BackgroundColor3 = C.Line
+		elseif item.Pass == 0 and not IS_STUDIO then
 			button.Text = "Muy pronto"
 			button.BackgroundColor3 = C.Line
 		elseif item.Pass > 0 then
@@ -73,7 +82,7 @@ local function press(item: Item)
 		if not owns(item) then
 			MarketplaceService:PromptGamePassPurchase(player, item.Pass)
 		end
-	elseif item.Weapon and IS_STUDIO then
+	elseif IS_STUDIO and player:GetAttribute("Owner") ~= true then
 		Net.event("LobbyShopTry"):FireServer(item.Id)
 	end
 end
@@ -94,43 +103,42 @@ local function addCard(item: Item, order: number)
 	local frame = make("Frame", {
 		LayoutOrder = order,
 		BackgroundColor3 = C.InkSoft,
-		BackgroundTransparency = if item.Soon then 0.45 else 0.1,
+		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 		Parent = list,
-	}, { Kit.corner(8), Kit.stroke(if item.Soon then C.Line else C.Yellow, 1.5, if item.Soon then 0.5 else 0.1) })
+	}, { Kit.corner(8), Kit.stroke(C.Line, 1.5, 0.1) })
 	local window = make("Frame", {
 		Position = UDim2.fromOffset(10, 10),
-		Size = UDim2.new(1, -20, 0, 108),
+		Size = UDim2.new(1, -20, 0, 100),
 		BackgroundColor3 = C.Ink,
 		BackgroundTransparency = 0.35,
 		BorderSizePixel = 0,
 		Parent = frame,
 	}, { Kit.corner(6) })
-	if item.Weapon then
-		showcase(item.Weapon, window)
-	else
+	showcase(item.Weapon, window)
+	label({
+		Position = UDim2.fromOffset(14, 113),
+		Size = UDim2.new(1, -28, 0, 24),
+		Text = item.Name,
+		TextSize = 18,
+		Parent = frame,
+	})
+	if item.Pass == 0 then
 		label({
-			Size = UDim2.fromScale(1, 1),
-			Text = "?",
-			TextSize = 64,
-			TextColor3 = C.Line,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Parent = window,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -16, 0, 14),
+			Size = UDim2.fromOffset(90, 22),
+			Text = `{ROBUX} {item.Robux}`,
+			TextSize = 16,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 3,
+			Outline = 1.6,
+			Parent = frame,
 		})
 	end
 	label({
-		Position = UDim2.fromOffset(14, 122),
-		Size = UDim2.new(1, -28, 0, 26),
-		Text = if item.Soon or item.Pass > 0
-			then item.Name
-			else `{item.Name}  <font color="#BCC0C8" size="16">{ROBUX} {item.Robux}</font>`,
-		TextSize = 18,
-		TextColor3 = if item.Soon then C.Muted else C.White,
-		Parent = frame,
-	})
-	label({
-		Position = UDim2.fromOffset(14, 148),
-		Size = UDim2.new(1, -28, 0, 50),
+		Position = UDim2.fromOffset(14, 137),
+		Size = UDim2.new(1, -28, 0, 48),
 		Text = item.Text,
 		TextSize = 15,
 		FontFace = Kit.BodyFont,
@@ -142,9 +150,8 @@ local function addCard(item: Item, order: number)
 	local button = Kit.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -10),
-		Size = UDim2.new(1, -24, 0, 38),
-		TextSize = 17,
-		Selectable = not item.Soon,
+		Size = UDim2.new(1, -20, 0, 52),
+		TextSize = 19,
 		Parent = frame,
 	}, function()
 		press(item)
@@ -166,12 +173,16 @@ local function addCard(item: Item, order: number)
 end
 
 local function fitHeight()
-	local room = (panel.Parent :: ScreenGui).AbsoluteSize.Y - 12
-	panel.Size = UDim2.fromOffset(WIDTH, math.clamp(room / Kit.baseScale(fit), 300, HEIGHT))
+	local scale = Kit.baseScale(fit)
+	panel.Size = UDim2.fromOffset(WIDTH, math.clamp((screen.AbsoluteSize.Y - 12) / scale, 300, HEIGHT))
+	local start = Kit.titleInset(screen, WIDTH, scale)
+	plate.Position = UDim2.new(0, start, 0.5, 0)
+	local inset = start + FACE + 14
+	titleText.Position, titleText.Size = UDim2.fromOffset(inset, 0), UDim2.new(1, -96 - inset, 1, 0)
 end
 
 local function build()
-	local screen = Kit.screen("TiendaLobby", 32)
+	screen = Kit.menuScreen("TiendaLobby", 32)
 	panel = Kit.panel({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -180,16 +191,17 @@ local function build()
 		Visible = false,
 		Parent = screen,
 	})
-	fit = Kit.scaled(panel)
+	fit = Kit.scaled(panel, nil, nil, Vector2.new(WIDTH, 430))
 	local header = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = Color3.fromRGB(58, 84, 100),
 		BorderSizePixel = 0,
 		Parent = panel,
 	}, { Kit.corner(10) })
-	label({
-		Position = UDim2.fromOffset(24, 0),
-		Size = UDim2.new(1, -120, 1, 0),
+	local face: ViewportFrame
+	plate, face = Portrait.create(FACE, { AnchorPoint = Vector2.new(0, 0.5), Parent = header })
+	Portrait.set(face, LobbyShopConfig.Keeper)
+	titleText = label({
 		Text = "TIENDA DEL LOBBY",
 		TextSize = 33,
 		FontFace = Kit.NumberFont,
@@ -266,14 +278,14 @@ function LobbyShopUi.start()
 	for _, item in LobbyShopConfig.Items do
 		player:GetAttributeChangedSignal("Owns_" .. item.Id):Connect(function()
 			refresh()
-			local weapon = item.Weapon
-			if open and weapon and owns(item) then
+			if open and owns(item) then
 				Audio.play("Fiesta")
 				task.wait(0.3)
-				Input.selectSlot(WeaponConfig.Weapons[weapon].Slot)
+				Input.selectSlot(WeaponConfig.Weapons[item.Weapon].Slot)
 			end
 		end)
 	end
+	player:GetAttributeChangedSignal("Owner"):Connect(refresh)
 	RunService.RenderStepped:Connect(function()
 		if not open then
 			return

@@ -3,13 +3,21 @@
 -- borde fino, letra blanca y pocos colores.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local upper = require(ReplicatedStorage.Shared.Upper)
 local Icons = require(script.Parent.Icons)
 
 local rgb = Color3.fromRGB
 local Kit = {}
+
+Kit.upper = upper
+
+-- Paneles y botones que la flecha del objetivo no debe pisar, y por dónde los esquiva (Ui/AimUi).
+Kit.Solid = {} :: { [GuiObject]: "Derecha" | "Izquierda" | "Encima" | "Debajo" }
 
 -- Letreros y botones, números grandes, y textos de leer.
 Kit.Font = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
@@ -65,20 +73,51 @@ function Kit.screen(name: string, order: number, full: boolean?): ScreenGui
 	})
 end
 
+-- Pantalla para menús. Con el dedo aprovecha también la franja de la barra de arriba: en un teléfono
+-- tumbado, cada píxel de alto cuenta.
+function Kit.menuScreen(name: string, order: number): ScreenGui
+	local screen = Kit.screen(name, order)
+	local function fit()
+		screen.ScreenInsets = if UserInputService.PreferredInput == Enum.PreferredInput.Touch
+			then Enum.ScreenInsets.DeviceSafeInsets
+			else Enum.ScreenInsets.CoreUISafeInsets
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit)
+	fit()
+	return screen
+end
+
 -- Escala automática: los paneles se diseñan para 1280x720 y se ajustan a cada pantalla.
-local scales: { [UIScale]: { Min: number, Max: number } } = {}
+-- Fit = lo que tiene que caber de un menú: con el dedo se hace tan grande como permita eso.
+type Range = { Min: number, Max: number, Fit: Vector2?, Touch: number }
+local scales: { [UIScale]: Range } = {}
 local resized: { () -> () } = {}
+local TOUCH_MIN = 0.72 -- en un teléfono, nada baja de aquí: las letras tienen que leerse
+
+local function viewport(): Vector2
+	local camera = Workspace.CurrentCamera
+	return if camera then camera.ViewportSize else Vector2.new(1280, 720)
+end
 
 local function factor(): number
-	local camera = Workspace.CurrentCamera
-	local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	local size = viewport()
 	return math.min(size.X / 1280, size.Y / 720)
 end
 
+local function scaleOf(range: Range): number
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+		return math.clamp(factor(), range.Min, range.Max)
+	elseif range.Fit then
+		local size = viewport()
+		local fits = math.min((size.X - 20) / range.Fit.X, (size.Y - 16) / range.Fit.Y)
+		return math.clamp(fits, 0.55, range.Max)
+	end
+	return math.clamp(factor(), math.max(range.Min, range.Touch), math.max(range.Max, range.Touch))
+end
+
 local function refresh()
-	local value = factor()
 	for scale, range in scales do
-		scale.Scale = math.clamp(value, range.Min, range.Max)
+		scale.Scale = scaleOf(range)
 	end
 	for _, callback in resized do
 		task.defer(callback)
@@ -94,14 +133,21 @@ function Kit.onResize(screen: ScreenGui, callback: () -> ())
 	end)
 end
 
-function Kit.scaled(object: GuiObject, minimum: number?, maximum: number?): UIScale
+function Kit.scaled(object: GuiObject, minimum: number?, maximum: number?, fit: Vector2?): UIScale
 	local scale = Instance.new("UIScale")
-	scales[scale] = { Min = minimum or 0.62, Max = maximum or 1.35 }
-	scale.Scale = math.clamp(factor(), scales[scale].Min, scales[scale].Max)
+	scales[scale] = { Min = minimum or 0.62, Max = maximum or 1.35, Fit = fit, Touch = TOUCH_MIN }
+	scale.Scale = scaleOf(scales[scale])
 	scale.Parent = object
 	scale.Destroying:Once(function()
 		scales[scale] = nil
 	end)
+	return scale
+end
+
+-- Para lo que se toca mientras se juega: con el dedo, esa escala no baja de `minimum`.
+function Kit.touchable(scale: UIScale, minimum: number): UIScale
+	scales[scale].Touch = minimum
+	scale.Scale = scaleOf(scales[scale])
 	return scale
 end
 
@@ -110,11 +156,22 @@ function Kit.fit(minimum: number, maximum: number): number
 	return math.clamp(factor(), minimum, maximum)
 end
 
+-- Dónde empieza el título de un menú centrado de `width`. Con el dedo los menús llegan hasta arriba, y ahí a la
+-- izquierda Roblox pone sus botones: el título va después de ellos.
+local ROBLOX_BUTTONS = 122
+
+function Kit.titleInset(screen: ScreenGui, width: number, scale: number): number
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+		return 24
+	end
+	local left = (screen.AbsoluteSize.X - width * scale) / 2
+	return math.max(24, (ROBLOX_BUTTONS - left) / scale)
+end
+
 -- Unidad con la que se colocan los controles táctiles: el lado del botón de salto de Roblox, o algo
 -- menos en teléfonos muy bajitos, donde la fila de armas los taparía.
 function Kit.touchUnit(): number
-	local camera = Workspace.CurrentCamera
-	local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	local size = viewport()
 	local short = math.min(size.X, size.Y)
 	return if short <= 360 then 57 elseif short <= 500 then 70 else 110
 end
@@ -122,7 +179,7 @@ end
 -- La escala que le toca a un panel ahora mismo (para animarlo sin que se vaya quedando grande).
 function Kit.baseScale(scale: UIScale): number
 	local range = scales[scale]
-	return if range then math.clamp(factor(), range.Min, range.Max) else 1
+	return if range then scaleOf(range) else 1
 end
 
 local function watchCamera()
@@ -136,14 +193,7 @@ Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 	watchCamera()
 	refresh()
 end)
-
--- Mayúsculas de verdad: string.upper no toca las letras con tilde ni la ñ.
-local ACCENTS =
-	{ ["á"] = "Á", ["é"] = "É", ["í"] = "Í", ["ó"] = "Ó", ["ú"] = "Ú", ["ü"] = "Ü", ["ñ"] = "Ñ" }
-
-function Kit.upper(text: string): string
-	return (string.gsub(string.upper(text), "\xC3[\xA0-\xBF]", ACCENTS))
-end
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 
 function Kit.corner(radius: number): UICorner
 	return make("UICorner", { CornerRadius = UDim.new(0, radius) })
@@ -510,6 +560,18 @@ function Kit.close(props: { [string]: any }, onClick: () -> ()): TextButton
 	cross.Name.Visible = false
 	cross.Icon.Position = UDim2.fromScale(0.5, 0.5)
 	cross.Button.Selectable = true
+	-- El dedo tiene más sitio del que se ve.
+	local reach: TextButton = make("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.6, 1.6),
+		BackgroundTransparency = 1,
+		Text = "",
+		Selectable = false,
+		ZIndex = 6,
+		Parent = cross.Button,
+	})
+	reach.Activated:Connect(onClick)
 	return cross.Button
 end
 
@@ -594,7 +656,6 @@ end
 
 -- Con mando: deja seleccionado este botón.
 function Kit.focus(object: GuiObject?)
-	local UserInputService = game:GetService("UserInputService")
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = object
 	elseif object == nil then

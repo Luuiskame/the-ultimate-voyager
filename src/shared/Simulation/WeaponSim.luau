@@ -4,8 +4,9 @@
 -- servidor (server/Services/Combat) contra el registro de disparos que sale de aquí.
 --
 -- Atributos en el Humanoid:
---   Slot · EquipAt · NextFire · ReloadEnd · Mag1..7 · Res1..7 · Alt1..7 (enfriamientos)
---   Combo · ComboUntil · Fan · SpinUntil · SpinHit
+--   Slot · EquipAt · NextFire · ReloadEnd · Mag<n> · Res<n> · Alt<n> (enfriamientos), con n = hueco del arma
+--   Combo · ComboUntil · Fan (balas que faltan de la ráfaga) · SpinUntil · SpinHit
+-- Una instancia admite 64 atributos. Con 8 armas de fuego (3 cada una) y 4 de filo (1) van unos 40.
 --   Seq  (número de ataque)  y  Shot = tipo*10 + paso del combo   -> los leen los efectos
 local Workspace = game:GetService("Workspace")
 
@@ -89,7 +90,7 @@ local function startReload(frame: Frame, stats: Stats, delay: number)
 		return
 	end
 	set(humanoid, "ReloadEnd", frame.Now + delay + stats.ReloadTime)
-	set(humanoid, "Fan", false)
+	set(humanoid, "Fan", 0)
 end
 
 local function finishReload(frame: Frame, stats: Stats)
@@ -176,12 +177,61 @@ end
 
 local ALT: { [string]: (Frame, Stats) -> () } = {}
 
+-- Ráfaga: suelta de corrido las balas que diga el arma (o todas las que queden).
 function ALT.Fan(frame, stats)
-	if number(frame.Humanoid, "Mag" .. stats.Slot, 0) > 0 then
-		set(frame.Humanoid, "Fan", true)
+	local mag = number(frame.Humanoid, "Mag" .. stats.Slot, 0)
+	if mag > 0 then
+		altUsed(frame, stats)
+		set(frame.Humanoid, "Fan", math.min(mag, stats.Alt.Count or mag))
 		set(frame.Humanoid, "ReloadEnd", 0)
 	else
 		startReload(frame, stats, 0)
+	end
+end
+
+-- Tiro perforante: gasta una bala.
+function ALT.Pierce(frame, stats)
+	local humanoid = frame.Humanoid
+	local magName = "Mag" .. stats.Slot
+	local mag = number(humanoid, magName, 0)
+	if mag <= 0 then
+		startReload(frame, stats, 0)
+		return
+	end
+	altUsed(frame, stats)
+	set(humanoid, magName, mag - 1)
+	set(humanoid, "ReloadEnd", 0)
+	set(humanoid, "NextFire", frame.Now + stats.FireDelay)
+	register(frame, stats, WeaponSim.Kind.Alt, 0)
+	recoil(frame, stats)
+	if mag - 1 <= 0 then
+		startReload(frame, stats, 0.15)
+	end
+end
+
+-- Culatazo: un empujón hacia delante con el arma por delante.
+function ALT.Bash(frame, stats)
+	if frame.AtHelm then
+		return
+	end
+	altUsed(frame, stats)
+	set(frame.Humanoid, "NextFire", frame.Now + 0.3)
+	register(frame, stats, WeaponSim.Kind.Alt, 0)
+	local look = flat(frame.Look)
+	if look.Magnitude > 0.05 and not frame.Swimming then
+		MovementSim.burst(frame, look.Unit * stats.Alt.Speed, 0.12)
+	end
+end
+
+-- Tajo que sale volando. En el aire te sostiene un instante mientras lo lanzas.
+function ALT.Wave(frame, stats)
+	altUsed(frame, stats)
+	set(frame.Humanoid, "NextFire", frame.Now + 0.42)
+	set(frame.Humanoid, "Combo", 0)
+	register(frame, stats, WeaponSim.Kind.Alt, 0)
+	local velocity = frame.Root.AssemblyLinearVelocity
+	if frame.Airborne and velocity.Y < 18 then
+		frame.Root.AssemblyLinearVelocity = Vector3.new(velocity.X, 18, velocity.Z)
 	end
 end
 
@@ -327,7 +377,7 @@ local function slamStep(frame: Frame)
 		set(root, "Slam", 0)
 		set(root, "Boost", 0)
 		if not frame.Swimming then
-			local stats = WeaponStats.resolve("ancla", WeaponSim.item(frame.Player, 6))
+			local stats = WeaponStats.resolve("ancla", WeaponSim.item(frame.Player, WeaponStats.slotOf("ancla")))
 			register(frame, stats, WeaponSim.Kind.Impact, 0)
 		end
 	elseif elapsed > 4 then
@@ -348,7 +398,7 @@ function WeaponSim.step(frame: Frame, _dt: number)
 		set(humanoid, "Slot", slot)
 		set(humanoid, "EquipAt", now + stats.EquipTime)
 		set(humanoid, "ReloadEnd", 0)
-		set(humanoid, "Fan", false)
+		set(humanoid, "Fan", 0)
 		set(humanoid, "SpinUntil", 0)
 		set(humanoid, "Combo", 0)
 	end
@@ -381,17 +431,20 @@ function WeaponSim.step(frame: Frame, _dt: number)
 		return
 	end
 
-	-- Abanico en marcha: suelta el resto del tambor.
-	if humanoid:GetAttribute("Fan") == true then
-		local mag = number(humanoid, "Mag" .. slot, 0)
-		if mag <= 0 then
-			set(humanoid, "Fan", false)
-			startReload(frame, stats, 0.2)
-		elseif now >= number(humanoid, "NextFire", 0) then
-			set(humanoid, "Mag" .. slot, mag - 1)
-			set(humanoid, "NextFire", now + stats.Alt.Cooldown)
+	-- Ráfaga en marcha: suelta las balas que faltan.
+	local burst = number(humanoid, "Fan", 0)
+	if burst > 0 then
+		if now >= number(humanoid, "NextFire", 0) then
+			local mag = number(humanoid, "Mag" .. slot, 0) - 1
+			burst = if mag <= 0 then 0 else burst - 1
+			set(humanoid, "Mag" .. slot, math.max(mag, 0))
+			set(humanoid, "Fan", burst)
+			set(humanoid, "NextFire", now + (if burst > 0 then stats.Alt.Tick or 0.07 else stats.FireDelay))
 			register(frame, stats, WeaponSim.Kind.Alt, 0)
 			recoil(frame, stats)
+			if mag <= 0 then
+				startReload(frame, stats, 0.2)
+			end
 		end
 		return
 	end

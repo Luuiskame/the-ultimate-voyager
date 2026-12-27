@@ -22,9 +22,9 @@ Cómo leerlo:
 | R4 | Máximo 6 tripulantes; el tamaño se escoge en el lobby | Hecho |
 | R5 | Diseños genéricos para monstruos y villano; más tarde se modelan bien | Hecho, con hueco para los modelos |
 | R6 | Lobby e inicio de la historia, sin cinemática de momento | Hecho |
-| R7 | 6 tipos de armas (4 de fuego y 2 cuerpo a cuerpo) superdivertidas de usar | Hecho |
+| R7 | 6 tipos de armas (4 de fuego y 2 cuerpo a cuerpo) superdivertidas de usar | Hecho. Con R49, R50 y R53 ya son 12 |
 | R8 | Hay que conseguir combustible para el barco | Hecho |
-| R9 | Cada 3 islas, un punto de reaparición seguro en una miniciudad: comprar armas y munición, curarse, chalecos y mejoras del bote (trampas y torretas automáticas, supercaras pero supereficientes) | Hecho (primera ciudad) |
+| R9 | Cada 3 islas, un punto de reaparición seguro en una miniciudad: comprar armas y munición, curarse, chalecos y mejoras del bote (trampas y torretas automáticas, supercaras pero supereficientes) | Hecho (la primera de tres) |
 | R10 | Código preparado para mejorar armas y ponerles accesorios | Hueco listo, sin contenido |
 | R11 | Ambiente alegre | Hecho |
 | R12 | Movilidad superbuena y rápida | Hecho |
@@ -40,7 +40,7 @@ Cómo leerlo:
 | R22 | Las islas con enemigos y botín son más grandes, a la escala de las capturas. Algunas tienen 2 o 3 pisos | Hecho |
 | R23 | En las islas con jefe, el jefe está en un lugar especial, más difícil de alcanzar | Hecho: el cráter de Volcancito |
 | R24 | Corona por pasar el juego. Corona roja por vencer a todos los jefes, como logro | A medias: las coronas están listas, pero sin final no hay cómo ganarlas |
-| R25 | En el lobby, una tienda con 6 objetos | Hecho: el hacha y 5 huecos por decidir |
+| R25 | En el lobby, una tienda con 6 objetos | Cambió con R49: vende las 11 armas que no son la pistola |
 | R26 | El primer objeto es un hacha de una mano, sobre todo estética: muy bonita, sobria y elegante, al estilo de la de Kratos. Su poder es girar como un trompo. Cuesta 800 Robux y quien la compra la tiene desde el comienzo en cada partida | Boceto hecho. Falta el modelo definitivo y, para venderla, publicar el juego |
 | R27 | El juego tiene que ir bien en móvil. Es lo más importante | Medido en un móvil barato **simulado** (sección 11). Falta probarlo en uno de verdad |
 | R28 | Las islas llevan pocos detalles y reutilizan objetos y construcciones, para rendir mejor | Hecho |
@@ -57,6 +57,18 @@ Cómo leerlo:
 | R39 | Las islas son más bien planas, a la escala del lobby, con relieve en bloques tipo Minecraft | Hecho en Cangrejal, de prueba. Las demás islas esperan a tu visto bueno |
 | R40 | En las islas hay casas para lootear, y puentes que conectan lo alto y ayudan a subir | Hecho en Cangrejal, de prueba. Las demás islas esperan a tu visto bueno |
 | R41 | Solo el lugar del jefe es súper distintivo. El bosque es el diseño de algunas islas, no de todas | A medias: Cangrejal va sin bosque. Las demás islas esperan a la prueba |
+| R42 | El resto de los personajes, las monedas y el botín van con el aspecto del mundo nuevo | Hecho, también con los bichos. El mini jefe sigue provisional (R21) |
+| R43 | Los barriles de combustible no se recogen solos: van al inventario y hay que echarlos en el barco | Hecho |
+| R44 | Se puede tirar todo el botín que no sean las armas principales | Hecho |
+| R45 | Más curaciones: pociones | Hecho: roja, verde y dorada |
+| R46 | El juego es principalmente para móvil: es donde está casi todo su público | Hecho en dos teléfonos y una tableta **simulados** (sección 5). Falta probarlo en uno de verdad |
+| R47 | Un poco más difícil | Hecho (sección 7) |
+| R48 | La moneda del juego vale más | Hecho (sección 9) |
+| R49 | Todas las armas se venden por Robux menos la pistola, y todas al mismo precio | Hecho: 800 Robux cada una. Falta publicar el juego y crear los pases |
+| R50 | Una espada morada con animaciones, aspecto, elemento y ataque especial a juego | Hecho |
+| R51 | Quien es dueño del juego tiene todos los objetos gratis y desde el principio | Hecho |
+| R52 | Serán 12 islas hasta el jefe final, y la economía se equilibra para eso. Las demás islas todavía no se hacen | Economía hecha. Islas 4 a 12 y puertos 2 y 3, por hacer |
+| R53 | En las islas de descanso se venden una pistola mejorada, el R15, el AK-47 y el rifle, con precios y sin ser demasiado fuertes. La espada, después de la 9.ª isla (tercer puerto). Las demás armas, bien repartidas | Hecho (sección 6) |
 
 **Orden de pruebas:** lobby → movilidad y primeras 3 islas con la primera ciudad → conceptos de las armas.
 
@@ -101,12 +113,14 @@ Los diálogos salen en pantalla sin cinemáticas.
 
 La ruta va en línea hacia mar adentro. Entre paradas hay algo más de 20 segundos a toda máquina, sin contar peleas.
 
+**El juego completo (R52)** tendrá 12 islas, una ciudad con punto seguro cada 3 (tras la 3.ª, la 6.ª y la 9.ª) y, después de la 12.ª, el jefe final. Hoy existe el primer tramo:
+
 | Parada | Nivel | Qué la hace distinta | Cofre |
 |---|---|---|---|
 | **Isla Brisa** (inicio) | 1 | Fiesta, faro y campana | |
-| **Cangrejal** | 1 | Plana, con el relieve en bloques: casas vacías con botín, puentes entre las cimas y el cofre en la más alta. La isla para aprender | Rompeolas + 80 monedas |
-| **Selva Rebote** | 2 | Tres pisos a los que se sube con hongos que te lanzan por los aires | Rompemareas + 110 monedas |
-| **Volcancito** | 3 | Tres pisos: playa, terraza con ríos de lava que quema y te hace rebotar, y cráter. En el cráter espera el mini jefe | 300 monedas (hay que vencer al mini jefe) |
+| **Cangrejal** | 1 | Plana, con el relieve en bloques: casas vacías con botín, puentes entre las cimas y el cofre en la más alta. La isla para aprender | 50 monedas + 2 pociones rojas |
+| **Selva Rebote** | 2 | Tres pisos a los que se sube con hongos que te lanzan por los aires | 80 monedas + 2 pociones verdes |
+| **Volcancito** | 3 | Tres pisos: playa, terraza con ríos de lava que quema y te hace rebotar, y cráter. En el cráter espera el mini jefe | 130 monedas + 1 poción dorada (hay que vencer al mini jefe) |
 | **Puerto Alegre** (ciudad) | | Zona segura partida en dos por un canal: tiendas y punto de reaparición | |
 
 **En mar abierto** salen pocos bichos (R36): tiburones, pirañas voladoras y medusas bomba, dos veces por tramo. Van a más a medida que avanzas, y el tramo más duro es el de después de la ciudad.
@@ -115,7 +129,7 @@ La ruta va en línea hacia mar adentro. Entre paradas hay algo más de 20 segund
 
 **Aspecto sobrio (R30): hecho**
 
-- Colores apagados. Los bichos y las armas conservan sus modelos, con tonos más sobrios.
+- Colores apagados. Personajes, bichos, monedas y botín siguen el mismo aspecto (R42): bloques con textura, pocas piezas y brillo solo en lo que brilla. Cada personaje lleva su cara, su ropa y algo de su oficio, y sale en un retrato cuando habla o atiende.
 - Texturas en suelo, madera, piedra y tejados, con los materiales de Roblox: pesan poco en móvil (R27).
 - Pocas esferas, cilindros y contornos circulares. Rocas, islas y adornos angulosos e irregulares.
 - **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas.
@@ -169,18 +183,18 @@ Referencias: [plaza](referencias/lobby-escala-plaza.png) y [muelle](referencias/
 
 **Botín de las casas (R40)**
 
-- Monedas, mangos, cocos y munición.
-- A veces, combustible.
+- Monedas, mangos, cocos, pociones y munición.
+- A veces, un barril.
 - A veces, en lugar de monedas sueltas, un cofre con monedas.
 - Siguen las reglas de hoy: las monedas las recibe entera toda la tripulación, y tras un naufragio todo se rellena.
-- Cada casa da siempre monedas: 12 sueltas o, una de cada cinco veces, un cofre con 35. Aparte, una cosa más al azar en las de un piso y tres en las de dos.
+- Cada casa da siempre monedas: 6 sueltas o, una de cada cinco veces, un cofre con 20. Aparte, una cosa más al azar en las de un piso y tres en las de dos.
 - También hay monedas en dos cimas sin casa, como premio por subir.
-- La munición es para quien la toca. Si aún no tiene un arma que la use, se queda ahí esperando (pregunta 17).
+- La munición es para quien la toca, y solo sale si alguien de la tripulación lleva un arma que la gaste. Si no, hay otra cosa en su lugar.
 
 **Prueba: primero solo Cangrejal, la primera isla (hecha; falta tu visto bueno, pregunta 18)**
 
 - Cangrejal se rehízo con este diseño y el aspecto sobrio (R30). Las demás islas conservan su forma hasta que la pruebes: solo cambiaron de colores, texturas, adornos y muelle.
-- Se mantuvo lo que no se pidió cambiar: nivel, bichos, cofre del Rompeolas y barriles de la isla.
+- Se mantuvo lo que no se pidió cambiar: nivel, bichos, sitio del cofre y barriles de la isla.
 - Sin bosque denso.
 
 Para quien lo lleve a las demás islas:
@@ -193,35 +207,40 @@ Para quien lo lleve a las demás islas:
 
 ## 4. Cómo se juega
 
-**El bucle:** navegar → pelear en cubierta → desembarcar por combustible, el cofre y lo que haya en las casas → volver al barco → cada 3 islas, gastar en la ciudad.
+**El bucle:** navegar → pelear en cubierta → desembarcar por barriles, el cofre y lo que haya en las casas → echar los barriles en la caldera → cada 3 islas, gastar en la ciudad.
 
 - **Tripulación:** en el lobby te subes a un muelle y ya eres del grupo. Quien llega primero es capitán, elige el tamaño (1 a 6) y da la orden de zarpar. Los bichos tienen un 35 % más de vida por cada tripulante extra.
 - **Cada tripulación, aparte (R29):** el lobby lo comparte todo el mundo. Al zarpar, el grupo pasa entero a un servidor propio, solo con el mar. Nadie de fuera puede entrar en ese viaje, y puede haber muchos a la vez. Al terminar, todos vuelven al lobby.
-- **Combustible:** cada barril da 20 (el tanque es de 100) y se pueden cargar hasta 3 a la vez. Sin combustible se rema muy despacio. Cada isla pide 2 barriles, pero se puede pasar de largo si te alcanza.
+- **Combustible (R43):** cada barril da 20 (el tanque es de 100). Se recoge pulsando, ocupa un hueco entero de la bolsa y se echa en la caldera del barco: una pulsación mete los que hagan falta. Sin combustible se rema muy despacio. Cada isla pide 2 barriles, pero se puede pasar de largo si te alcanza.
 - **Botín:** las monedas de cada bicho y de cada cofre las recibe entera toda la tripulación, así nadie compite. A veces quien derrota al bicho gana también una curación o munición.
 - **Vida:** 100. Sola se regenera hasta 40; el resto se cura con objetos de la bolsa o en la ciudad. El chaleco absorbe el 70 % del daño hasta gastarse.
 - **Si caes y queda alguien en pie:** reapareces en el barco a los 7 segundos.
 - **Si caen todos:** un solo flotador los salva a todos (se zarpa con 2 y se recargan en la ciudad). Sin flotadores hay **naufragio**: vuelta al último puerto seguro con un 20 % menos de monedas. Armas y mejoras se conservan, y las islas se rellenan, cofres incluidos. El barco no se puede hundir (R15).
+- **Los barriles que llevas** se quedan en el suelo si caes, y cualquiera puede recogerlos. Si te vas de la partida o se te corta la conexión, aparecen en la cubierta del barco. En un naufragio se pierden.
 - **Hombre al agua:** si te quedas lejos en alta mar, una cuerda te devuelve a cubierta.
 
-**En el lobby**, mientras se arma el grupo: campo de tiro con muñecos y las 6 armas gratis, el Circuito del Delfín, una carrera contra reloj para practicar la movilidad, y la tienda (sección 9).
+**En el lobby**, mientras se arma el grupo: campo de tiro con muñecos y las 12 armas prestadas, para probarlas antes de comprarlas; el Circuito del Delfín, una carrera contra reloj para practicar la movilidad, y la tienda (sección 9).
 
 **El lobby sigue las referencias (R17):** explanada de césped amplia, un camino de piedras que lleva a la zona de los grupos, muelle techado junto al mar con los barcos a la vista, un tablón gigante, farolas y adornos enormes como punto de referencia.
 
 **Curaciones y bolsa (R14 y R16)**
 
-| Objeto | Cura |
-|---|---|
-| Mango | 25 |
-| Coco fresco | 50 |
+| Objeto | Cura | Caben en un hueco |
+|---|---|---|
+| Mango | 25 | 3 |
+| Coco fresco | 50 | 3 |
+| Poción roja | 40 | 3 |
+| Poción verde | 80 en 8 segundos, aunque te estén pegando | 3 |
+| Poción dorada | Toda la vida | 2 |
+| Barril | Nada: es combustible | 1 |
 
-- Los sueltan los bichos y se encuentran en las casas de las islas: más mangos que cocos. La enfermería no los vende, solo te cura en el momento (R38).
-- La bolsa tiene 6 huecos y caben 3 iguales en cada uno. Se zarpa con 2 mangos.
+- Los sueltan los bichos y se encuentran en las casas y los cofres de las islas. Lo que más cura, sale menos. La enfermería no los vende, solo te cura en el momento (R38, pregunta 8).
+- La bolsa tiene 6 huecos. Se zarpa con 2 mangos.
 - `F` (mando `Y`, botón en táctil) usa el **primer** objeto de la bolsa: por eso importa el orden.
 - `B` (mando, cruceta abajo; botón en táctil) abre la bolsa: ordenar, curarse o soltar.
-- Lo que sueltas queda en el suelo 2 minutos y lo recoge quien quiera. También se sueltan armas compradas y barriles. Las dos armas iniciales y el hacha de pago van siempre contigo.
+- Se suelta todo lo que hay en la bolsa (R44). Queda en el suelo 2 minutos, o sin límite si es un barril, y lo recoge quien quiera. Las armas van siempre contigo.
 
-Todo esto es una propuesta para poder probarlo: ver las preguntas 8 y 9.
+El número de huecos y lo que cura cada cosa son una propuesta (pregunta 9).
 
 **Logros y coronas (R24), a medias**
 
@@ -247,29 +266,64 @@ La idea: moverse tiene que ser divertido aunque no haya enemigos, y todo se enca
 | Deslizarse | `C` / `CTRL` | `L1` | botón DESLIZAR | Acelera cuesta abajo |
 | Salto de delfín | saltar en el agua | `A` | flecha | Sales disparado, ideal para volver al barco |
 
-Las armas también mueven: el Rompeolas te lanza por los aires, la Gaviota te hace flotar, la Ballenera tiene gancho, y el sable y el ancla te impulsan.
+Las armas también mueven: el Rompeolas te lanza por los aires, la Gaviota te hace flotar, la Ballenera tiene gancho, y las de filo y el ancla te impulsan.
+
+**Primero, el móvil (R46): hecho, falta probarlo en un teléfono de verdad**
+
+- Se juega con dos pulgares: el izquierdo mueve; el derecho apunta y tiene los botones.
+- **Dispara solo** cuando la mira toca un bicho.
+- **Ayuda de puntería:** la mira se deja llevar un poco hacia el bicho que ya casi tienes delante. Si giras rápido, no estorba. También ayuda con mando, y no existe con ratón.
+- **Atacar y apuntar con el mismo dedo:** desde los botones de atacar y de poder se puede arrastrar sin soltarlos.
+- El botón de curarse enseña qué vas a gastar y cuántos te quedan, el de atacar enseña las balas, y otro cambia de arma sin subir el dedo hasta las casillas.
+- Diálogos, tiendas, bolsa y barras se recolocan según la pantalla, sin tapar los botones ni la mira. La flecha del objetivo se aparta de todos ellos, y sale en su sitio también en teléfonos con muesca.
+- Un bicho pegado a la cámara se vuelve transparente, para no jugar a ciegas.
+- Probado en un iPhone 16, un Galaxy A06 (barato y de pantalla baja) y un iPad A16, los tres **simulados** en Studio.
 
 ---
 
 ## 6. Armas
 
-Cada arma tiene un ataque normal (clic) y un **poder** (clic derecho). Se empieza con Chispa y Viento.
+Cada arma tiene un ataque normal (clic) y un **poder** (clic derecho). Se empieza solo con Chispa, la pistola.
 
-| Tecla | Arma | Tipo | Para qué sirve | Poder | Cómo se consigue |
+Las otras 11 se consiguen de dos maneras (R49 y R53):
+
+- **Con monedas**, en la armería de una ciudad. Duran lo que dura el viaje. Cada ciudad vende las suyas y las de las anteriores.
+- **Con Robux**, en la tienda del lobby: 800 cada una. Se pagan una vez y se llevan desde el comienzo de todas las partidas.
+
+| Puerto | Arma | Tipo | Para qué sirve | Poder | Monedas |
 |---|---|---|---|---|---|
-| 1 | **Chispa** | Fuego (revólver) | Certera, premia el punto débil. Nunca se queda sin balas | **Abanico:** vacía el tambor de un tirón | De inicio |
-| 2 | **Rompeolas** | Fuego (trabuco) | Brutal de cerca | **Salto de pólvora:** apunta al suelo y sal volando | Cofre de Cangrejal o 260 |
-| 3 | **Gaviota** | Fuego (metralleta) | Daño constante; hacia abajo te hace flotar | **Pato bomba:** un patito de hule que rebota y explota | 380 |
-| 4 | **Ballenera** | Fuego (arponera) | Arpones explosivos de largo alcance | **Gancho:** te lleva volando a donde apuntes | 520 |
-| 5 | **Viento** | Cuerpo a cuerpo (sable) | Combo rápido que te empuja a la pelea | **Tajo relámpago:** atraviesas a todos; si derrotas a uno, se repite al instante | De inicio |
-| 6 | **Rompemareas** | Cuerpo a cuerpo (ancla) | Lenta y demoledora, golpea alrededor | **Anclazo:** saltas y caes como un meteorito | Cofre de Selva Rebote o 420 |
-| 7 | **Hacha** (nombre por decidir) | Cuerpo a cuerpo | Sobre todo para lucirla: pega menos que las otras dos | **Trompo:** giras golpeando alrededor mientras avanzas | Tienda del lobby, 800 Robux |
+| Inicio | **Chispa** | Fuego (revólver) | Certera, premia el punto débil. Nunca se queda sin balas | **Abanico:** vacía el tambor de un tirón | De todos |
+| 1.º | **Pistola mejorada** | Fuego | Más rápida que Chispa y con más balas. Tampoco se queda sin munición | **Ráfaga:** vacía el cargador de un tirón | 350 |
+| 1.º | **Rompeolas** | Fuego (trabuco) | Brutal de cerca | **Salto de pólvora:** apunta al suelo y sal volando | 450 |
+| 1.º | **R15** | Fuego (rifle ligero) | Preciso y fácil de controlar | **Ráfaga certera:** seis balas en el mismo punto | 600 |
+| 2.º | **Gaviota** | Fuego (metralleta) | Daño constante; hacia abajo te hace flotar | **Pato bomba:** un patito de hule que rebota y explota | 750 |
+| 2.º | **Rompemareas** | Cuerpo a cuerpo (ancla) | Lenta y demoledora, golpea alrededor | **Anclazo:** saltas y caes como un meteorito | 850 |
+| 2.º | **AK-47** | Fuego (fusil) | Pega más que el R15 y se controla peor | **Culatazo:** aparta de un golpe todo lo que tengas encima | 950 |
+| 2.º | **Rifle** | Fuego | Lento y de largo alcance; al punto débil, el doble | **Tiro perforante:** atraviesa a todos los que pille en fila | 1000 |
+| 3.º | **Hacha** (nombre por decidir) | Cuerpo a cuerpo | Sobre todo para lucirla | **Trompo:** giras golpeando alrededor mientras avanzas | 1200 |
+| 3.º | **Viento** | Cuerpo a cuerpo (sable) | Combo rápido que te empuja a la pelea | **Tajo relámpago:** atraviesas a todos; si derrotas a uno, se repite al instante | 1250 |
+| 3.º | **Ballenera** | Fuego (arponera) | Arpones explosivos de largo alcance | **Gancho:** te lleva volando a donde apuntes | 1400 |
+| 3.º | **Espada morada** (nombre por decidir) | Cuerpo a cuerpo | La más cara: su último golpe salta de bicho en bicho | **Luna violeta:** un tajo que sale volando y atraviesa a todos | 1600 |
+
+**Equilibrio (R53).** Ninguna deja atrás a las demás: de la peor a la mejor hay menos del doble de daño, y lo que cambia es para qué sirve cada una.
+
+- Daño por segundo aproximado: Rifle 78 (170 al punto débil), Chispa 89, Ballenera 96 (en área), Pistola mejorada y R15 105, Gaviota 110, Rompemareas 112, Hacha 113, Rompeolas 119 (solo de cerca), AK-47 122, Espada morada 123, Viento 127.
+- El cuerpo a cuerpo pega algo más porque obliga a acercarse.
+- Las torretas del barco siguen haciendo más daño que cualquier arma de mano.
+
+**La espada morada (R50): hecha**
+
+- **Aspecto:** espada de una mano de acero violeta, sobria, con el filo encendido y chispas que la recorren.
+- **Elemento:** el rayo violeta. El cuarto golpe del combo suelta una descarga que salta a 3 bichos cercanos.
+- **Animaciones propias:** cuatro golpes seguidos (dos tajos cruzados, un giro completo y uno de arriba abajo), con su estela, su sonido y una pose en reposo.
+- **Ataque especial, Luna violeta:** un tajo en forma de media luna que sale volando 75 studs y atraviesa a todos los que encuentra. Se repite cada 5 segundos.
+- Todo está hecho por código. Si algún día hay un modelo mejor, basta con dejarlo en `assets/Armas/espada.rbxm`.
 
 **Mejoras y accesorios (por diseñar).** El código ya reserva 4 niveles por arma y 4 huecos (mira, cañón, cargador y empuñadura). Hay tres accesorios de ejemplo desactivados: mira catalejo, cañón de coral y cargador caracola. Falta decidir cuáles queremos, cuánto cuestan y dónde se consiguen.
 
 **El hacha de la tienda del lobby (R26): boceto hecho**
 
-- **Para qué está:** sobre todo para lucirla. No pega más que las demás armas.
+- **Para qué está:** sobre todo para lucirla. No pega más que las demás armas. Desde R53 también se vende por monedas, en el tercer puerto.
 - **Aspecto:** hacha nórdica de una mano, sobria y elegante, con pocos colores y buen acabado.
 - **Diseño propio:** el hacha de Kratos (God of War) sirve de referencia de estilo, pero no se copian su forma, sus runas ni su nombre. El boceto lleva olas grabadas, un brillo azul de agua y empuñadura de cuero con cordel marinero.
 - **En la mano:** animación muy sutil (hecha).
@@ -281,8 +335,10 @@ Cada arma tiene un ataque normal (clic) y un **poder** (clic derecho). Se empiez
 
 ## 7. Monstruos y jefe
 
-Los diseños son provisionales. Todos avisan antes de golpear, para que se puedan esquivar.
+Los diseños siguen el aspecto sobrio del mundo (R42), pero son provisionales. Todos avisan antes de golpear, para que se puedan esquivar.
 Cada nivel sube vida, daño y velocidad, y además algunos cambian de comportamiento.
+
+**Un poco más difícil (R47).** Todos los bichos tienen entre un 10 y un 14 % más de vida, pegan un 12 o 13 % más fuerte y son un 3 o 4 % más rápidos que antes. Se nota sobre todo en los niveles 2 y 3. Avisan con el mismo tiempo de siempre: es más duro, no más injusto.
 
 | Bicho | Qué hace | Nivel 1 → 2 → 3 |
 |---|---|---|
@@ -304,7 +360,7 @@ Cada nivel sube vida, daño y velocidad, y además algunos cambian de comportami
 
 - Con más jugadores salen algunos más, pero pocos.
 - 2 encuentros por tramo (antes, 3 o 4). En solitario, 1 a 3 bichos por encuentro; +1 bicho por cada 2 tripulantes extra (antes, +0,6 por cada uno).
-- Como salen menos, cada bicho de mar suelta más monedas que antes. Hasta la ciudad, el mar da unas 620 (antes, unas 720) y las casas de Cangrejal añaden unas 160. Los precios no se tocaron.
+- Como salen menos, cada bicho de mar suelta más monedas que uno de tierra (sección 9).
 - Con tan pocos bichos, torretas y trampas se usan menos. Falta ver jugando si siguen valiendo lo que cuestan.
 
 **Mini jefes (R20 y R21)**
@@ -315,7 +371,7 @@ Cada nivel sube vida, daño y velocidad, y además algunos cambian de comportami
 
 | Mini jefe | Dónde | Obligatorio | Ataque especial | Dificultad |
 |---|---|---|---|---|
-| 1.º (nombre por decidir) | Isla 3 (Volcancito), en el cráter | No | Te tira agua que te manda por los aires | Baja: es el primero. Unos 700 de vida en solitario |
+| 1.º (nombre por decidir) | Isla 3 (Volcancito), en el cráter | No | Te tira agua que te manda por los aires | Baja: es el primero. Unos 790 de vida en solitario |
 
 El primero ya se puede jugar. Hasta que elijas cómo es, se ve como un muñeco gris con un signo de interrogación y el rótulo "MINI JEFE".
 
@@ -331,18 +387,18 @@ El turbo (`SHIFT`, `L3` o el botón TURBO) gasta 2,6 veces más combustible. El 
 
 - Como el de la [captura de la cubierta](referencias/barco-cubierta-timon-y-cielo.png): una barcaza de un solo nivel, con la cubierta ancha y despejada, timón y una caldera con chimenea e indicador de combustible. Diseño propio, con un pato de mascarón.
 - Mide 44 × 130 studs: el doble de ancho y de largo que antes (22 × 67).
-- Los barriles se echan en la caldera. Si se acaba el combustible, el fuego se apaga.
+- Los barriles se echan a mano en la caldera (R43). Si se acaba el combustible, el fuego se apaga.
 - Al llevar el timón, la chimenea se vuelve transparente para no tapar la vista.
 - No hay que colocar nada a mano: las mejoras del astillero siguen apareciendo solas.
 - Más adelante se podrán comprar y equipar diseños de barco distintos (sección 12).
 
 | Mejora | Qué hace | Precio por nivel |
 |---|---|---|
-| **Torreta automática** (hasta 4) | Dispara sola, primero a lo que quiere saltar a bordo. Cada una hace unos 190 de daño por segundo sin parar, más de lo que sostiene cualquier arma de mano | 1200 / 1500 / 1800 / 2200 |
-| **Púas de la borda** (trampa) | Todo lo que trepe o salte a cubierta se pincha al pasar (45 de daño) | 320 |
-| **Minas de popa** (trampa) | Revientan a los tiburones en el agua, antes de que salten (110 de daño, una cada 5 segundos) | 380 |
-| Motor turbo | +18 % de velocidad | 420 / 640 |
-| Tanque grande | +50 de combustible máximo | 240 / 380 |
+| **Torreta automática** (hasta 4) | Dispara sola, primero a lo que quiere saltar a bordo. Cada una hace unos 190 de daño por segundo sin parar, más de lo que sostiene cualquier arma de mano | 800 / 1000 / 1250 / 1500 |
+| **Púas de la borda** (trampa) | Todo lo que trepe o salte a cubierta se pincha al pasar (45 de daño) | 200 |
+| **Minas de popa** (trampa) | Revientan a los tiburones en el agua, antes de que salten (110 de daño, una cada 5 segundos) | 240 |
+| Motor turbo | +18 % de velocidad | 260 / 400 |
+| Tanque grande | +50 de combustible máximo | 150 / 240 |
 
 Las mejoras las paga la tripulación entre todos: cada quien aporta lo que quiera.
 Estos precios son para una persona. Cada tripulante que zarpa los sube un 60 % (con seis cuestan cuatro veces más), porque todos cobran el botín entero.
@@ -353,28 +409,55 @@ Estos precios son para una persona. Cada tripulante que zarpa los sube un 60 % (
 
 | Tienda de Puerto Alegre | Vende |
 |---|---|
-| Armería El Cañón Feliz (Doña Pólvora) | Armas y munición (30 a 45 el paquete) |
-| Enfermería Manguito (Doc Manguito) | Solo curarse ahí mismo, hasta la vida completa (25) (R38) |
-| Chalecos Caparazón (Tortugo) | Corcho 40 (90), coral 80 (200), escamas 140 (390) |
+| Armería El Cañón Feliz (Doña Pólvora) | Las armas de su puerto (sección 6) y munición (20 a 35 el paquete) |
+| Enfermería Manguito (Doc Manguito) | Solo curarse ahí mismo, hasta la vida completa (15) (R38) |
+| Chalecos Caparazón (Tortugo) | Corcho 40 (60), coral 80 (140), escamas 140 (280) |
 | Astillero La Tuerca (Capitana Tuerca) | Mejoras del barco |
-| Gasolinera Glu-Glu (Pepe Pipeta) | Combustible: +25 (28) o lleno (90) |
+| Gasolinera Glu-Glu (Pepe Pipeta) | Combustible: +25 (18) o lleno (55) |
 
-Se empieza con 50 monedas. Los precios son una primera propuesta: no están equilibrados con partidas reales.
+**La moneda vale más (R48): hecho**
+
+- Se gana mucho menos que antes y casi todo cuesta también menos, así que cada moneda se nota: un cangrejo da 4 y curarse cuesta 15.
+- Se empieza con 0 monedas.
+- Los cofres ya no regalan armas: dan monedas y pociones. Las armas son lo que se compra.
+
+**Pensada para 12 islas (R52).** Cuentas hechas con los números del código para una persona que lo registra todo. No están contrastadas con partidas reales.
+
+| Tramo | Se gana, más o menos | Para qué da en su puerto |
+|---|---|---|
+| Islas 1 a 3 (hecho) | 1000: bichos de tierra 500, cofres 260, mar 200, casas 80 | Una o dos armas (350 a 600), curarse, gasolina y un chaleco |
+| Islas 4 a 6 (por hacer) | 1300, como objetivo | Un arma (750 a 1000), munición y un chaleco |
+| Islas 7 a 9 (por hacer) | 1800, como objetivo | Un arma, incluida la espada (1200 a 1600), y algo más |
+| Islas 10 a 12 (por hacer) | Por decidir: después ya no hay ciudad | |
+
+- En todo el viaje se ganan unas 4100 monedas y las 11 armas cuestan 10 400: hay que elegir. Quien va en grupo puede repartirse las compras.
+- Las torretas son la compra del grupo: cada una cuesta como un arma y se paga entre todos.
+- Al hacer las islas 4 a 9 hay que ajustar sus bichos y cofres para llegar a esos totales.
+
+**Quien es dueño del juego (R51): hecho**
+
+- Tiene todas las armas en cada partida, munición infinita y todas las tiendas gratis, incluidas las mejoras del barco. Zarpa con el mejor chaleco, 3 pociones rojas, 3 verdes y 2 doradas.
+- El juego lo reconoce solo: es la cuenta que lo publicó. Si se publica desde un grupo, quien manda en él.
+- En Studio, el botón "Modo dueño" del panel `P` lo apaga y lo enciende, para probar el juego como lo juega todo el mundo.
 
 **Edificios en vez de puestitos (R33): hecho**
 
 - Cada tienda es un edificio grande, a la escala de la casa de dos pisos de la [plaza](referencias/lobby-escala-plaza.png). Se entra andando: el mostrador está dentro.
 - Una misma base que se repite cambiando colores, cartel y adornos (R28). La tienda del lobby usa la misma.
 
-**Tienda del lobby (R25 y R26)**. La atiende Tomasa (nombre provisional).
+**Tienda del lobby (R25, R26 y R49)**. La atiende Tomasa (nombre provisional).
 
-| # | Objeto | Precio | Detalle |
-|---|---|---|---|
-| 1 | Hacha (nombre por decidir) | 800 Robux | Sobre todo estética; poder de trompo (ver sección 6). Se tiene desde el comienzo en cada partida |
-| 2 a 6 | Por decidir: hoy se ven como "Próximamente" | | |
+- Vende las 11 armas que no son la pistola, todas a **800 Robux**. La espada morada y el hacha van delante y se exhiben en la calle.
+- Cada una es un pase de juego (Game Pass): se paga una vez y queda para siempre. No es un premio al azar.
+- Quien compra un arma la lleva desde la primera isla, con su munición de salida. Es una ventaja, pero ninguna pega el doble que otra (sección 6) y todas se consiguen también jugando.
 
-El hacha se vende como pase de juego (Game Pass): se paga una vez y queda para siempre. No es un premio al azar.
-Para venderla hay que publicar el juego, crear el pase en Roblox y pegar su número en `LobbyShopConfig.luau`. Mientras tanto, en Studio se puede probar gratis.
+**Para ponerlas a la venta** (lo tiene que hacer quien publica el juego):
+
+1. Publicar el juego.
+2. En Creator Hub → Monetization → Passes, crear 11 pases de 800 Robux, uno por arma.
+3. Pegar el número de cada uno en `PASSES`, en `LobbyShopConfig.luau`. Con 0, el arma se enseña pero no se vende.
+
+Mientras tanto, en Studio se pueden probar gratis.
 
 ---
 
@@ -396,24 +479,27 @@ Para venderla hay que publicar el juego, crear el pase en Roblox y pegar su núm
 **Límites conocidos**
 
 - El viaje en servidor propio (R29) solo funciona con el juego publicado: Roblox no deja viajar entre servidores desde el archivo local. Ahí el mar está en el mismo mundo que el lobby y sale un grupo cada vez.
-- Tampoco se pueden probar en local la compra del hacha ni las coronas guardadas.
+- Tampoco se pueden probar en local la compra de armas con Robux ni las coronas guardadas.
 - Si a alguien se le corta la conexión en pleno viaje, pierde sus monedas y sus armas compradas aunque consiga volver con su tripulación.
 - No se guarda el progreso: monedas, armas y mejoras duran lo que dura el viaje.
-- El villano, los bichos, el mini jefe y el hacha son modelos provisionales, animados por código.
+- Personajes, bichos, armas y villano son modelos hechos con piezas simples y animados por código. El del mini jefe es solo un muñeco gris (R21).
+- De las 12 islas (R52) hay 3, y una de las 3 ciudades. Las armas del 2.º y el 3.er puerto se pueden probar en el lobby, comprar con Robux cuando haya pases o darse desde el panel de pruebas.
 - No hay cinemáticas ni voces.
 - Dificultad y precios sin equilibrar con jugadores reales. El mando físico está sin probar.
-- Con dos personas a la vez se probó en Studio; con tres o más, todavía no.
+- Con dos personas a la vez se probó en Studio antes de los cambios R42 a R53; con lo nuevo, y con tres o más, todavía no.
 
-**Rendimiento (R27).** Medido el 2026-12-27 en Studio, girando la cámara en cada sitio y anotando lo peor. El móvil es un Galaxy A06 **simulado**, con 2 GB de memoria: Studio imita su pantalla, su calidad gráfica y su memoria, pero no lo rápido que es. Falta la prueba en un teléfono de verdad.
+**Rendimiento (R27).** Medido el 2026-12-27 en Studio, girando la cámara en cada sitio y anotando lo peor. La columna del móvil ya incluye los cambios R42 a R53; la del PC es de justo antes. El móvil es un Galaxy A06 **simulado**, con 2 GB de memoria: Studio imita su pantalla, su calidad gráfica y su memoria, pero no lo rápido que es. Falta la prueba en un teléfono de verdad.
 
 | Dónde | Móvil barato simulado | PC, 1920 × 1080, calidad automática |
 |---|---|---|
-| Lobby | 160 000 triángulos, 282 dibujos | 435 000 y 842 |
-| Isla Brisa | 165 000 y 273 | 369 000 y 705 |
-| En el barco, junto a Cangrejal | 191 000 y 276 | 412 000 y 708 |
-| Cangrejal, a pie | 160 000 y 235 | 385 000 y 698 |
-| En el barco, frente a la ciudad | 201 000 y 333 | 398 000 y 740 |
-| Puerto Alegre | 183 000 y 314 | 489 000 y 902 |
+| Lobby | 164 000 triángulos, 283 dibujos | 435 000 y 842 |
+| Isla Brisa | 165 000 y 270 | 369 000 y 705 |
+| En el barco, junto a Cangrejal | 183 000 y 271 | 412 000 y 708 |
+| Cangrejal, a pie | 197 000 y 294 | 385 000 y 698 |
+| En el barco, junto a Selva Rebote | 182 000 y 265 | |
+| En el barco, junto a Volcancito | 184 000 y 281 | |
+| En el barco, frente a la ciudad | 200 000 y 330 | 398 000 y 740 |
+| Puerto Alegre | 203 000 y 334 | 489 000 y 902 |
 
 Como referencia, lo que se busca es no pasar de unos 800 000 triángulos y 600 dibujos por cuadro. En móvil se cumple con margen. En PC se pasan los dibujos: casi todos son del mar y el suelo de terreno (763 de los 842 del lobby). En medio de Cangrejal, con sus 20 bichos, nuestros scripts gastan 1,4 milésimas de segundo por cuadro en este PC.
 
@@ -429,7 +515,8 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 - [x] Un servidor privado por tripulación, para que haya varios viajes a la vez (hecho: R29).
 - [ ] Accesorios y niveles de armas en la armería.
 - [ ] Más adelante: diseños de barco distintos para comprar y equipar. Sin precio ni forma de compra decididos.
-- [ ] Qué hay detrás de la niebla: siguiente tramo de 3 islas y segunda ciudad.
+- [ ] Qué hay detrás de la niebla: las islas 4 a 12, las ciudades 2 y 3 y el jefe final (R52). Cada una con sus bichos y su mini jefe.
+- [ ] Vender pociones en la enfermería o en otra tienda (pregunta 8).
 
 ---
 
@@ -482,28 +569,45 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 | 2026-12-27 | Los bichos suben rampas, entran en las casas y no pegan a través de paredes. Si los empujas de un bloque, caen | Propuesta: con casas y alturas, hacía falta en todas las islas |
 | 2026-12-27 | Cada bicho de mar suelta más monedas; precios sin tocar | Propuesta: salen menos (R36) y se ganaba mucho menos |
 | 2026-12-27 | Tras un naufragio solo vuelven los encuentros que quedan por delante del puerto | Propuesta: antes volvían también los ya pasados |
-| 2026-12-27 | La munición espera en la casa hasta que la toque alguien con un arma que la use | Propuesta (pregunta 17) |
+| 2026-12-27 | La munición espera en la casa hasta que la toque alguien con un arma que la use | Propuesta. Cambiada el mismo día: ver más abajo |
 | 2026-12-27 | En táctil se oculta la lista de jugadores de Roblox | Propuesta: tapaba las armas y se quedaba con los toques |
+| 2026-12-27 | Personajes, monedas y botín con el aspecto del mundo nuevo (R42) | Pedido por quien dirige |
+| 2026-12-27 | Los barriles van a la bolsa y se echan a mano en el barco (R43) | Pedido por quien dirige |
+| 2026-12-27 | Se tira cualquier botín, pero no las armas (R44) | Pedido por quien dirige |
+| 2026-12-27 | Pociones (R45), juego pensado sobre todo para móvil (R46) y un poco más difícil (R47) | Pedido por quien dirige |
+| 2026-12-27 | La moneda vale más (R48) y las 11 armas que no son la pistola se venden por Robux al mismo precio (R49) | Pedido por quien dirige |
+| 2026-12-27 | Espada morada (R50) y todo gratis para quien es dueño (R51) | Pedido por quien dirige |
+| 2026-12-27 | 12 islas hasta el jefe final (R52), con las armas repartidas entre las tres ciudades y la espada en la tercera (R53) | Pedido por quien dirige |
+| 2026-12-27 | El precio común es 800 Robux | Propuesta: es el que ya se había pedido para el hacha |
+| 2026-12-27 | Se empieza solo con la pistola. El sable Viento pasa a la tercera ciudad | Propuesta: se pidió vender todas las armas menos la pistola, y "la espada" después de la 9.ª isla |
+| 2026-12-27 | Pistola mejorada, Rompeolas y R15 en la 1.ª ciudad; Gaviota, Rompemareas, AK-47 y Rifle en la 2.ª; Hacha, Viento, Ballenera y Espada morada en la 3.ª | Propuesta: en cada ciudad hay algo de cerca y algo de lejos, y de más barato a más caro |
+| 2026-12-27 | Los cofres dan monedas y pociones en vez de armas | Propuesta: si las armas se regalan, la moneda no vale. Se deshace con `Weapon = "id"` en el cofre, en `RouteConfig.luau` |
+| 2026-12-27 | El hacha también se vende por monedas, en la 3.ª ciudad | Propuesta: que todas las armas se puedan conseguir jugando |
+| 2026-12-27 | Cada barril ocupa un hueco entero, y si caes se queda en el suelo | Propuesta: que llevarlo hasta el barco sea parte del juego |
+| 2026-12-27 | La munición de las casas solo sale si alguien lleva un arma que la gaste | Propuesta: en la primera partida no servía de nada |
+| 2026-12-27 | Quien es dueño puede apagar su modo en Studio, con el panel de pruebas | Propuesta: hace falta para probar la dificultad y los precios de verdad |
 
 ---
 
 ## 14. Preguntas abiertas
 
 1. ¿Cómo termina la historia: se vence al Tragamares, se le engaña o se vuelve aliado?
-2. ¿Cuántas ciudades y tramos tendrá el juego completo?
-3. Además de las coronas y el hacha, ¿se conserva algo al volver al lobby: monedas, armas, aspectos, nada?
+2. *Respondida: 12 islas y tres ciudades, tras la 3.ª, la 6.ª y la 9.ª (R52).*
+3. Además de las coronas y las armas de pago, ¿se conserva algo al volver al lobby: monedas, armas compradas en los puertos, aspectos, nada?
 4. Habrá varios mini jefes, todos distintos: ¿uno por cada tramo de 3 islas?
 5. Niveles y accesorios de armas: ¿cuánto cuestan, dónde se consiguen y duran un viaje o para siempre?
-6. ¿Las trampas (púas y minas) también deben ser supercaras, como las torretas? Hoy cuestan 320 y 380.
+6. ¿Las trampas (púas y minas) también deben ser supercaras, como las torretas? Hoy cuestan 200 y 240.
 7. ¿Naufragar debería doler más? Hoy se pierde el 20 % de las monedas, pero los cofres vuelven a llenarse.
-8. Curaciones: ¿objetos que se guardan, se usan cuando quieras y se pueden compartir, o algo que cura al recogerlo? *Hoy: lo primero.*
-9. Inventario: ¿huecos limitados? ¿Las armas también se pueden tirar, incluida el hacha de pago? ¿"Tirar" es soltar en el suelo o lanzar? *Hoy: 6 huecos de 3; se sueltan en el suelo curaciones, barriles y armas compradas, pero no las iniciales ni el hacha.*
+8. ¿Se venden pociones en alguna tienda? *Hoy: no. Se encuentran, y la enfermería solo ofrece curarse (R38).*
+9. Inventario: ¿están bien 6 huecos? ¿"Tirar" es soltar en el suelo o lanzar? *Hoy: 6 huecos y se suelta en el suelo. Las armas no se tiran (R44).*
 10. Primer mini jefe: ¿cómo se llama y cómo es? ¿Sustituye al Rey Cangrejo o el Rey se queda en otra parte? *Hoy: ocupa su sitio, sin nombre y con aspecto de muñeco gris.*
 11. Sin ver al Tragamares, ¿cómo se nota que sigue siendo el superdepredador que vamos persiguiendo? *Hoy: solo por lo que cuentan por radio.*
-12. ¿Cómo se llama el hacha? *Hoy: "Hacha".*
-13. ¿Cuáles son los otros 5 objetos de la tienda del lobby?
+12. ¿Cómo se llaman el hacha y la espada morada? *Hoy: "Hacha" y "Espada morada".*
+13. *Respondida: la tienda del lobby vende todas las armas menos la pistola (R49).*
 14. Corona roja: ¿hay que vencer a todos los jefes en una sola partida o vale juntarlos en varias? ¿Cuenta el Tragamares? ¿La recibe toda la tripulación?
 15. ¿Al escondite del jefe se tiene que poder llegar solo con los movimientos básicos, sin armas compradas? *Hoy: sí.*
 16. ¿Se quedan los hongos que te lanzan (Selva Rebote) y la lava (Volcancito)? *Hoy: sí, esas islas no se han rehecho.*
-17. En Cangrejal aún no hay armas que gasten munición (el Rompeolas sale de su cofre). ¿La munición de las casas espera ahí hasta tenerlo, o en esa isla se pone otra cosa? *Hoy: espera ahí.*
+17. *Resuelta: la munición solo sale si alguien lleva un arma que la gaste.*
 18. ¿Convence el Cangrejal nuevo para llevar ese diseño a las demás islas? ¿Cuáles llevan bosque?
+19. Las islas 10 a 12 no tienen ciudad detrás. ¿En qué se gastan las monedas que se ganen ahí? *Una salida: que el tramo final dé pociones y munición en lugar de monedas.*
+20. "La espada" que pediste para después de la 9.ª isla, ¿es la morada, el sable Viento o las dos? *Hoy: las dos están en la 3.ª ciudad.*

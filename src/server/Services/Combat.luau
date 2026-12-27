@@ -21,6 +21,7 @@ type Record = {
 	Budget: number, -- impactos que aún puede reclamar
 	Hits: { [number]: boolean },
 	Blasted: boolean,
+	Chained: boolean, -- ¿ya saltó la descarga de este golpe?
 }
 type HitReport = { number | boolean }
 
@@ -30,6 +31,8 @@ local Combat = {}
 local KEEP = 6 -- segundos que se recuerda un ataque (lo que tarda en explotar un pato)
 local LAG_SLACK = 12 -- margen por el retraso de red
 local MAX_MELEE = 14
+-- Poderes que le dan una sola vez a cada bicho que pillan, como un golpe de filo.
+local SWEEPS = { Bash = true, Pierce = true }
 
 local records: { [Player]: { [number]: Record } } = {}
 local waiting: { [Player]: { [number]: { () -> () } } } = {}
@@ -87,7 +90,7 @@ local function onShot(shot: Shot)
 			local alt = shot.Stats.Alt
 			Combat.explode(position, alt.Radius, alt.Damage, alt.Knockback, shot.Player, "Slam")
 		end)
-	elseif shot.Stats.Kind == "Melee" then
+	elseif shot.Stats.Kind == "Melee" or shot.Kind == Kind.Alt and SWEEPS[shot.Stats.Alt.Kind] then
 		budget = MAX_MELEE
 	elseif shot.Kind == Kind.Primary then
 		budget = shot.Stats.Pellets
@@ -101,7 +104,7 @@ local function onShot(shot: Shot)
 			list[seq] = nil
 		end
 	end
-	list[shot.Seq] = { Shot = shot, At = now, Budget = budget, Hits = {}, Blasted = false }
+	list[shot.Seq] = { Shot = shot, At = now, Budget = budget, Hits = {}, Blasted = false, Chained = false }
 
 	-- ¿El aviso del cliente llegó antes que su propio disparo? Ahora sí se atiende.
 	local pending = waiting[shot.Player] and waiting[shot.Player][shot.Seq]
@@ -145,29 +148,66 @@ local function withRecord(player: Player, seq: any, callback: (Record) -> ())
 	end)
 end
 
+-- Descarga de la espada morada: del bicho golpeado salta a los que tenga más cerca.
+local function chain(player: Player, record: Record, from: Vector3)
+	local def = record.Shot.Stats.Chain
+	if not def or record.Chained then
+		return
+	end
+	record.Chained = true
+	local near: { { Center: Vector3, Distance: number, Monster: any } } = {}
+	for _, m in Monsters.inRadius(from, def.Radius) do
+		if not record.Hits[m.Id] and not m.Dead then
+			local center = Monsters.center(m)
+			table.insert(near, { Center = center, Distance = (center - from).Magnitude, Monster = m })
+		end
+	end
+	table.sort(near, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	local points: { Vector3 } = { from }
+	for index = 1, math.min(#near, def.Count) do
+		local target = near[index]
+		table.insert(points, target.Center)
+		Monsters.damage(target.Monster, def.Damage, { By = player, Kind = "Melee" })
+	end
+	if #points > 1 then
+		Net.event("FxEvent"):FireAllClients("Chain", from, points)
+	end
+end
+
 local function applyHits(player: Player, record: Record, reports: { HitReport })
 	local shot, stats = record.Shot, record.Shot.Stats
 	local root = Profiles.root(player)
 	local origin = if root then root.Position else shot.Origin
-	local melee = stats.Kind == "Melee"
 	local alt = shot.Kind == Kind.Alt
+	-- ¿Le da una sola vez a cada bicho?
+	local melee = stats.Kind == "Melee" or (alt and SWEEPS[stats.Alt.Kind] == true)
 	if melee and os.clock() - record.At > 1.2 then
 		return
 	end
 
+	-- `spread` son grados a cada lado de la mira; `width`, studs a cada lado.
 	local range, spread, damage, knockback = stats.Range, stats.Spread, stats.Damage, stats.Knockback
-	if melee then
-		if alt then
-			range, spread, damage, knockback =
-				stats.Alt.Range + stats.Alt.Radius, 180, stats.Alt.Damage, stats.Alt.Knockback
+	local width = 0
+	if alt then
+		local power = stats.Alt
+		damage, knockback = power.Damage, power.Knockback
+		if power.Kind == "Wave" or power.Kind == "Pierce" then
+			range, spread, width = power.Range + power.Radius, 0, power.Radius
+		elseif power.Kind == "Bash" then
+			range, spread = power.Range, power.Radius / 2 + 25
+		elseif melee then
+			range, spread = power.Range + power.Radius, 180
 		else
-			local step = stats.Combo[math.max(shot.Step, 1)]
-			range, spread, damage, knockback = step.Reach, step.Arc / 2 + 25, step.Damage, step.Knockback
+			range, spread = power.Range, power.Radius
 		end
-	elseif alt then
-		range, spread, damage, knockback = stats.Alt.Range, stats.Alt.Radius, stats.Alt.Damage, stats.Alt.Knockback
+	elseif melee then
+		local step = stats.Combo[math.max(shot.Step, 1)]
+		range, spread, damage, knockback = step.Reach, step.Arc / 2 + 25, step.Damage, step.Knockback
 	end
 
+	local first: Vector3? = nil
 	local killedAny = false
 	for index, report in reports do
 		if index > MAX_MELEE or record.Budget <= 0 then
@@ -190,14 +230,19 @@ local function applyHits(player: Player, record: Record, reports: { HitReport })
 			continue
 		end
 		if distance > size + 14 then
-			local allowed = spread + math.deg(math.atan2(size + slack * 0.5, distance)) + 8
-			if angleBetween(shot.Look, offset) > allowed then
+			local allowed = spread + math.deg(math.atan2(size + width + slack * 0.5, distance)) + 8
+			local aim, toward = shot.Look, offset
+			if alt and stats.Alt.Kind == "Wave" then
+				aim, toward = flat(aim), flat(toward) -- corre pegada al suelo aunque se mire hacia abajo
+			end
+			if angleBetween(aim, toward) > allowed then
 				continue
 			end
 		end
 		local count = if melee then 1 else math.clamp(math.floor(amount), 1, record.Budget)
 		record.Budget -= count
 		record.Hits[id] = true
+		first = first or center
 		local total = damage * count * (if crit then stats.CritMultiplier else 1)
 		if not melee then
 			total *= WeaponStats.falloff(stats, distance)
@@ -212,6 +257,10 @@ local function applyHits(player: Player, record: Record, reports: { HitReport })
 			Kind = if melee then "Melee" else "Gun",
 		})
 		killedAny = killedAny or died
+	end
+
+	if first and not alt and stats.Chain and shot.Step == stats.Chain.Step then
+		chain(player, record, first)
 	end
 
 	-- Tajo relámpago: si derribas a alguien, puedes repetir.

@@ -51,6 +51,7 @@ export type View = {
 	TiltSpeed: Vector2,
 	Flash: number,
 	Tinted: boolean,
+	Faded: boolean, -- se cruzó entre la cámara y el personaje
 	FuseEnd: number?,
 	Splashed: number,
 	Bar: BillboardGui?,
@@ -207,6 +208,7 @@ local function create(holder: Instance)
 		TiltSpeed = Vector2.zero,
 		Flash = 0,
 		Tinted = false,
+		Faded = false,
 		FuseEnd = nil,
 		Splashed = 0,
 		Bar = nil,
@@ -466,6 +468,7 @@ local frame = 0
 -- cuadros; de lejos, uno de cada dos o cuatro; y fuera de cámara, nunca. Apuntar y golpear no
 -- dependen de las piezas (usan Base y Center), así que siguen exactos.
 local NEAR, FAR = 80, 200
+local CLEAR = 10 -- la cámara va a 11 studs del personaje: lo que quede antes, estorba
 
 local function restAt(distance: number): number
 	return if distance < NEAR then 1 elseif distance < FAR then 2 else 4
@@ -508,6 +511,17 @@ local function render(dt: number)
 		local depth = toCenter:Dot(look)
 		local aside = (toCenter - look * depth).Magnitude
 		local unseen = aside * edgeCos - depth * edgeSin > view.Puppet.Height * 1.4 + 4
+		-- Rodeado de bichos hay que seguir viendo la pelea: los de delante de la cámara se transparentan.
+		local wide = view.Def.Radius * view.Scale
+		local slack = if view.Faded then 1 else 0
+		local close = math.max(6 - depth, 0) * 0.8 -- pegado a la cámara tapa aunque quede a un lado
+		local faded = depth > -wide and depth < CLEAR + slack and aside < wide + 1.4 + slack + close
+		if faded ~= view.Faded then
+			view.Faded = faded
+			for _, piece in view.Puppet.Pieces do
+				piece.Part.LocalTransparencyModifier = if faded then 0.75 else 0
+			end
+		end
 		local speed = (view.To - view.From).Magnitude / STEP
 		if view.Space == Space.Side then
 			speed += 24 -- nada para seguir al barco aunque respecto a él apenas se mueva
@@ -608,6 +622,36 @@ function MonsterView.raycast(origin: Vector3, direction: Vector3, range: number,
 	return best
 end
 
+-- Para la ayuda de apuntado: el bicho que pasa más cerca de la línea, si está casi en la mira. Devuelve adónde
+-- llevarla: al borde de su centro, y nada si ya está dentro, para que la mira no se quede clavada en él.
+function MonsterView.near(origin: Vector3, direction: Vector3, range: number, cone: number): Vector3?
+	local best: Vector3?, bestScore = nil, math.huge
+	for _, view in views do
+		if not view.Ready then
+			continue
+		end
+		local offset = view.Center - origin
+		local along = offset:Dot(direction)
+		local radius = view.Def.Radius * view.Scale
+		if along < 2 or along > range + radius then
+			continue
+		end
+		local side = offset - direction * along
+		local miss = side.Magnitude
+		local gap = math.max(miss - radius, 0)
+		if gap > 0.3 + along * cone then
+			continue
+		end
+		local score = gap / along * 40 + along * 0.02
+		if score < bestScore then
+			bestScore = score
+			local calm = radius * 0.45
+			best = if miss > calm then view.Center - side.Unit * calm else nil
+		end
+	end
+	return best
+end
+
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
@@ -632,6 +676,29 @@ function MonsterView.inArc(origin: Vector3, look: Vector3, reach: number, arc: n
 		end
 	end
 	return found
+end
+
+-- Todos los que atraviesa una línea recta, del más cercano al más lejano.
+function MonsterView.inLine(origin: Vector3, direction: Vector3, range: number, width: number): { View }
+	local found: { { View: View, Along: number } } = {}
+	for _, view in views do
+		local offset = view.Center - origin
+		local along = offset:Dot(direction)
+		local radius = view.Def.Radius * view.Scale
+		if view.Ready and along > -radius and along < range + radius then
+			if (offset - direction * along).Magnitude <= radius + width then
+				table.insert(found, { View = view, Along = along })
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		return a.Along < b.Along
+	end)
+	local list: { View } = {}
+	for index, entry in found do
+		list[index] = entry.View
+	end
+	return list
 end
 
 function MonsterView.inRadius(position: Vector3, radius: number): { View }
@@ -800,7 +867,7 @@ type Shot = { Part: Part, Position: Vector3, Velocity: Vector3, Dies: number, Tr
 local shots: { [number]: Shot } = {}
 
 function on.Shot(id: number, from: Vector3, velocity: Vector3, burn: boolean)
-	local color = if burn then rgb(255, 130, 40) else rgb(190, 255, 90)
+	local color = if burn then rgb(206, 88, 26) else rgb(116, 156, 44)
 	local part = Fx.take(Enum.PartType.Ball, color, Enum.Material.Neon, 0)
 	part.Size = Vector3.one * 2
 	shots[id] = { Part = part, Position = from, Velocity = velocity, Dies = os.clock() + 3, Trail = 0 }
@@ -844,8 +911,9 @@ function on.Lob(
 )
 	Fx.warnCircle(at, radius, flight, onBoat)
 	local water = kind == "Water"
-	local color = if burn then rgb(255, 130, 40) elseif water then rgb(110, 205, 255) else rgb(120, 78, 50)
-	local part = Fx.take(Enum.PartType.Ball, color, if burn then Enum.Material.Neon else Enum.Material.SmoothPlastic, 0)
+	local color = if burn then rgb(206, 88, 26) elseif water then rgb(104, 160, 190) else rgb(92, 64, 44)
+	local material = if burn then Enum.Material.Neon elseif water then Enum.Material.Glass else Enum.Material.Fabric
+	local part = Fx.take(if water then Enum.PartType.Ball else Enum.PartType.Block, color, material, 0)
 	part.Size = Vector3.one * (if water then 3.4 else 2.2)
 	local age = 0
 	Fx.run(function(dt)
@@ -868,7 +936,7 @@ function on.Lob(
 			Fx.bits(
 				target + UP,
 				8,
-				{ Colors = { rgb(120, 78, 50), rgb(255, 250, 240) }, Speed = 22, Up = 26, Size = 0.8 }
+				{ Colors = { rgb(92, 64, 44), rgb(214, 208, 194) }, Speed = 22, Up = 26, Size = 0.8 }
 			)
 			return true
 		end

@@ -18,6 +18,10 @@ local IS_STUDIO = RunService:IsStudio()
 local ZOOM = 11
 local HELM_ZOOM = 52 -- lejos: el barco mide 130 studs
 local FOV = 74
+local STEEP = math.rad(78)
+local PULL_TOUCH, PULL_GAMEPAD = 3.6, 2.2 -- por segundo
+local PULL_TOP = math.rad(24) -- por segundo, como mucho
+local LET_GO = math.rad(16) -- girando a más de esto por segundo, la ayuda se apaga del todo
 
 local CameraController = {}
 
@@ -26,8 +30,11 @@ CameraController.Aim = CFrame.identity
 CameraController.AtHelm = false
 -- Los efectos visuales piden mirar a cámara mientras se pelea (ver WeaponView).
 CameraController.FaceCamera = false
+-- Ayuda de apuntado con el dedo o el mando: hacia dónde se deja llevar la mira (lo decide WeaponView).
+CameraController.Pull = nil :: Vector3?
 
 local clean: CFrame? = nil
+local dragged = 0 -- lo girado con turn desde el último cuadro
 local trauma = 0
 local kickPitch, kickVelocity = 0, 0
 local zoom = ZOOM
@@ -64,6 +71,32 @@ function CameraController.look(direction: Vector3)
 	end
 end
 
+-- Gira la mirada sin pasar por la cámara de Roblox: para el dedo que ya está apretando un botón de ataque.
+function CameraController.turn(yaw: number, pitch: number)
+	if clean then
+		dragged += math.abs(yaw) + math.abs(pitch)
+		local x, y = clean:ToEulerAnglesYXZ()
+		clean = CFrame.new(clean.Position) * CFrame.fromEulerAnglesYXZ(math.clamp(x + pitch, -STEEP, STEEP), y + yaw, 0)
+	end
+end
+
+-- La mira se deja llevar hacia Pull, pero manda quien juega: en cuanto gira la cámara, ya no tira nada.
+local function pulled(from: CFrame, turned: number, dt: number): CFrame
+	local point = CameraController.Pull
+	if not point or Input.MenuOpen or CameraController.AtHelm then
+		return from
+	end
+	local wanted = point - CameraController.Aim.Position
+	local angle = from.LookVector:Angle(wanted)
+	local free = 1 - math.min(turned / math.max(dt, 1 / 240) / LET_GO, 1)
+	local force = if Input.isTouch() then PULL_TOUCH else PULL_GAMEPAD
+	local step = math.min(angle * force, PULL_TOP) * free * dt
+	if angle < 0.002 or step <= 0 then
+		return from
+	end
+	return CFrame.lookAlong(from.Position, from.LookVector:Lerp(wanted.Unit, math.min(step / angle, 1)))
+end
+
 local function before()
 	local camera = Workspace.CurrentCamera
 	if clean then
@@ -85,6 +118,8 @@ local function after(dt: number)
 	local camera = Workspace.CurrentCamera
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local turned = dragged + (if clean then clean.LookVector:Angle(camera.CFrame.LookVector) else 0)
+	dragged = 0
 	clean = camera.CFrame
 
 	local menu = Input.MenuOpen
@@ -116,6 +151,7 @@ local function after(dt: number)
 	end
 	local aim = CFrame.lookAlong(target, base.LookVector)
 	CameraController.Aim = aim
+	clean = pulled(base, turned, dt)
 
 	-- Velocidad = más campo de visión
 	local speed = 0

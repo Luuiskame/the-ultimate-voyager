@@ -2,6 +2,8 @@
 -- Tiendas de las ciudades.
 -- Kind decide qué hace la compra (server/Services/Shop).
 -- Shared = true: lo paga toda la tripulación; cada quien aporta lo que quiera hasta completar.
+-- Las armas y su munición salen de WeaponConfig: ahí están los precios y en qué puerto se vende cada una.
+local WeaponConfig = require(script.Parent.WeaponConfig)
 
 export type Item = {
 	Id: string,
@@ -15,7 +17,8 @@ export type Item = {
 	Armor: number?,
 	Amount: number?,
 	Upgrade: string?,
-	Icon: string,
+	Checkpoint: number?, -- armas: desde qué puerto se vende
+	Icon: string, -- modelo de shared/LootModels que se enseña (las armas usan el suyo)
 	Done: string?, -- lo que se lee al comprarlo, si no es "¡Nombre!"
 }
 
@@ -31,77 +34,49 @@ export type Shop = {
 
 local rgb = Color3.fromRGB
 
+-- Lo de la armería: las armas, por puerto y precio, y después un paquete de munición por arma.
+local function arms(): { Item }
+	local weapons: { Item }, ammo: { Item } = {}, {}
+	for _, id in WeaponConfig.Order do
+		local def = WeaponConfig.Weapons[id]
+		if def.Checkpoint > 0 then
+			table.insert(weapons, {
+				Id = "w_" .. id,
+				Kind = "Weapon",
+				Weapon = id,
+				Name = def.Name,
+				Text = def.Tagline,
+				Price = def.Price,
+				Checkpoint = def.Checkpoint,
+				Icon = "Ammo",
+			})
+		end
+		if def.AmmoPack > 0 then
+			table.insert(ammo, {
+				Id = "a_" .. id,
+				Kind = "Ammo",
+				Weapon = id,
+				Name = def.AmmoName,
+				Text = `+{def.AmmoPack} para tu {def.Name}`,
+				Price = def.AmmoPrice,
+				Icon = "Ammo",
+			})
+		end
+	end
+	table.sort(weapons, function(a, b)
+		local first, second = a.Checkpoint or 0, b.Checkpoint or 0
+		return if first == second then a.Price < b.Price else first < second
+	end)
+	return table.move(ammo, 1, #ammo, #weapons + 1, weapons)
+end
+
 local Shops: { [string]: Shop } = {
 	armeria = {
 		Name = "Armería El Cañón Feliz",
 		Keeper = "Doña Pólvora",
 		Greeting = "¡Todo lo que hace BUM, aquí lo tengo!",
 		Color = rgb(176, 78, 62),
-		Items = {
-			{
-				Id = "w_trabuco",
-				Kind = "Weapon",
-				Weapon = "trabuco",
-				Name = "Rompeolas",
-				Text = "",
-				Price = 260,
-				Icon = "💥",
-			},
-			{
-				Id = "w_metralleta",
-				Kind = "Weapon",
-				Weapon = "metralleta",
-				Name = "Gaviota",
-				Text = "",
-				Price = 380,
-				Icon = "🕊️",
-			},
-			{
-				Id = "w_arponera",
-				Kind = "Weapon",
-				Weapon = "arponera",
-				Name = "Ballenera",
-				Text = "",
-				Price = 520,
-				Icon = "🔱",
-			},
-			{
-				Id = "w_ancla",
-				Kind = "Weapon",
-				Weapon = "ancla",
-				Name = "Rompemareas",
-				Text = "",
-				Price = 420,
-				Icon = "⚓",
-			},
-			{
-				Id = "a_trabuco",
-				Kind = "Ammo",
-				Weapon = "trabuco",
-				Name = "Cartuchos",
-				Text = "+12 para el Rompeolas",
-				Price = 30,
-				Icon = "🟠",
-			},
-			{
-				Id = "a_metralleta",
-				Kind = "Ammo",
-				Weapon = "metralleta",
-				Name = "Balas",
-				Text = "+96 para la Gaviota",
-				Price = 35,
-				Icon = "🟡",
-			},
-			{
-				Id = "a_arponera",
-				Kind = "Ammo",
-				Weapon = "arponera",
-				Name = "Arpones",
-				Text = "+8 para la Ballenera",
-				Price = 45,
-				Icon = "🔺",
-			},
-		},
+		Items = arms(),
 	},
 	enfermeria = {
 		Name = "Enfermería Manguito",
@@ -116,8 +91,8 @@ local Shops: { [string]: Shop } = {
 				Name = "Curarse",
 				Done = "¡Vida al máximo!",
 				Text = "Un batido de mango y como nuevo: vida al máximo, aquí mismo",
-				Price = 25,
-				Icon = "🥤",
+				Price = 15,
+				Icon = "batido",
 			},
 		},
 	},
@@ -133,8 +108,8 @@ local Shops: { [string]: Shop } = {
 				Armor = 40,
 				Name = "Chaleco de corcho",
 				Text = "Absorbe 40 de daño",
-				Price = 90,
-				Icon = "🟤",
+				Price = 60,
+				Icon = "chalecocorcho",
 			},
 			{
 				Id = "v_coral",
@@ -142,8 +117,8 @@ local Shops: { [string]: Shop } = {
 				Armor = 80,
 				Name = "Chaleco de coral",
 				Text = "Absorbe 80 de daño",
-				Price = 200,
-				Icon = "🐚",
+				Price = 140,
+				Icon = "chalecocoral",
 			},
 			{
 				Id = "v_escamas",
@@ -151,8 +126,8 @@ local Shops: { [string]: Shop } = {
 				Armor = 140,
 				Name = "Chaleco de escamas",
 				Text = "Absorbe 140 de daño",
-				Price = 390,
-				Icon = "🐉",
+				Price = 280,
+				Icon = "chalecoescamas",
 			},
 		},
 	},
@@ -168,10 +143,10 @@ local Shops: { [string]: Shop } = {
 				Upgrade = "Turret",
 				Name = "Torreta automática",
 				Text = "Dispara sola, primero a lo que quiere saltar a bordo. Carísima y vale cada moneda",
-				Price = 1200,
-				Prices = { 1200, 1500, 1800, 2200 },
+				Price = 800,
+				Prices = { 800, 1000, 1250, 1500 },
 				Shared = true,
-				Icon = "🤖",
+				Icon = "torreta",
 			},
 			{
 				Id = "b_spikes",
@@ -179,10 +154,10 @@ local Shops: { [string]: Shop } = {
 				Upgrade = "Spikes",
 				Name = "Púas de la borda",
 				Text = "Trampa: todo lo que trepe o salte a cubierta se pincha al pasar",
-				Price = 320,
-				Prices = { 320 },
+				Price = 200,
+				Prices = { 200 },
 				Shared = true,
-				Icon = "🌵",
+				Icon = "puas",
 			},
 			{
 				Id = "b_mines",
@@ -190,10 +165,10 @@ local Shops: { [string]: Shop } = {
 				Upgrade = "Mines",
 				Name = "Minas de popa",
 				Text = "Trampa: revientan a los tiburones en el agua, antes de que salten",
-				Price = 380,
-				Prices = { 380 },
+				Price = 240,
+				Prices = { 240 },
 				Shared = true,
-				Icon = "💣",
+				Icon = "mina",
 			},
 			{
 				Id = "b_engine",
@@ -201,10 +176,10 @@ local Shops: { [string]: Shop } = {
 				Upgrade = "Engine",
 				Name = "Motor turbo",
 				Text = "+18% de velocidad",
-				Price = 420,
-				Prices = { 420, 640 },
+				Price = 260,
+				Prices = { 260, 400 },
 				Shared = true,
-				Icon = "🚀",
+				Icon = "motor",
 			},
 			{
 				Id = "b_tank",
@@ -212,10 +187,10 @@ local Shops: { [string]: Shop } = {
 				Upgrade = "Tank",
 				Name = "Tanque grande",
 				Text = "+50 de combustible máximo",
-				Price = 240,
-				Prices = { 240, 380 },
+				Price = 150,
+				Prices = { 150, 240 },
 				Shared = true,
-				Icon = "🛢️",
+				Icon = "tanque",
 			},
 		},
 	},
@@ -231,8 +206,8 @@ local Shops: { [string]: Shop } = {
 				Amount = 25,
 				Name = "Un cuarto de tanque",
 				Text = "+25 de combustible",
-				Price = 28,
-				Icon = "⛽",
+				Price = 18,
+				Icon = "barril",
 			},
 			{
 				Id = "fuel_full",
@@ -240,8 +215,8 @@ local Shops: { [string]: Shop } = {
 				Amount = 1000,
 				Name = "¡Lleno, por favor!",
 				Text = "Hasta arriba",
-				Price = 90,
-				Icon = "🛢️",
+				Price = 55,
+				Icon = "barriles",
 			},
 		},
 	},

@@ -222,6 +222,7 @@ local function weaponCard(id: string)
 end
 
 local reward: { [string]: (...any) -> () } = {}
+local GOLD = Color3.fromRGB(240, 192, 88) -- el metal de las monedas, claro para que se vea a contraluz
 
 function reward.Coins(amount: number, at: Vector3?)
 	local from = at or chest()
@@ -229,7 +230,7 @@ function reward.Coins(amount: number, at: Vector3?)
 		return
 	end
 	CombatText.show(from + Vector3.new(0, 3, 0), `+{amount} ●`, C.Yellow, 26, 1.1)
-	Fx.fly(from + Vector3.new(0, 2, 0), math.clamp(math.ceil(amount / 4), 2, 14), C.Yellow, chest, 1.1, function()
+	Fx.fly(from + Vector3.new(0, 2, 0), math.clamp(math.ceil(amount / 4), 2, 14), GOLD, chest, 1.1, function()
 		Audio.play("Moneda")
 		Hud.bumpCoins()
 	end)
@@ -259,22 +260,28 @@ function reward.Equip(slot: number)
 	end
 end
 
-function reward.Healed(amount: number)
+-- `id` = lo que se gastó de la bolsa (nada si fue la enfermería).
+function reward.Healed(amount: number, id: string?)
 	local position = chest()
+	local item = if id then ItemConfig.Items[id] else nil
+	local regen = item and item.Regen
 	if position then
 		Fx.emit("Heart", position, 12)
-		CombatText.show(position + Vector3.new(0, 2, 0), `+{amount}`, C.Green, 30, 1.1)
+		local text = if regen then `+{regen.PerSecond} por segundo` else `+{amount}`
+		CombatText.show(position + Vector3.new(0, 2, 0), text, C.Green, 30, 1.1)
 	end
-	Audio.play("Curar")
+	Audio.play("Curar", nil, 1, if regen then 0.8 else 1)
 end
 
-function reward.Item(id: string, at: Vector3?)
+function reward.Item(id: string, at: Vector3?, count: number?)
 	local position = at or chest()
 	local item = ItemConfig.Items[id]
 	if position and item then
-		CombatText.show(position + Vector3.new(0, 2, 0), `+ {item.Name}`, item.Color, 26, 1.3)
+		local text = if count and count > 1 then `+ {item.Name} ×{count}` else `+ {item.Name}`
+		-- El color del objeto, más claro: encima del mundo tiene que leerse.
+		CombatText.show(position + Vector3.new(0, 2, 0), text, item.Color:Lerp(C.White, 0.45), 26, 1.3)
 	end
-	Audio.play("Moneda", nil, 1, 0.85)
+	Audio.play("Moneda", nil, 1, if item and item.Fuel then 0.55 else 0.85)
 end
 
 function reward.Ammo(weaponId: string, at: Vector3?)
@@ -284,15 +291,6 @@ function reward.Ammo(weaponId: string, at: Vector3?)
 		CombatText.show(position + Vector3.new(0, 2, 0), `Munición: {def.Name}`, C.Blue, 24, 1.2)
 	end
 	Audio.play("Recarga", nil, 0.8, 1.3)
-end
-
-function reward.Barrel(carried: number, at: Vector3?)
-	local position = at or chest()
-	if position then
-		CombatText.show(position + Vector3.new(0, 3, 0), `Barril: llevas {carried}`, C.Yellow, 26, 1.2)
-		Fx.emit("Star", position, 10, C.Yellow)
-	end
-	Audio.play("Moneda", nil, 1, 0.7)
 end
 
 -- Caído, a la deriva y final -------------------------------------------------------------------------

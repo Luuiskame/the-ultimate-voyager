@@ -16,8 +16,9 @@ return table.freeze({
 		CrewWait = 30, -- cuánto se espera en el mar a quien todavía está cargando
 	},
 
-	StartingCoins = 50,
-	StartingWeapons = { "revolver", "sable" },
+	-- Cada moneda se gana: hasta el primer puerto no hay dónde gastarlas. Un tramo de 3 islas explorado a
+	-- fondo da unas 1000 y la primera arma cuesta 350: alcanza para una o dos (ver docs/GDD.md, sección 9).
+	StartingCoins = 0,
 
 	Health = {
 		Max = 100,
@@ -41,22 +42,20 @@ return table.freeze({
 	-- Veces por segundo que se manda dónde está cada compañero sobre la cubierta (solo para dibujarlo).
 	CrewPoseRate = 20,
 
+	-- Lo que sueltan los bichos.
 	Pickups = {
-		Radius = 8,
-		MaxCarriedFuel = 3,
-		FuelPerBarrel = 20,
-		ItemChance = 0.14, -- que un bicho suelte algo para curarse
-		AmmoChance = 0.22,
+		ItemChance = 0.15, -- algo para curarse
+		AmmoChance = 0.22, -- munición, si llevas un arma que la gaste
 	},
 
 	-- Lo que hay dentro de las casas de las islas. El primer sitio de cada casa siempre da monedas (sueltas o
 	-- en un cofre); en los demás sale una de estas cosas, según su peso.
 	HouseLoot = {
 		Radius = 6,
-		Coins = 12,
+		Coins = 6,
 		ChestChance = 0.2,
-		ChestCoins = 35,
-		Weights = { Coins = 5, mango = 6, coco = 4, Ammo = 5, Fuel = 3 },
+		ChestCoins = 20,
+		Weights = { Coins = 4, mango = 5, coco = 3, pocionroja = 5, pocionverde = 2, Ammo = 4, barril = 3 },
 		AmmoShare = 0.6, -- parte de una caja de munición de la armería
 	},
 

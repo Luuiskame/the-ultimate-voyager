@@ -11,7 +11,9 @@ local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local Input = require(script.Parent.Parent.Controllers.Input)
+local ItemIcon = require(script.Parent.ItemIcon)
 local Kit = require(script.Parent.Kit)
+local Portrait = require(script.Parent.Portrait)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
 type Item = ShopConfig.Item
@@ -22,6 +24,10 @@ local make, label = Kit.make, Kit.label
 
 local ShopUi = {}
 
+local WIDTH = 780
+local HEADER = 76
+local FACE = 60 -- el retrato de quien atiende
+
 type Card = { Item: Item, Refresh: () -> () }
 
 local screen: ScreenGui
@@ -29,11 +35,13 @@ local panel: Frame
 local fit: UIScale
 local goalScale = 1
 local header: Frame
+local plate: Frame
+local face: ViewportFrame
 local titleText: TextLabel
 local greeting: TextLabel
 local coinText: TextLabel
 local list: ScrollingFrame
-local resultText: TextLabel
+local welcome = "" -- lo que dice quien atiende cuando no contesta a una compra
 local resultToken = 0
 local cards: { Card } = {}
 local current: string? = nil
@@ -50,6 +58,21 @@ local function boatNumber(name: string): number
 	local _, boat = SimWorld.getBoat()
 	local value = boat and boat:GetAttribute(name)
 	return if type(value) == "number" then value else 0
+end
+
+-- Para quien es dueño del juego, todo es gratis.
+local function free(): boolean
+	return player:GetAttribute("Owner") == true
+end
+
+-- ¿Se enseña hoy? Las armas, desde el puerto que les toca; la munición, solo de las armas que se llevan.
+local function onSale(item: Item): boolean
+	if item.Kind == "Weapon" then
+		return (item.Checkpoint or 0) <= ((shared.Parent :: Instance):GetAttribute("Checkpoint") :: number? or 0)
+	elseif item.Kind == "Ammo" then
+		return player:GetAttribute("FreeAmmo") ~= true and Input.owns(WeaponConfig.Weapons[item.Weapon :: string].Slot)
+	end
+	return true
 end
 
 local function buy(item: Item, amount: number?)
@@ -88,13 +111,12 @@ local function card(item: Item, order: number): Card
 		WeaponIcon.create(item.Weapon, { Size = UDim2.fromScale(1, 1), Parent = badge })
 	end
 	if item.Kind ~= "Weapon" then
-		label({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = if item.Weapon then UDim2.fromScale(0.82, 0.8) else UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(60, 60),
-			Text = item.Icon,
-			TextSize = if item.Weapon then 26 else 50,
-			TextXAlignment = Enum.TextXAlignment.Center,
+		-- La munición, pequeña y en la esquina del arma a la que le va.
+		local corner = item.Weapon ~= nil
+		ItemIcon.create(item.Icon, {
+			AnchorPoint = if corner then Vector2.new(1, 1) else Vector2.new(0.5, 0.5),
+			Position = if corner then UDim2.new(1, -2, 1, -2) else UDim2.fromScale(0.5, 0.5),
+			Size = if corner then UDim2.fromOffset(46, 46) else UDim2.fromScale(0.94, 0.94),
 			ZIndex = 3,
 			Parent = badge,
 		})
@@ -122,7 +144,8 @@ local function card(item: Item, order: number): Card
 		local button = Kit.button({
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -14, 0.5, 0),
-			Size = UDim2.fromOffset(160, 54),
+			Size = UDim2.fromOffset(160, 62),
+			TextSize = 22,
 			Parent = frame,
 		}, function()
 			buy(item)
@@ -136,6 +159,9 @@ local function card(item: Item, order: number): Card
 				if owned or worn then
 					button.Text = if owned then "Ya la tienes" else "Puesto"
 					button.BackgroundColor3 = C.Line
+				elseif free() then
+					button.Text = "GRATIS"
+					button.BackgroundColor3 = C.Green
 				else
 					button.Text = `{Kit.CoinGlyph} {item.Price}`
 					button.BackgroundColor3 = if coins >= item.Price then C.Green else C.Line
@@ -159,15 +185,15 @@ local function card(item: Item, order: number): Card
 		Parent = frame,
 	})
 	local all = Kit.button({
-		Size = UDim2.fromOffset(160, 50),
+		Size = UDim2.fromOffset(160, 54),
 		Text = "Pagar",
 		Parent = row,
 	}, function()
 		buy(item, 1e6)
 	end)
 	local some = Kit.button({
-		Position = UDim2.fromOffset(0, 58),
-		Size = UDim2.fromOffset(160, 40),
+		Position = UDim2.fromOffset(0, 60),
+		Size = UDim2.fromOffset(160, 44),
 		Text = "Aportar 50",
 		TextSize = 16,
 		BackgroundColor3 = C.Blue,
@@ -193,9 +219,10 @@ local function card(item: Item, order: number): Card
 				bar.Set(1, "¡Instalado!")
 			else
 				bar.Set(paid / math.max(price, 1), `{paid} / {price}`)
-				local missing = price - paid
-				all.Text = if coins >= missing then `Pagar {missing}` else `Aportar {coins}`
+				local missing = if free() then 0 else price - paid
+				all.Text = if free() then "GRATIS" elseif coins >= missing then `Pagar {missing}` else `Aportar {coins}`
 				all.BackgroundColor3 = if coins >= missing then C.Green elseif coins > 0 then C.Orange else C.Line
+				some.Visible = not free()
 				some.BackgroundColor3 = if coins >= 50 then C.Blue else C.Line
 			end
 		end,
@@ -227,14 +254,19 @@ local function fitHeight()
 	local touch = Input.isTouch()
 	local top, bottom = if touch then 6 else 60, if touch then 6 else 146
 	local room = screen.AbsoluteSize.Y / scale - top - bottom
-	local content = 134
+	local content = HEADER + 24
 	for _, child in list:GetChildren() do
-		if child:IsA("Frame") then
+		if child:IsA("GuiObject") then
 			content += child.Size.Y.Offset + 9
 		end
 	end
-	panel.Size = UDim2.fromOffset(780, math.min(content, math.clamp(room, 300, 590)))
+	panel.Size = UDim2.fromOffset(WIDTH, math.min(content, math.clamp(room, 300, 590)))
 	panel.Position = UDim2.new(0.5, 0, 0, (top + room / 2) * scale)
+	local start = Kit.titleInset(screen, WIDTH, scale)
+	plate.Position = UDim2.new(0, start, 0.5, 0)
+	local inset = start + FACE + 14
+	titleText.Position, greeting.Position = UDim2.fromOffset(inset, 6), UDim2.fromOffset(inset, 44)
+	titleText.Size, greeting.Size = UDim2.new(1, -230 - inset, 0, 40), UDim2.new(1, -230 - inset, 0, 26)
 end
 
 local function open(shopId: string)
@@ -247,16 +279,34 @@ local function open(shopId: string)
 	openedAt = rootPosition()
 	titleText.Text = shop.Name
 	header.BackgroundColor3 = shop.Color
-	greeting.Text = `<b>{shop.Keeper}:</b> «{shop.Greeting}»`
-	resultText.Text = ""
+	plate.BackgroundColor3 = shop.Color:Lerp(C.Ink, 0.45)
+	Portrait.set(face, shop.Keeper)
+	welcome = `«{shop.Greeting}»`
+	greeting.Text, greeting.TextColor3 = welcome, C.White
 	for _, child in list:GetChildren() do
-		if child:IsA("Frame") then
+		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
 	cards = {}
+	local later = 0
 	for index, item in shop.Items do
-		table.insert(cards, card(item, index))
+		if onSale(item) then
+			table.insert(cards, card(item, index))
+		elseif item.Kind == "Weapon" then
+			later += 1
+		end
+	end
+	if later > 0 then
+		label({
+			LayoutOrder = 999,
+			Size = UDim2.new(1, -10, 0, 30),
+			Text = `En los próximos puertos hay {later} armas más`,
+			TextSize = 16,
+			TextColor3 = C.Muted,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Parent = list,
+		})
 	end
 	list.CanvasPosition = Vector2.zero
 	fitHeight()
@@ -272,34 +322,33 @@ local function open(shopId: string)
 end
 
 local function build()
-	screen = Kit.screen("Tienda", 32)
+	screen = Kit.menuScreen("Tienda", 32)
 	panel = Kit.panel({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(780, 590),
+		Size = UDim2.fromOffset(WIDTH, 590),
 		BackgroundTransparency = 0.03,
 		Visible = false,
 		Parent = screen,
 	})
-	fit = Kit.scaled(panel)
+	fit = Kit.scaled(panel, nil, nil, Vector2.new(WIDTH, 440))
 	Kit.onResize(screen, fitHeight)
 	header = make("Frame", {
-		Size = UDim2.new(1, 0, 0, 76),
+		Size = UDim2.new(1, 0, 0, HEADER),
 		BorderSizePixel = 0,
 		Parent = panel,
 	}, { Kit.corner(10) })
+	plate, face = Portrait.create(FACE, { AnchorPoint = Vector2.new(0, 0.5), Parent = header })
 	titleText = label({
-		Position = UDim2.fromOffset(24, 6),
-		Size = UDim2.new(1, -290, 0, 40),
 		TextSize = 33,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		FontFace = Kit.NumberFont,
 		Outline = 2,
 		Parent = header,
 	})
 	greeting = label({
-		Position = UDim2.fromOffset(24, 44),
-		Size = UDim2.new(1, -290, 0, 26),
-		TextSize = 17,
+		TextSize = 18,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		FontFace = Kit.BodyFont,
 		Outline = 1.5,
 		Parent = header,
@@ -333,8 +382,8 @@ local function build()
 		ShopUi.close()
 	end)
 	list = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(16, 88),
-		Size = UDim2.new(1, -26, 1, -136),
+		Position = UDim2.fromOffset(16, HEADER + 11),
+		Size = UDim2.new(1, -26, 1, -HEADER - 20),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(),
@@ -343,14 +392,6 @@ local function build()
 		ScrollBarImageColor3 = C.Line,
 		Parent = panel,
 	}, { Kit.list(Enum.FillDirection.Vertical, 9) })
-	resultText = label({
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -8),
-		Size = UDim2.new(1, -40, 0, 34),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = 19,
-		Parent = panel,
-	})
 end
 
 function ShopUi.start()
@@ -360,13 +401,14 @@ function ShopUi.start()
 	Net.event("ShopResult").OnClientEvent:Connect(function(ok: boolean, text: string)
 		resultToken += 1
 		local mine = resultToken
-		resultText.Text = text
-		resultText.TextColor3 = if ok then C.Green else C.Orange
+		-- Contesta quien atiende, y a los tres segundos vuelve a su saludo.
+		greeting.Text = `<b>{text}</b>`
+		greeting.TextColor3 = if ok then Color3.fromRGB(186, 236, 150) else Color3.fromRGB(255, 196, 120)
 		Audio.play(if ok then "Compra" else "Error")
 		refresh()
 		task.delay(3, function()
 			if resultToken == mine then
-				resultText.Text = ""
+				greeting.Text, greeting.TextColor3 = welcome, C.White
 			end
 		end)
 	end)

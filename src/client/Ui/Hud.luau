@@ -6,7 +6,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Bag = require(ReplicatedStorage.Shared.Bag)
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
+local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local MovementConfig = require(ReplicatedStorage.Shared.Config.MovementConfig)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
@@ -15,6 +17,7 @@ local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Actions = require(script.Parent.Actions)
 local Icons = require(script.Parent.Icons)
+local ItemIcon = require(script.Parent.ItemIcon)
 local Kit = require(script.Parent.Kit)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
@@ -47,6 +50,7 @@ end
 -- Vida ---------------------------------------------------------------------------------------------
 
 local BAR_WIDTH = 300
+local NUMBER = 86 -- lo que ocupa "100/100"
 local vitals: Frame
 local vitalsScale: UIScale
 local health: Kit.Bar
@@ -71,6 +75,8 @@ local function buildVitals()
 		ZIndex = 4,
 		Parent = health.Frame,
 	})
+	-- Una caja fija y centrada: solo cambia de lado, así el número no parpadea fuera de la barra.
+	health.Text.Size = UDim2.new(0, NUMBER, 1, 0)
 end
 
 local function stepVitals(humanoid: Humanoid?, now: number)
@@ -78,15 +84,16 @@ local function stepVitals(humanoid: Humanoid?, now: number)
 	local maximum = if humanoid then math.max(humanoid.MaxHealth, 1) else 100
 	local ratio = math.clamp(value / maximum, 0, 1)
 	health.Set(ratio, `{math.ceil(value)}/{math.round(maximum)}`)
-	health.Fill.BackgroundColor3 = if ratio > 0.6 then C.Green elseif ratio > 0.28 then C.Yellow else C.Red
+	local color = if ratio > 0.6 then C.Green elseif ratio > 0.28 then C.Yellow else C.Red
+	-- Con la poción verde haciendo efecto, la barra respira.
+	local soothed = player:GetAttribute("Soothed") == true
+	health.Fill.BackgroundColor3 = if soothed then color:Lerp(C.White, 0.3 + math.sin(now * 6) * 0.25) else color
 	-- El corazón va donde acaba la vida, con el número al lado que tenga sitio.
 	local spot = math.clamp(ratio * BAR_WIDTH + 16, 20, BAR_WIDTH - 20)
 	local before = spot > 130
 	heart.Position = UDim2.new(0, spot, 0.5, 0)
 	heart.TextSize = 27 * (if ratio < 0.28 and ratio > 0 then 1 + math.abs(math.sin(now * 7)) * 0.28 else 1)
-	health.Text.TextXAlignment = if before then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
-	health.Text.Position = UDim2.fromOffset(if before then 0 else spot + 18, 0)
-	health.Text.Size = if before then UDim2.new(0, spot - 18, 1, 0) else UDim2.fromScale(1, 1)
+	health.Text.Position = UDim2.fromOffset(if before then spot - 18 - NUMBER else spot + 18, 0)
 	local shield, shieldMax = attribute(player, "Armor", 0), attribute(player, "ArmorMax", 0)
 	armor.Frame.Visible = shield > 0
 	armor.Set(if shieldMax > 0 then shield / shieldMax else 0, `{math.ceil(shield)}`)
@@ -98,7 +105,19 @@ local actions: Frame
 local dashButton: Kit.Round
 local powerButton: Kit.Round
 local healButton: Kit.Round
+local healIcon: ViewportFrame
 local DIM = rgb(150, 153, 160)
+
+-- Retrato de la curación que se va a gastar, en lugar de la cruz.
+function Hud.healIcon(round: Kit.Round): ViewportFrame
+	return ItemIcon.create(nil, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.46),
+		Size = UDim2.fromScale(0.72, 0.72),
+		ZIndex = 2,
+		Parent = round.Button,
+	})
+end
 
 local function buildActions()
 	actions = holder("Acciones", 290, 92)
@@ -113,6 +132,7 @@ local function buildActions()
 	dashButton = place({ Name = "Dash", Icon = "Dash", Size = 92, Ring = MovementConfig.Dash.Charges }, 0)
 	powerButton = place({ Name = "Poder", Icon = "Power", Size = 76, Ring = 1 }, 116)
 	healButton = place({ Name = "Curarse", Icon = "Heal", Size = 68, Ring = 1 }, 222)
+	healIcon = Hud.healIcon(healButton)
 end
 
 local function stepActions(voyage: boolean)
@@ -131,22 +151,39 @@ local function stepActions(voyage: boolean)
 	Icons.tint(powerButton.Icon, if power >= 1 then C.White else DIM)
 	healButton.Button.Visible = voyage
 	if voyage then
-		local heal, item, count = Actions.heal()
+		local heal, id, count = Actions.heal()
 		healButton.Ring(heal)
 		healButton.Key(if pad then "Y" else "F")
-		healButton.Name.Text = if item then Kit.upper(item.Name) else "SIN CURAS"
-		healButton.Count.Text = if item then tostring(count) else ""
-		Icons.tint(healButton.Icon, if item and heal >= 1 then C.White else DIM)
+		healButton.Name.Text = if id then Kit.upper(ItemConfig.Items[id].Name) else "SIN CURAS"
+		healButton.Count.Text = if id then tostring(count) else ""
+		healButton.Icon.Visible = id == nil
+		Icons.tint(healButton.Icon, DIM)
+		ItemIcon.set(healIcon, id)
+		healIcon.ImageTransparency = if heal >= 1 then 0 else 0.55
 	end
 end
 
 -- Arma ---------------------------------------------------------------------------------------------
 
-type SlotView = { Button: TextButton, Border: UIStroke, Ammo: TextLabel, Scale: UIScale }
+type SlotView = {
+	Button: TextButton,
+	Border: UIStroke,
+	Number: TextLabel,
+	Ammo: TextLabel,
+	Scale: UIScale,
+	Index: number, -- su posición entre las armas que se llevan (0 = no la tiene)
+}
 local SLOT = 56
+local PITCH = SLOT + 7 -- de una casilla a la siguiente
+local PER_ROW = 6
+local FINGER = 0.79 -- escala mínima de las casillas: 44 píxeles, lo que pide un dedo
 local row: Frame
-local rowList: UIListLayout
+local rowScale: UIScale
+local flip: TextButton -- táctil, con más armas de las que caben: pasa a las siguientes
 local slots: { SlotView } = {}
+local owned = 0
+local page, shownSlot = 0, 0
+local placed = ""
 local card: Frame
 local weaponName: TextLabel
 local ammoText: TextLabel
@@ -155,13 +192,25 @@ local ammoScale: UIScale
 local lastMag = -1
 
 local function buildWeapon()
-	rowList = Kit.list(Enum.FillDirection.Horizontal, 7, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
-	row = holder("Arma", #WeaponConfig.Order * (SLOT + 7), SLOT, { rowList })
-	Kit.scaled(row)
+	row = holder("Arma", PER_ROW * PITCH - 7, SLOT)
+	rowScale = Kit.touchable(Kit.scaled(row), FINGER)
+	flip = Kit.button({
+		Name = "MasArmas",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(SLOT, SLOT),
+		BackgroundColor3 = C.Ink,
+		BackgroundTransparency = 0.5,
+		TextSize = 17,
+		Selectable = false,
+		Visible = false,
+		Parent = row,
+	}, function()
+		page += 1
+	end)
 	for slot, id in WeaponConfig.Order do
 		local button = make("TextButton", {
 			Name = "Ranura" .. slot,
-			LayoutOrder = slot,
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.fromOffset(SLOT, SLOT),
 			BackgroundColor3 = C.Ink,
 			AutoButtonColor = false,
@@ -177,10 +226,10 @@ local function buildWeapon()
 			Size = UDim2.fromScale(0.94, 0.94),
 			Parent = button,
 		})
-		label({
+		local number = label({
 			Position = UDim2.fromOffset(5, 1),
 			Size = UDim2.fromOffset(20, 18),
-			Text = tostring(slot),
+			Text = "",
 			TextSize = 13,
 			ZIndex = 3,
 			Outline = 1.6,
@@ -200,8 +249,14 @@ local function buildWeapon()
 		button.Activated:Connect(function()
 			Input.selectSlot(slot)
 		end)
-		slots[slot] =
-			{ Button = button, Border = border, Ammo = ammo, Scale = make("UIScale", { Parent = button }) :: UIScale }
+		slots[slot] = {
+			Button = button,
+			Border = border,
+			Number = number,
+			Ammo = ammo,
+			Scale = make("UIScale", { Parent = button }) :: UIScale,
+			Index = 0,
+		}
 	end
 
 	-- Balas del arma en la mano
@@ -240,15 +295,56 @@ local function buildWeapon()
 	})
 end
 
+-- Coloca las casillas de las armas que se llevan. Con teclado o mando, en filas de seis centradas. Con el dedo,
+-- una sola fila pegada a la derecha; si no caben, por páginas, y se enseña la del arma que llevas en la mano.
+local function placeSlots(current: number)
+	local touch = Input.isTouch()
+	local paged = touch and owned > PER_ROW
+	local perPage = if paged then PER_ROW - 1 else PER_ROW
+	local pages = math.max(math.ceil(owned / perPage), 1)
+	if current ~= shownSlot then
+		shownSlot = current
+		page = if slots[current] then math.max(slots[current].Index - 1, 0) // perPage else 0
+	end
+	page %= pages
+	local key = `{owned}|{touch}|{page}`
+	if key == placed then
+		return
+	end
+	placed = key
+	local rows = if touch then 1 else pages
+	row.Size = UDim2.fromOffset(PER_ROW * PITCH - 7, rows * PITCH - 7)
+	local function cell(line: number, column: number): UDim2
+		return UDim2.fromOffset(column * PITCH + SLOT / 2, line * PITCH + SLOT / 2)
+	end
+	for _, view in slots do
+		local line, column = (view.Index - 1) // perPage, (view.Index - 1) % perPage
+		local inLine = math.min(owned - line * perPage, perPage)
+		view.Button.Visible = view.Index > 0 and (not paged or line == page)
+		view.Number.Text = if touch or view.Index > 10 then "" else tostring(view.Index % 10)
+		local shift = PER_ROW - inLine - (if paged then 1 else 0)
+		view.Button.Position = cell(if touch then 0 else line, column + (if touch then shift else shift / 2))
+	end
+	flip.Visible = paged
+	flip.Text = `{page + 1}/{pages}\n<font size="13">MÁS</font>`
+	flip.Position = cell(0, PER_ROW - 1)
+end
+
 local function stepWeapon(humanoid: Humanoid?, dt: number)
 	local current = attribute(humanoid, "Slot", 0)
+	local count = 0
+	for slot in WeaponConfig.Order do
+		count += if Input.owns(slot) then 1 else 0
+		slots[slot].Index = if Input.owns(slot) then count else 0
+	end
+	owned = count
+	placeSlots(current)
 	local loadout = player:FindFirstChild("Loadout")
 	local free = player:GetAttribute("FreeAmmo") == true
 	for slot, id in WeaponConfig.Order do
 		local view = slots[slot]
 		local item = loadout and loadout:FindFirstChild(id)
-		view.Button.Visible = item ~= nil
-		if item then
+		if item and view.Button.Visible then
 			local active = slot == current
 			view.Border.Color = if active then C.White else C.Ink
 			view.Border.Thickness = if active then 2.5 else 1.5
@@ -364,9 +460,9 @@ local function stepPurse(state: Instance, voyage: boolean, dt: number)
 	coinText.Text = tostring(math.round(shownCoins))
 	purse.Visible = voyage
 	buoyText.Text = tostring(attribute(state, "Lifebuoys", 0))
-	local cargo = attribute(player, "CarryFuel", 0)
+	local cargo = Bag.count(player, "barril")
 	cargoText.Visible = voyage and cargo > 0
-	cargoText.Text = `{cargo} {if cargo == 1 then "barril" else "barriles"} · ¡Al tanque del barco!`
+	cargoText.Text = `Llevas {cargo} {if cargo == 1 then "barril" else "barriles"}: a la caldera del barco`
 end
 
 -- Objetivo y jefe ----------------------------------------------------------------------------------
@@ -377,11 +473,14 @@ local objectiveScale: UIScale
 local lastObjective = ""
 local objectiveRoom, lastRoom = math.huge, math.huge -- píxeles que tiene a lo ancho
 local LETTER = 8.8 -- lo que ocupa una letra del objetivo, de media
+local BOSS_WIDTH = 480
 local bossHolder: Frame
+local bossScale: UIScale
 local bossName: TextLabel
 local bossBar: Kit.Bar
 local raceText: TextLabel
 local hushUntil = 0
+local cramped = false -- móvil muy bajito: la vida del mini jefe ocupa el sitio del objetivo mientras dure la pelea
 
 -- Guarda el objetivo un momento: en un móvil, el título de la isla ocupa ese mismo sitio.
 function Hud.hush(seconds: number)
@@ -407,11 +506,9 @@ local function buildTop()
 		Outline = 1.6,
 		Parent = objective,
 	})
-	bossHolder = holder("Jefe", 480, 54)
-	bossHolder.AnchorPoint = Vector2.new(0.5, 0)
-	bossHolder.Position = UDim2.new(0.5, 0, 0, 58)
+	bossHolder = holder("Jefe", BOSS_WIDTH, 54)
 	bossHolder.Visible = false
-	Kit.scaled(bossHolder)
+	bossScale = Kit.scaled(bossHolder)
 	bossName = label({
 		Size = UDim2.new(1, 0, 0, 28),
 		FontFace = Kit.NumberFont,
@@ -449,7 +546,6 @@ end
 local function stepTop(state: Instance, voyage: boolean)
 	local goal = state:FindFirstChild("Objective") :: StringValue?
 	local text = if voyage and goal then goal.Value else ""
-	objective.Visible = text ~= "" and os.clock() > hushUntil
 	if text ~= lastObjective or objectiveRoom ~= lastRoom then
 		lastObjective, lastRoom = text, objectiveRoom
 		local base = Kit.baseScale(objectiveScale)
@@ -474,6 +570,7 @@ local function stepTop(state: Instance, voyage: boolean)
 			bossBar.Set(value / math.max(attribute(monster, "MaxHealth", 1), 1), tostring(math.ceil(value)))
 		end
 	end
+	objective.Visible = text ~= "" and os.clock() > hushUntil and not (cramped and bossHolder.Visible)
 	local began = player:GetAttribute("RaceStart")
 	raceText.Visible = type(began) == "number" and not voyage
 	if type(began) == "number" then
@@ -659,6 +756,15 @@ local function buildCrew()
 	Kit.scaled(crewHolder)
 end
 
+local function forget(other: Player)
+	local mate = mates[other]
+	if mate then
+		Kit.Solid[mate.Frame] = nil
+		mate.Frame:Destroy()
+		mates[other] = nil
+	end
+end
+
 local function stepCrew(voyage: boolean)
 	for _, other in Players:GetPlayers() do
 		local show = voyage and other ~= player and other:GetAttribute("InVoyage") == true
@@ -684,9 +790,9 @@ local function stepCrew(voyage: boolean)
 				Ratio = 1,
 			}
 			mates[other] = mate :: Mate
+			Kit.Solid[frame] = "Derecha"
 		elseif mate and not show then
-			mate.Frame:Destroy()
-			mates[other] = nil
+			forget(other)
 			mate = nil
 		end
 		if mate then
@@ -703,10 +809,9 @@ local function stepCrew(voyage: boolean)
 			mate.Name.TextColor3 = if ratio <= 0 then C.Red else C.White
 		end
 	end
-	for other, mate in mates do
+	for other in mates do
 		if not other.Parent then
-			mate.Frame:Destroy()
-			mates[other] = nil
+			forget(other)
 		end
 	end
 end
@@ -723,9 +828,14 @@ local function arrange()
 	local choosing = attribute(player, "CrewId", 0) ~= 0
 	vitals.Visible = touch or not choosing
 	row.Visible = not choosing
-	card.Visible = not choosing
+	card.Visible = not choosing and not touch -- con el dedo, las balas van en el botón de disparar
 	actions.Visible = not touch and not choosing
-	rowList.HorizontalAlignment = if touch then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Center
+	-- Por dónde los esquiva la flecha del objetivo
+	Kit.Solid[purse] = "Derecha"
+	Kit.Solid[vitals] = if touch then "Derecha" else "Encima"
+	Kit.Solid[row] = if touch then "Debajo" else "Encima"
+	Kit.Solid[boatPanel] = if touch then "Encima" else "Derecha"
+	Kit.Solid[objective], Kit.Solid[bossHolder] = "Debajo", "Debajo"
 	if touch then
 		-- Tamaño de pantalla de móvil: lo tuyo arriba a la izquierda y las armas arriba a la derecha.
 		put(purse, 0, 0, UDim2.fromOffset(0, 2))
@@ -733,25 +843,43 @@ local function arrange()
 		put(cargoText, 0, 0, UDim2.fromOffset(20, 8 + 94 * fit))
 		put(crewHolder, 0, 0, UDim2.fromOffset(20, 10 + 122 * fit))
 		put(row, 1, 0, UDim2.new(1, -8, 0, 6))
-		put(card, 1, 0, UDim2.new(1, -14, 0, 8 + (SLOT + 6) * fit))
-		-- El objetivo, entre la vida y las armas, y centrado si cabe.
+		-- El objetivo, entre la vida y las armas, y centrado si cabe. En pantallas muy estrechas, debajo de las
+		-- armas: entre la barra de vida y el botón de cambiar de arma.
 		local width = screen.AbsoluteSize.X
 		local left = 18 + vitals.AbsoluteSize.X
-		local right = width - 8 - rowList.AbsoluteContentSize.X
+		local right = width - 8 - math.min(owned, PER_ROW) * PITCH * Kit.baseScale(rowScale)
+		local below = right - left < 190
+		cramped = below
+		if below then
+			left, right = left + 10, width - 1.15 * Kit.touchUnit()
+		end
 		objectiveRoom = math.floor(right - left)
-		local half = math.min(objectiveRoom, objectiveText.AbsoluteSize.X) / 2
-		put(objective, 0.5, 0, UDim2.fromOffset(math.clamp(width / 2, left + half, right - half), 4))
+		local top = if below then 10 + SLOT * rowScale.Scale else 4
+		local function middle(size: number): number
+			local half = math.min(objectiveRoom, size) / 2
+			return math.clamp(width / 2, left + half, right - half)
+		end
+		put(objective, 0.5, 0, UDim2.fromOffset(middle(objectiveText.AbsoluteSize.X), top))
+		-- La vida del mini jefe, justo debajo y con el mismo hueco (o en su lugar, para no tapar la mira).
+		local bossFit = Kit.baseScale(bossScale)
+		local bossWidth = math.min(BOSS_WIDTH, objectiveRoom / bossFit)
+		bossHolder.Size = UDim2.fromOffset(bossWidth, 54)
+		local lower = if below then 0 else 54 * bossFit
+		put(bossHolder, 0.5, 0, UDim2.fromOffset(middle(bossWidth * bossFit), top + lower))
 		-- El medidor va abajo en el centro, sin pisar los botones.
 		local center = math.min(width / 2, width - 4.3 * Kit.touchUnit() - boatPanel.AbsoluteSize.X / 2)
 		put(boatPanel, 0.5, 1, UDim2.new(0, center, 1, -8))
 		put(hint, 0.5, 1, UDim2.new(0, center, 1, -12 - TALL * fit))
 		return
 	end
-	objectiveRoom = math.huge
+	objectiveRoom, cramped = math.huge, false
 	put(objective, 0.5, 0, UDim2.new(0.5, 0, 0, 8))
+	bossHolder.Size = UDim2.fromOffset(BOSS_WIDTH, 54)
+	put(bossHolder, 0.5, 0, UDim2.new(0.5, 0, 0, 58))
 	put(row, 0.5, 1, UDim2.new(0.5, 0, 1, -16))
-	put(vitals, 0.5, 1, UDim2.new(0.5, 0, 1, -16 - (SLOT + 10) * fit))
-	put(hint, 0.5, 1, UDim2.new(0.5, 0, 1, -16 - (SLOT + 10 + 60) * fit))
+	local above = 16 + (row.Size.Y.Offset + 10) * Kit.baseScale(rowScale)
+	put(vitals, 0.5, 1, UDim2.new(0.5, 0, 1, -above))
+	put(hint, 0.5, 1, UDim2.new(0.5, 0, 1, -above - 60 * fit))
 	put(actions, 1, 1, UDim2.new(1, -26, 1, -12 - 20 * fit))
 	put(card, 1, 1, UDim2.new(1, -28, 1, -12 - 130 * fit))
 	put(boatPanel, 0, 1, UDim2.new(0, 18, 1, -10 - Hud.ROW * fit))

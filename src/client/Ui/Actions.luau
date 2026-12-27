@@ -39,14 +39,40 @@ function Actions.power(): (number, string)
 		return 1, "Poder"
 	end
 	local alt = WeaponStats.resolve(id, item).Alt
-	if alt.Kind == "Fan" then
+	if alt.Cooldown <= 0 then
 		return 1, alt.Name
 	end
 	return 1 - math.clamp((number(humanoid, "Alt" .. slot) - time()) / alt.Cooldown, 0, 1), alt.Name
 end
 
--- Recarga de curarse, lo que se va a gastar (lo primero de la bolsa) y cuántos quedan.
-function Actions.heal(): (number, ItemConfig.Item?, number)
+-- Balas del arma que llevas en la mano: en el cargador y en reserva (nil = infinitas), y si está recargando.
+-- Si no usa balas, no devuelve nada.
+export type Ammo = { Mag: number, Reserve: number?, Low: boolean, Reloading: boolean }
+function Actions.ammo(): Ammo?
+	local humanoid = Input.humanoid()
+	local slot = number(humanoid, "Slot")
+	local id = WeaponStats.idOfSlot(slot)
+	local loadout = player:FindFirstChild("Loadout")
+	local item = id and loadout and loadout:FindFirstChild(id)
+	if not id or not item then
+		return nil
+	end
+	local stats = WeaponStats.resolve(id, item)
+	if stats.Mag <= 0 then
+		return nil
+	end
+	local mag = number(humanoid, "Mag" .. slot)
+	local free = stats.InfiniteReserve or player:GetAttribute("FreeAmmo") == true
+	return {
+		Mag = mag,
+		Reserve = if free then nil else number(humanoid, "Res" .. slot),
+		Low = mag <= math.max(1, stats.Mag * 0.2),
+		Reloading = number(humanoid, "ReloadEnd") > 0,
+	}
+end
+
+-- Recarga de curarse, lo que se va a gastar (la primera curación de la bolsa) y cuántas quedan.
+function Actions.heal(): (number, string?, number)
 	local left = number(player, "HealReady") - Workspace:GetServerTimeNow()
 	local ratio = 1 - math.clamp(left / ItemConfig.Cooldown, 0, 1)
 	local first = Bag.first(player)
@@ -54,7 +80,7 @@ function Actions.heal(): (number, ItemConfig.Item?, number)
 	if not id then
 		return ratio, nil, 0
 	end
-	return ratio, ItemConfig.Items[id], Bag.count(player, id)
+	return ratio, id, Bag.count(player, id)
 end
 
 return Actions

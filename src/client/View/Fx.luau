@@ -615,6 +615,73 @@ function Fx.tracer(from: Vector3, to: Vector3, color: Color3, width: number?)
 	end)
 end
 
+-- Raya que cruza de golpe y se afina hasta desaparecer (el tiro perforante).
+function Fx.beam(from: Vector3, to: Vector3, color: Color3, width: number, duration: number)
+	local distance = (to - from).Magnitude
+	if distance < 1 then
+		return
+	end
+	local part = take(Enum.PartType.Block, color, Enum.Material.Neon, 0.1)
+	local frame = CFrame.lookAt((from + to) / 2, to)
+	local age = 0
+	Fx.run(function(dt)
+		age += dt
+		local t = math.min(age / duration, 1)
+		local thick = width * (1 - t) ^ 2 + 0.03
+		part.Size = Vector3.new(thick, thick, distance)
+		part.CFrame = frame
+		part.Transparency = 0.1 + t * 0.8
+		if t >= 1 then
+			give(part)
+			return true
+		end
+		return nil
+	end)
+end
+
+-- Rayo quebrado entre dos puntos: tiembla un instante y se apaga.
+function Fx.bolt(from: Vector3, to: Vector3, color: Color3, duration: number, width: number?)
+	local distance = (to - from).Magnitude
+	if distance < 1 then
+		return
+	end
+	local thick = width or 0.35
+	local count = math.clamp(math.ceil(distance / 3.2), 3, 9)
+	local pieces: { Part } = {}
+	for _ = 1, count do
+		table.insert(pieces, take(Enum.PartType.Block, color, Enum.Material.Neon, 0))
+	end
+	local axis = CFrame.lookAt(from, to)
+	local age, next_ = 0, 0
+	Fx.run(function(dt)
+		age += dt
+		if age >= duration then
+			for _, piece in pieces do
+				give(piece)
+			end
+			return true
+		end
+		if age >= next_ then
+			next_ += 0.045
+			local jitter = math.min(distance * 0.09, 1.5)
+			local before = from
+			for index, piece in pieces do
+				local point = to
+				if index < count then
+					local along = distance * index / count
+					local side, lift = (math.random() - 0.5) * 2 * jitter, (math.random() - 0.5) * 2 * jitter
+					point = (axis * CFrame.new(side, lift, -along)).Position
+				end
+				local fine = thick * (1 - age / duration * 0.6)
+				piece.Size = Vector3.new(fine, fine, (point - before).Magnitude + fine * 0.5)
+				piece.CFrame = CFrame.lookAt((before + point) / 2, point)
+				before = point
+			end
+		end
+		return nil
+	end)
+end
+
 function Fx.flash(frame: CFrame, size: number, color: Color3)
 	local core = take(Enum.PartType.Ball, rgb(255, 255, 235), Enum.Material.Neon, 0)
 	local spikes: { Part } = {}
@@ -654,8 +721,8 @@ function Fx.slash(
 	fine: boolean?
 )
 	local blades: { Part } = {}
-	local count = if fine then 16 else 9
-	local width, strength = if fine then 0.05 else 0.2, if fine then 0.55 else 0.8
+	local count = 16
+	local width, strength = if fine then 0.05 else 0.16, if fine then 0.55 else 0.8
 	for _ = 1, count do
 		table.insert(blades, take(Enum.PartType.Block, color, Enum.Material.Neon, 0.2))
 	end
@@ -670,9 +737,9 @@ function Fx.slash(
 			local shown = math.clamp((easeOut(math.min(t * 1.8, 1)) - alpha) * 8, 0, 1)
 			local gone = math.clamp((t - 0.35) * 2.2 - alpha * 0.6, 0, 1)
 			local angle = math.rad(arc) * (alpha - 0.5)
-			local size = radius * math.rad(arc) / count * (if fine then 1.04 else 1.15)
-			local thick = math.sin(alpha * math.pi) * radius * width + 0.15
-			blade.Size = Vector3.new(size, if fine then 0.08 else 0.18, thick)
+			local size = radius * math.rad(arc) / count * (if fine then 1.04 else 1.12)
+			local thick = math.sin(alpha * math.pi) * radius * width + 0.1
+			blade.Size = Vector3.new(size, if fine then 0.08 else 0.14, thick)
 			blade.CFrame = base * CFrame.Angles(0, -angle, 0) * CFrame.new(0, 0, -radius)
 			blade.Transparency = 1 - shown * (1 - gone) * strength
 		end
@@ -804,7 +871,7 @@ function Fx.fly(
 	onArrive: (() -> ())?
 )
 	for index = 1, count do
-		local part = take(Enum.PartType.Cylinder, color, Enum.Material.Neon, 0)
+		local part = take(Enum.PartType.Cylinder, color, Enum.Material.Metal, 0)
 		local grain = size or 1
 		part.Size = Vector3.new(grain * 0.3, grain, grain)
 		local position = from

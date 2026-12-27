@@ -1,15 +1,20 @@
 --!strict
--- Botín: barriles de combustible, cofres, lo que hay dentro de las casas y lo que sueltan los bichos.
+-- Botín: cofres, lo que hay dentro de las casas, lo que sueltan los bichos y los barriles, que se cargan a
+-- mano hasta la caldera (de llevarlos en la bolsa y del suelo se encarga Items).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Bag = require(ReplicatedStorage.Shared.Bag)
+local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
+local LootModels = require(ReplicatedStorage.Shared.LootModels)
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
+local upper = require(ReplicatedStorage.Shared.Upper)
 local Build = require(script.Parent.Parent.World.Build)
 local Boat = require(script.Parent.Boat)
 local Items = require(script.Parent.Items)
@@ -22,10 +27,10 @@ local rgb = Color3.fromRGB
 local RULES = GameConfig.Pickups
 local HOUSES = GameConfig.HouseLoot
 
-type Barrel = { Model: Model, Position: Vector3, Stop: string }
 -- Guard = grupo del mini jefe que lo vigila.
 type Chest = { Model: Model, Prompt: ProximityPrompt, Stop: string, Opened: boolean, Guard: string? }
 -- Lo que espera dentro de una casa. Kind = "Coins", "Chest", "Ammo" o el id de una curación (ItemConfig).
+-- Los barriles no están aquí: son cosas del suelo (Items).
 type Find = { Model: Model, Position: Vector3, Stop: string, Kind: string }
 
 local Loot = {}
@@ -36,7 +41,6 @@ local folder = Instance.new("Folder")
 folder.Name = "Botin"
 folder.Parent = Workspace
 
-local barrels: { Barrel } = {}
 local chests: { Chest } = {}
 local finds: { Find } = {}
 local emptied: { { Model: Model, Stop: string } } = {} -- cofrecitos ya abiertos
@@ -70,23 +74,9 @@ local function beacon(parent: Instance, position: Vector3, color: Color3, height
 	})
 end
 
+-- Un barril más en el suelo de esa isla.
 function Loot.barrel(position: Vector3, stopId: string)
-	local model = Build.model(folder, "Barril")
-	local rusty = { Material = Enum.Material.CorrodedMetal, CanCollide = false } :: Build.Options
-	Build.column(model, 1.7, 4, CFrame.new(position), rgb(98, 150, 88), rusty)
-	for _, y in { 0.4, 3.2 } do
-		Build.column(model, 1.85, 0.4, CFrame.new(position + Vector3.new(0, y, 0)), C.Iron, rusty)
-	end
-	local top = Build.part(
-		model,
-		Vector3.new(0.9, 0.6, 0.9),
-		CFrame.new(position + Vector3.new(0.7, 4.2, 0)),
-		C.Red,
-		{ Material = Enum.Material.Metal, CanCollide = false }
-	)
-	Build.billboard(top, "COMBUSTIBLE", UDim2.fromOffset(120, 20), Vector3.new(0, 2.4, 0), 110)
-	beacon(model, position + Vector3.new(0, 4, 0), rgb(74, 122, 66), 42)
-	table.insert(barrels, { Model = model, Position = position, Stop = stopId })
+	Items.place("barril", 1, position, false, nil, stopId)
 end
 
 -- Cofre de madera con herrajes. Devuelve el modelo, la caja y la tapa, que gira sobre su bisagra.
@@ -97,26 +87,31 @@ local function buildChest(cf: CFrame, scale: number): (Model, Part, Model)
 	local metal = { Material = Enum.Material.Metal, CanCollide = false } :: Build.Options
 	local base = Build.part(model, Vector3.new(6, 2.8, 4) * s, cf * CFrame.new(0, 1.4 * s, 0), C.Wood, wood)
 	model.PrimaryPart = base
-	for _, x in { -2.8, 0, 2.8 } do
-		Build.part(model, Vector3.new(0.5, 3, 4.3) * s, cf * CFrame.new(x * s, 1.4 * s, 0), C.Yellow, metal)
+	for _, x in { -2.75, 2.75 } do
+		Build.part(model, Vector3.new(0.7, 3, 4.3) * s, cf * CFrame.new(x * s, 1.45 * s, 0), C.Iron, metal)
 	end
-	Build.part(
-		model,
-		Vector3.new(5, 0.6, 3) * s,
-		cf * CFrame.new(0, 2.7 * s, 0),
-		rgb(222, 166, 62),
-		{ Material = Enum.Material.Neon, CanCollide = false }
-	)
+	Build.part(model, Vector3.new(6.3, 0.5, 4.3) * s, cf * CFrame.new(0, 0.25 * s, 0), C.Rust, metal)
+	-- Las monedas de dentro: un montón irregular
+	for index, pile in { { -1.4, 0.2, 2.6 }, { 1.2, -0.1, 2.8 }, { 0, 0.4, 2.2 } } do
+		Build.part(
+			model,
+			Vector3.new(pile[3], 0.9, pile[3]) * s,
+			cf * CFrame.new(pile[1] * s, 2.6 * s, pile[2] * s) * CFrame.Angles(0.1, index * 0.9, 0.08),
+			C.Yellow:Lerp(C.Rust, 0.12 * index),
+			metal
+		)
+	end
+	-- La tapa: dos tablones en ángulo, con sus herrajes y el cerrojo
 	local lid = Build.model(model, "Tapa")
-	local hinge = cf * CFrame.new(0, 2.8 * s, 2 * s)
-	Build.part(
-		lid,
-		Vector3.new(6.2, 1.6, 4.2) * s,
-		hinge * CFrame.new(0, 0.8 * s, -2 * s),
-		C.WoodDark,
-		{ Material = Enum.Material.WoodPlanks, CanCollide = false }
-	)
-	Build.part(lid, Vector3.new(1.2, 1.4, 0.5) * s, hinge * CFrame.new(0, 0.2 * s, -4.2 * s), C.Yellow, metal)
+	local hinge = cf * CFrame.new(0, 2.85 * s, 2 * s)
+	local plank = { Material = Enum.Material.WoodPlanks, CanCollide = false } :: Build.Options
+	Build.part(lid, Vector3.new(6.2, 0.9, 4.2) * s, hinge * CFrame.new(0, 0.45 * s, -2 * s), C.WoodDark, plank)
+	Build.part(lid, Vector3.new(6, 0.8, 2.8) * s, hinge * CFrame.new(0, 1.25 * s, -2 * s), C.Wood, plank)
+	for _, x in { -2.75, 2.75 } do
+		Build.part(lid, Vector3.new(0.74, 1, 4.4) * s, hinge * CFrame.new(x * s, 0.45 * s, -2 * s), C.Iron, metal)
+		Build.part(lid, Vector3.new(0.74, 0.95, 3) * s, hinge * CFrame.new(x * s, 1.3 * s, -2 * s), C.Iron, metal)
+	end
+	Build.part(lid, Vector3.new(1.3, 1.5, 0.5) * s, hinge * CFrame.new(0, 0, -4.15 * s), C.Yellow, metal)
 	lid.WorldPivot = hinge
 	return model, base, lid
 end
@@ -144,13 +139,18 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 	Net.event("FxEvent"):FireAllClients("Chest", position)
 	for _, member in crew() do
 		Profiles.addCoins(member, info.Coins, position)
+		for _, gift in info.Items or {} do
+			for _ = Items.give(member, gift.Id, gift.Count) + 1, gift.Count do
+				Items.spill(gift.Id, position + Vector3.new(math.random(-6, 6), 2, math.random(4, 8)))
+			end
+			Net.event("Reward"):FireClient(member, "Item", gift.Id, position, gift.Count)
+		end
 		if info.Weapon then
 			local def = WeaponConfig.Weapons[info.Weapon]
 			if Profiles.giveWeapon(member, info.Weapon) then
 				Net.event("Reward"):FireClient(member, "Weapon", info.Weapon)
 			else
 				Profiles.addAmmo(member, info.Weapon, def.AmmoPack)
-				Profiles.addCoins(member, 60, position)
 			end
 		end
 	end
@@ -198,63 +198,32 @@ end
 
 -- Botín de las casas ---------------------------------------------------------------------------------
 
--- Cada cosa se dibuja con un par de piezas (las curaciones, con el color que tienen en la bolsa).
-local looks: { [string]: (CFrame) -> Model } = {}
-
-function looks.Coins(cf)
-	local model = Build.model(folder, "Monedas")
-	local gold = { Material = Enum.Material.Metal, CanCollide = false } :: Build.Options
-	for index, pile in { { 0, 0, 1.3 }, { 1.3, 0.5, 0.8 }, { -0.7, 1.2, 0.5 } } do
-		local at = cf * CFrame.new(pile[1], 0, pile[2]) * CFrame.Angles(0, index, 0)
-		Build.part(model, Vector3.new(1.3, pile[3], 1.3), at * CFrame.new(0, pile[3] / 2, 0), C.Yellow, gold)
-	end
-	return model
-end
-
-function looks.Chest(cf)
-	return (buildChest(cf, 0.6))
-end
-
-function looks.Ammo(cf)
-	local model = Build.model(folder, "Municion")
-	local box = { Material = Enum.Material.Metal, CanCollide = false } :: Build.Options
-	Build.part(model, Vector3.new(3, 1.7, 1.9), cf * CFrame.new(0, 0.85, 0), rgb(78, 92, 66), box)
-	Build.part(model, Vector3.new(3.1, 0.4, 2), cf * CFrame.new(0, 1.7, 0), C.Iron, box)
-	Build.part(model, Vector3.new(1.4, 0.3, 0.4), cf * CFrame.new(0, 2.1, 0), C.Iron, box)
-	return model
-end
-
-local function fruit(color: Color3): (CFrame) -> Model
-	return function(cf)
-		local model = Build.model(folder, "Fruta")
-		local skin = { Material = Enum.Material.SmoothPlastic, CanCollide = false } :: Build.Options
-		for index, at in { Vector3.new(0, 0.7, 0), Vector3.new(1.2, 0.55, 0.7) } do
-			local size = 1.5 - index * 0.2
-			Build.part(
-				model,
-				Vector3.new(size, size, size * 1.2),
-				cf * CFrame.new(at) * CFrame.Angles(0.5, index * 1.3, 0.6),
-				color,
-				skin
-			)
-		end
-		return model
-	end
-end
-for id, item in ItemConfig.Items do
-	looks[id] = fruit(item.Color:Lerp(C.WoodDark, 0.22))
-end
-
 local NAMES = { Coins = "MONEDAS", Chest = "COFRE", Ammo = "MUNICIÓN" }
 
-local function pickKind(): string
+-- ¿Alguien de la tripulación lleva un arma que gaste munición?
+local function usesAmmo(): boolean
+	for _, player in crew() do
+		if player:GetAttribute("FreeAmmo") == true then
+			continue -- dispara gratis: la munición no le sirve
+		end
+		for id, def in WeaponConfig.Weapons do
+			if def.AmmoPack > 0 and Profiles.has(player, id) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Qué hay en un sitio, según su peso. Si nadie puede usar munición, sale otra cosa.
+local function pickKind(ammo: boolean): string
 	local total = 0
-	for _, weight in HOUSES.Weights do
-		total += weight
+	for kind, weight in HOUSES.Weights do
+		total += if kind == "Ammo" and not ammo then 0 else weight
 	end
 	local roll = math.random() * total
 	for kind, weight in HOUSES.Weights do
-		roll -= weight
+		roll -= if kind == "Ammo" and not ammo then 0 else weight
 		if roll < 0 then
 			return kind
 		end
@@ -263,22 +232,25 @@ local function pickKind(): string
 end
 
 local function furnish(stop: RouteConfig.Stop, houses: { { Vector3 } })
+	local ammo = usesAmmo()
 	for _, spots in houses do
 		for index, spot in spots do
-			local kind = pickKind()
+			local kind = pickKind(ammo)
 			if index == 1 then
 				kind = if math.random() < HOUSES.ChestChance then "Chest" else "Coins"
 			end
-			if kind == "Fuel" then
-				Loot.barrel(spot, stop.Id)
+			local item = ItemConfig.Items[kind]
+			if item and item.Manual then
+				Items.place(kind, 1, spot, false, nil, stop.Id)
 				continue
 			end
-			local model = looks[kind](CFrame.new(spot) * CFrame.Angles(0, math.random() * 6, 0))
-			local item = ItemConfig.Items[kind]
+			local frame = CFrame.new(spot) * CFrame.Angles(0, math.random() * 6, 0)
+			local model = if kind == "Chest" then (buildChest(frame, 0.6)) else LootModels.create(kind, frame, 1.25)
+			model.Parent = folder
 			Build.billboard(
 				model:FindFirstChildWhichIsA("BasePart") :: BasePart,
-				if item then string.upper(item.Name) else NAMES[kind],
-				UDim2.fromOffset(110, 18),
+				if item then upper(item.Name) else NAMES[kind],
+				UDim2.new(2, 40, 0.32, 7),
 				Vector3.new(0, 3, 0),
 				50
 			)
@@ -296,6 +268,9 @@ local function collect(player: Player, find: Find): boolean
 		end
 		return true
 	elseif find.Kind == "Ammo" then
+		if player:GetAttribute("FreeAmmo") == true then
+			return false -- con balas infinitas no le hace falta: se queda para los demás
+		end
 		local armed = false
 		for _, id in WeaponConfig.Order do
 			local def = WeaponConfig.Weapons[id]
@@ -357,33 +332,41 @@ local function sweep(list: { any }, stopId: string?)
 end
 
 function Loot.clear(stopId: string?)
-	for _, list in { barrels, chests, finds, emptied } :: { any } do
+	for _, list in { chests, finds, emptied } :: { any } do
 		sweep(list, stopId)
 	end
+	Items.clearDrops(stopId)
 end
 
-function Loot.nearestBarrel(stopId: string, to: Vector3): Vector3?
-	local best, distance = nil, math.huge
-	for _, barrel in barrels do
-		local d = (barrel.Position - to).Magnitude
-		if barrel.Stop == stopId and d < distance then
-			best, distance = barrel.Position, d
-		end
-	end
-	return best
+-- El barril de esa isla que queda más cerca de `to`, también si alguien lo soltó por el camino.
+function Loot.nearestBarrel(stop: RouteConfig.Stop, to: Vector3): Vector3?
+	return Items.nearest("barril", to, stop.Center, stop.Radius + 60)
 end
 
--- Al caer, los barriles se quedan en el suelo.
-function Loot.dropFuel(player: Player, position: Vector3)
-	local carried = player:GetAttribute("CarryFuel") :: number? or 0
-	player:SetAttribute("CarryFuel", 0)
-	local y = Build.groundY(position.X, position.Z)
-	if not y or y < 0.5 then
+-- Echa en la caldera los barriles que lleve `player`, sin pasarse del tanque.
+local function feed(player: Player)
+	local root, boat = Profiles.root(player), Boat.Root
+	if not root or not boat or not player:GetAttribute("InVoyage") or not Profiles.isAlive(player) then
 		return
 	end
-	for index = 1, carried do
-		Loot.barrel(Vector3.new(position.X + (index - 2) * 5, y, position.Z), "Suelto")
+	local carried = Bag.count(player, "barril")
+	if carried == 0 then
+		warn(player, "No llevas barriles: están en las islas")
+		return
+	elseif (boat.CFrame:PointToObjectSpace(root.Position) - BoatConfig.FuelTank).Magnitude > 16 then
+		warn(player, "Llévalo hasta la caldera del barco")
+		return
 	end
+	local missing = Boat.number("FuelMax") - Boat.number("Fuel")
+	if missing < 1 then
+		warn(player, "El tanque está lleno: guarda el barril para luego")
+		return
+	end
+	local each = ItemConfig.Items.barril.Fuel :: number
+	local used = Items.take(player, "barril", math.min(carried, math.ceil(missing / each)))
+	Boat.addFuel(used * each)
+	Loot.FuelDelivered += used
+	Net.event("FxEvent"):FireAllClients("Fuel", root.Position, used * each)
 end
 
 -- Qué curación suelta un bicho: las más fuertes salen menos.
@@ -441,6 +424,8 @@ end
 
 function Loot.start()
 	table.insert(Monsters.Died, monsterDied)
+	Boat.OnFeed = feed
+	Items.OnFuel = feed
 	Players.PlayerRemoving:Connect(function(player)
 		warned[player] = nil
 	end)
@@ -453,27 +438,6 @@ function Loot.start()
 					continue
 				end
 				search(player, root.Position - Vector3.yAxis * 2.5)
-				local carried = player:GetAttribute("CarryFuel") :: number? or 0
-				for index = #barrels, 1, -1 do
-					local barrel = barrels[index]
-					if (barrel.Position - root.Position).Magnitude < RULES.Radius then
-						if carried >= RULES.MaxCarriedFuel then
-							warn(player, "No puedes cargar más barriles: llévalos al barco")
-							break
-						end
-						carried += 1
-						player:SetAttribute("CarryFuel", carried)
-						barrel.Model:Destroy()
-						table.remove(barrels, index)
-						Net.event("Reward"):FireClient(player, "Barrel", carried, barrel.Position)
-					end
-				end
-				if carried > 0 and Boat.isAboard(player) and Boat.number("Fuel") < Boat.number("FuelMax") - 1 then
-					Boat.addFuel(carried * RULES.FuelPerBarrel)
-					Loot.FuelDelivered += carried
-					player:SetAttribute("CarryFuel", 0)
-					Net.event("FxEvent"):FireAllClients("Fuel", root.Position, carried * RULES.FuelPerBarrel)
-				end
 			end
 		end
 	end)

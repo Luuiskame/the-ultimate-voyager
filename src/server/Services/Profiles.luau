@@ -3,16 +3,17 @@
 -- De momento vive solo durante la sesión. Cuando toque guardar, este es el único sitio que cambiar
 -- (clave recomendada para DataStore: "User_" .. player.UserId).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local LobbyShopConfig = require(ReplicatedStorage.Shared.Config.LobbyShopConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
 local UpgradeConfig = require(ReplicatedStorage.Shared.Config.UpgradeConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
 
 export type Ammo = { [number]: { Mag: number, Reserve: number } }
--- Un arma soltada en el suelo: conserva su nivel, sus accesorios y sus balas.
-export type SavedWeapon = { Attributes: { [string]: any }, Mag: number, Reserve: number }
 
 local Profiles = {}
 -- Munición guardada entre vidas (en vida, manda el Humanoid).
@@ -37,18 +38,45 @@ function Profiles.isAlive(player: Player): boolean
 	return humanoid ~= nil and humanoid.Health > 0 and Profiles.root(player) ~= nil
 end
 
+-- ¿Es quien publicó el juego? (o quien manda en el grupo que lo publicó)
+local function ownsGame(player: Player): boolean
+	if game.CreatorId <= 0 then
+		return RunService:IsStudio() -- archivo sin publicar: quien lo prueba es quien lo hace
+	elseif game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(function()
+		return player:GetRankInGroupAsync(game.CreatorId)
+	end)
+	return ok and rank == 255
+end
+
+-- Quien es dueño del juego lo tiene todo gratis y desde el principio.
+function Profiles.isOwner(player: Player): boolean
+	return player:GetAttribute("Owner") == true
+end
+
+-- Activar o quitar el modo dueño (en Studio, para probar el juego como lo juega todo el mundo).
+function Profiles.setOwner(player: Player, on: boolean)
+	player:SetAttribute("Owner", if on then true else nil)
+	if player:GetAttribute("InVoyage") then
+		player:SetAttribute("FreeAmmo", on)
+		Profiles.syncPaid(player)
+	end
+end
+
 function Profiles.setup(player: Player)
 	local loadout = Instance.new("Folder")
 	loadout.Name = "Loadout"
 	loadout.Parent = player
+	saved[player] = {}
 	player:SetAttribute("Coins", 0)
 	player:SetAttribute("Armor", 0)
 	player:SetAttribute("ArmorMax", 0)
-	player:SetAttribute("CarryFuel", 0)
 	player:SetAttribute("InVoyage", false)
 	player:SetAttribute("FreeAmmo", false)
 	player:SetAttribute("CrewId", 0)
-	saved[player] = {}
+	player:SetAttribute("Owner", if ownsGame(player) then true else nil) -- lo último: puede tardar
 end
 
 function Profiles.remove(player: Player)
@@ -73,7 +101,7 @@ function Profiles.giveWeapon(player: Player, id: string): boolean
 	local ammo = { Mag = def.Mag, Reserve = def.ReserveStart }
 	saved[player][def.Slot] = ammo
 	local humanoid = Profiles.humanoid(player)
-	if humanoid then
+	if humanoid and def.Mag > 0 then
 		humanoid:SetAttribute("Mag" .. def.Slot, ammo.Mag)
 		humanoid:SetAttribute("Res" .. def.Slot, ammo.Reserve)
 	end
@@ -81,42 +109,17 @@ function Profiles.giveWeapon(player: Player, id: string): boolean
 	return true
 end
 
--- Quita un arma del equipo y la devuelve lista para soltarla.
-function Profiles.takeWeapon(player: Player, id: string): SavedWeapon?
+function Profiles.removeWeapon(player: Player, id: string)
 	local item = Profiles.loadout(player):FindFirstChild(id)
-	local slot = WeaponConfig.Weapons[id].Slot
-	local record = saved[player] and saved[player][slot]
-	if not item or not record then
-		return nil
-	end
-	local humanoid = Profiles.humanoid(player)
-	local taken: SavedWeapon = {
-		Attributes = item:GetAttributes(),
-		Mag = if humanoid then (humanoid:GetAttribute("Mag" .. slot) :: number? or 0) else record.Mag,
-		Reserve = if humanoid then (humanoid:GetAttribute("Res" .. slot) :: number? or 0) else record.Reserve,
-	}
-	item:Destroy()
-	saved[player][slot] = nil
-	if humanoid and humanoid:GetAttribute("Slot") == slot then
-		humanoid:SetAttribute("Slot", 1)
-	end
-	return taken
-end
-
-function Profiles.restoreWeapon(player: Player, id: string, from: SavedWeapon)
-	if not Profiles.giveWeapon(player, id) then
+	if not item then
 		return
 	end
-	local item = Profiles.loadout(player):FindFirstChild(id) :: Instance
-	for name, value in from.Attributes do
-		item:SetAttribute(name, value)
-	end
 	local slot = WeaponConfig.Weapons[id].Slot
-	saved[player][slot] = { Mag = from.Mag, Reserve = from.Reserve }
+	item:Destroy()
+	saved[player][slot] = nil
 	local humanoid = Profiles.humanoid(player)
-	if humanoid then
-		humanoid:SetAttribute("Mag" .. slot, from.Mag)
-		humanoid:SetAttribute("Res" .. slot, from.Reserve)
+	if humanoid and humanoid:GetAttribute("Slot") == slot then
+		humanoid:SetAttribute("Slot", WeaponStats.slotOf(WeaponConfig.Starter))
 	end
 end
 
@@ -155,12 +158,19 @@ end
 
 -- Al aparecer: vuelca la munición guardada en el nuevo Humanoid.
 function Profiles.equipCharacter(player: Player, humanoid: Humanoid, slot: number?)
-	for index in WeaponConfig.Order do
-		local ammo = saved[player][index]
-		humanoid:SetAttribute("Mag" .. index, if ammo then ammo.Mag else 0)
-		humanoid:SetAttribute("Res" .. index, if ammo then ammo.Reserve else 0)
+	for index, id in WeaponConfig.Order do
+		if WeaponConfig.Weapons[id].Mag > 0 then
+			local ammo = saved[player][index]
+			humanoid:SetAttribute("Mag" .. index, if ammo then ammo.Mag else 0)
+			humanoid:SetAttribute("Res" .. index, if ammo then ammo.Reserve else 0)
+		end
 	end
-	humanoid:SetAttribute("Slot", slot or 1)
+	-- El arma que llevaba, si aún es suya (la del lobby puede ser prestada).
+	local id = if slot then WeaponConfig.Order[slot] else nil
+	humanoid:SetAttribute(
+		"Slot",
+		if id and Profiles.has(player, id) then slot else WeaponStats.slotOf(WeaponConfig.Starter)
+	)
 end
 
 -- Al morir: recuerda la munición (con el cargador lleno de lo que quedaba).
@@ -200,13 +210,17 @@ function Profiles.spend(player: Player, amount: number): boolean
 	return true
 end
 
-function Profiles.heal(player: Player, amount: number): boolean
+-- Devuelve cuánta vida recuperó.
+function Profiles.heal(player: Player, amount: number): number
 	local humanoid = Profiles.humanoid(player)
-	if not humanoid or humanoid.Health <= 0 or humanoid.Health >= humanoid.MaxHealth then
-		return false
+	if not humanoid or humanoid.Health <= 0 then
+		return 0
 	end
-	humanoid.Health = math.min(humanoid.Health + amount, humanoid.MaxHealth)
-	return true
+	local healed = math.min(amount, humanoid.MaxHealth - humanoid.Health)
+	if healed > 0 then
+		humanoid.Health += healed
+	end
+	return math.max(healed, 0)
 end
 
 function Profiles.setArmor(player: Player, amount: number)
@@ -214,48 +228,49 @@ function Profiles.setArmor(player: Player, amount: number)
 	player:SetAttribute("ArmorMax", amount)
 end
 
--- Armas de la tienda del lobby: quien las tiene las lleva desde el comienzo de cada partida.
+-- Armas de la tienda del lobby (LobbyShopConfig): quien las pagó las lleva desde el comienzo de cada partida.
+-- Las marca con Paid: si el pase deja de ser suyo se le quitan esas, y no las que compró con monedas.
 function Profiles.syncPaid(player: Player)
 	if not saved[player] then
 		return
 	end
-	for id, def in WeaponConfig.Weapons do
-		if not def.Pass then
-			continue
-		end
-		if player:GetAttribute("Owns_" .. def.Pass) == true then
-			Profiles.giveWeapon(player, id)
-		elseif Profiles.has(player, id) then
-			Profiles.takeWeapon(player, id)
+	for _, entry in LobbyShopConfig.Items do
+		local item = Profiles.loadout(player):FindFirstChild(entry.Weapon)
+		if Profiles.isOwner(player) or player:GetAttribute("Owns_" .. entry.Id) == true then
+			if Profiles.giveWeapon(player, entry.Weapon) then
+				(Profiles.loadout(player):FindFirstChild(entry.Weapon) :: Instance):SetAttribute("Paid", true)
+			end
+		elseif item and item:GetAttribute("Paid") == true then
+			Profiles.removeWeapon(player, entry.Weapon)
 		end
 	end
 end
 
--- Comienzo de un viaje: equipo básico y bolsillos casi vacíos.
+local function bestVest(): number
+	local best = 0
+	for _, item in ShopConfig.Shops.blindajes.Items do
+		best = math.max(best, item.Armor or 0)
+	end
+	return best
+end
+
+-- Comienzo de un viaje: la pistola, lo que haya pagado y los bolsillos casi vacíos.
 function Profiles.beginVoyage(player: Player)
+	local owner = Profiles.isOwner(player)
 	player:SetAttribute("InVoyage", true)
 	player:SetAttribute("Coins", GameConfig.StartingCoins)
-	player:SetAttribute("CarryFuel", 0)
-	Profiles.setArmor(player, 0)
-	Profiles.setWeapons(player, GameConfig.StartingWeapons, false)
+	Profiles.setArmor(player, if owner then bestVest() else 0)
+	Profiles.setWeapons(player, { WeaponConfig.Starter }, owner)
 	Profiles.syncPaid(player)
 end
 
--- Lobby: las 6 armas con balas infinitas para probarlas.
+-- Lobby: todas las armas, prestadas y con balas infinitas, para probarlas antes de comprarlas.
 function Profiles.enterLobby(player: Player)
 	player:SetAttribute("InVoyage", false)
 	player:SetAttribute("CrewId", 0)
 	player:SetAttribute("Coins", 0)
-	player:SetAttribute("CarryFuel", 0)
 	Profiles.setArmor(player, 0)
-	local all: { string } = {}
-	for _, id in WeaponConfig.Order do
-		if not WeaponConfig.Weapons[id].Pass then
-			table.insert(all, id)
-		end
-	end
-	Profiles.setWeapons(player, all, true)
-	Profiles.syncPaid(player)
+	Profiles.setWeapons(player, WeaponConfig.Order, true)
 end
 
 return Profiles

@@ -50,7 +50,7 @@ function LobbyShop.start()
 			return
 		end
 		for _, item in LobbyShopConfig.Items do
-			if item.Id == id and item.Weapon and item.Pass == 0 then
+			if item.Id == id and item.Pass == 0 then
 				local name = "Owns_" .. id
 				player:SetAttribute(name, if player:GetAttribute(name) then nil else true)
 				Profiles.syncPaid(player)

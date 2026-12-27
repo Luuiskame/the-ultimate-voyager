@@ -165,25 +165,24 @@ local function lawn(parent: Instance)
 	Kit.duck(parent, CFrame.lookAt(duck, at(0, LAWN, 60)), 0.85)
 end
 
--- La tienda es un edificio en el que se entra. El hacha se exhibe en la calle, y desde las dos se abre.
+-- La tienda es un edificio en el que se entra. En la calle se exhiben las dos armas más vistosas, y desde
+-- cualquiera de los tres sitios se abre.
 local function shop(parent: Instance)
 	local _, counter, keeper =
 		Kit.shop(parent, CFrame.lookAlong(CENTER + SHOP, Vector3.xAxis), "TIENDA DEL LOBBY", C.Teal)
-	Kit.npc(parent, keeper, "Tomasa", C.Teal, C.Yellow)
+	Kit.npc(parent, keeper, LobbyShopConfig.Keeper)
 	Build.prompt(counter, "Ver", "Tienda", 15).Name = "AbrirTiendaLobby"
-	for index, item in LobbyShopConfig.Items do
-		if not item.Weapon then
-			continue
-		end
+	for index, id in LobbyShopConfig.Showcase do
+		local name = WeaponConfig.Weapons[id].Name
 		local base = CFrame.new(at(-74, LAWN, 32 - (index - 1) * 14))
 		Kit.plate(parent, base * CFrame.new(0, -0.4, 0), 4.6, 1.4, C.Slab, { Material = M.Slate })
 		Build.post(parent, 4.6, 4, base, C.Stone, { Material = M.Slate })
 		local top = Build.part(parent, Vector3.new(5.6, 0.6, 5.6), base * CFrame.new(0, 4.3, 0), C.WoodDark, TIMBER)
-		top.Name = "Pedestal_" .. item.Id
-		top:SetAttribute("Weapon", item.Weapon)
+		top.Name = "Pedestal_" .. id
+		top:SetAttribute("Weapon", id)
 		top:SetAttribute("Show", 2) -- de pie y al doble de su tamaño
-		Build.billboard(top, item.Name, UDim2.fromOffset(170, 34), Vector3.new(0, 14, 0), 90)
-		Build.prompt(top, "Ver", item.Name, 11).Name = "AbrirTiendaLobby"
+		Build.billboard(top, name, UDim2.new(4, 60, 0.8, 12), Vector3.new(0, 18, 0), 90)
+		Build.prompt(top, "Ver", name, 11).Name = "AbrirTiendaLobby"
 	end
 end
 
@@ -206,18 +205,17 @@ local function shootingRange(parent: Instance): ({ { Weapon: string, Part: Part 
 
 	local pedestals: { { Weapon: string, Part: Part } } = {}
 	for _, id in WeaponConfig.Order do
+		-- Dos filas al tresbolillo: la de delante deja sitio para tirar.
 		local def = WeaponConfig.Weapons[id]
-		if def.Pass then
-			continue -- las de pago se exhiben en la tienda
-		end
-		local index = #pedestals + 1
-		local spot = at(94, LAWN + 0.5, z0 - 32.5 + (index - 1) * 13)
-		Build.post(parent, 4.2, 2.6, CFrame.new(spot), C.Stone, { Material = M.Slate })
+		local index = #pedestals
+		local row, column = index // 6, index % 6
+		local spot = at(100 - row * 11, LAWN + 0.5, z0 - 36 + column * 13 + row * 6.5)
+		Build.post(parent, 3.6, 2.6, CFrame.new(spot), C.Stone, { Material = M.Slate })
 		local top = Build.part(
 			parent,
-			Vector3.new(5.2, 0.5, 5.2),
+			Vector3.new(4.4, 0.5, 4.4),
 			CFrame.new(spot + UP * 2.85),
-			Build.Festive[index],
+			Build.Festive[index % #Build.Festive + 1],
 			{ Material = M.WoodPlanks }
 		)
 		top.Name = "Pedestal_" .. id
@@ -225,9 +223,9 @@ local function shootingRange(parent: Instance): ({ { Weapon: string, Part: Part 
 		Build.billboard(
 			top,
 			`{def.Name}\n<font color="#D8BE84">{def.Class}</font>`,
-			UDim2.fromOffset(170, 52),
-			Vector3.new(0, 6.6, 0),
-			60
+			UDim2.new(3.4, 40, 1.05, 12),
+			Vector3.new(0, 8.4 - row * 2.6, 0), -- los de atrás, más altos: no se pisan
+			34
 		)
 		local prompt = Build.prompt(top, "Equipar", def.Name, 9)
 		prompt.Name = "EquiparArma"

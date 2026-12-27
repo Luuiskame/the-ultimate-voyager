@@ -150,19 +150,13 @@ local function party(stop: Stop, folder: Instance, plaza: Vector3)
 		{ Angle = 129, Name = "Pescado", Keeper = "Beto", Color = C.Blue },
 		{ Angle = 79, Name = "Flores", Keeper = "Margarita", Color = C.Pink },
 	}
-	for index, info in stalls do
+	for _, info in stalls do
 		local angle = math.rad(info.Angle)
 		local spot = Common.spot(stop, PLAZA.X + math.cos(angle) * 66, PLAZA.Y + math.sin(angle) * 66)
 		local keeper = Kit.stall(folder, Common.facing(spot, plaza), info.Name, info.Color)
-		Kit.npc(folder, keeper, info.Keeper, info.Color, Build.Festive[index + 3])
+		Kit.npc(folder, keeper, info.Keeper)
 	end
-	Kit.npc(
-		folder,
-		Common.facing(plaza + Vector3.new(17, 0, -12), plaza + Vector3.new(4, 0, 34)),
-		"Abuela Marea",
-		C.Blue,
-		C.White
-	)
+	Kit.npc(folder, Common.facing(plaza + Vector3.new(17, 0, -12), plaza + Vector3.new(4, 0, 34)), "Abuela Marea")
 end
 
 function Island.decorate(stop: Stop, folder: Folder, refs: Common.Refs)
@@ -172,7 +166,7 @@ function Island.decorate(stop: Stop, folder: Folder, refs: Common.Refs)
 	local plaza = spot(PLAZA.X, PLAZA.Y)
 	refs.Plaza = plaza
 	lighthouse(folder, spot(TOWER.X, TOWER.Y), spot(54, -104), refs)
-	Kit.npc(folder, Common.facing(spot(-2, -96), plaza), "Farero Lucio", C.Yellow, C.Roof)
+	Kit.npc(folder, Common.facing(spot(-2, -96), plaza), "Farero Lucio")
 	party(stop, folder, plaza)
 
 	local avoid: { Kit.Zone } = {

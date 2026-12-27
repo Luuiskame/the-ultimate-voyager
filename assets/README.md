@@ -12,7 +12,7 @@ Todo lo que ves en el juego se construye con piezas simples por código. Para su
 | Carpeta | Nombre del archivo |
 |---|---|
 | `Monstruos` | `cangrejo`, `planta`, `coquero`, `tiburon`, `piranha`, `medusa`, `minijefe`, `reycangrejo`, `muneco` |
-| `Armas` | `revolver`, `trabuco`, `metralleta`, `arponera`, `sable`, `ancla`, `hacha` (ya hay un boceto: sustitúyelo) |
+| `Armas` | `revolver`, `pistola`, `trabuco`, `r15`, `metralleta`, `ak47`, `rifle`, `arponera`, `ancla`, `sable`, `espada`, `hacha` (ya hay un boceto: sustitúyelo) |
 | `Jefe` | `Tragamares` |
 | `Barco` | `Barco` |
 | `Islas` | `IslaBrisa`, `Cangrejal`, `SelvaRebote`, `Volcancito`, `PuertoAlegre` |
@@ -33,6 +33,7 @@ En todos los casos, **el frente mira hacia -Z**.
 - Necesitan `PrimaryPart` en la empuñadura.
 - `Attachment` opcionales: `Boca` (por donde dispara), `ManoIzquierda`, y `Filo0` y `Filo1` (estela de las armas cuerpo a cuerpo).
 - En la arponera, la pieza llamada `Arpon` solo se ve cuando está cargada.
+- Las piezas llamadas `Brillo` laten con luz propia, como el filo de la espada morada.
 - Para el hacha, el objetivo es un solo mesh con un material y entre 2000 y 3000 triángulos. El boceto actual tiene unos 4200.
 
 ## Jefe

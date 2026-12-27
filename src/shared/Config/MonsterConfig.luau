@@ -47,23 +47,23 @@ local Species: { [string]: Species } = {
 		Range = 7.5,
 		Windup = 0.42,
 		Cooldown = 1.15,
-		Coins = 8,
+		Coins = 4,
 		Weight = 1,
 		ShotSpeed = 0,
 		BlastRadius = 11,
 		Variants = {
-			{ Name = "Cangrejo playero", Body = rgb(255, 98, 82), Accent = rgb(255, 190, 120), Scale = 1 },
+			{ Name = "Cangrejo playero", Body = rgb(158, 74, 58), Accent = rgb(206, 178, 140), Scale = 1 },
 			{
 				Name = "Cangrejo musgoso",
-				Body = rgb(70, 190, 110),
-				Accent = rgb(190, 240, 120),
+				Body = rgb(86, 110, 72),
+				Accent = rgb(162, 166, 112),
 				Scale = 1.18,
 				Trait = "Split",
 			},
 			{
 				Name = "Cangrejo magma",
-				Body = rgb(70, 45, 60),
-				Accent = rgb(255, 130, 30),
+				Body = rgb(66, 58, 62),
+				Accent = rgb(226, 104, 34),
 				Scale = 1.3,
 				Trait = "Explode",
 			},
@@ -81,23 +81,23 @@ local Species: { [string]: Species } = {
 		Range = 95,
 		Windup = 0.5,
 		Cooldown = 2.1,
-		Coins = 9,
+		Coins = 5,
 		Weight = 100,
 		ShotSpeed = 62,
 		BlastRadius = 0,
 		Variants = {
-			{ Name = "Planta escupidora", Body = rgb(80, 200, 90), Accent = rgb(255, 90, 160), Scale = 1 },
+			{ Name = "Planta escupidora", Body = rgb(84, 122, 66), Accent = rgb(168, 72, 92), Scale = 1 },
 			{
 				Name = "Planta trillizos",
-				Body = rgb(40, 170, 130),
-				Accent = rgb(190, 90, 255),
+				Body = rgb(66, 112, 94),
+				Accent = rgb(124, 82, 146),
 				Scale = 1.15,
 				Trait = "Triple",
 			},
 			{
 				Name = "Planta ígnea",
-				Body = rgb(90, 60, 70),
-				Accent = rgb(255, 110, 30),
+				Body = rgb(78, 66, 64),
+				Accent = rgb(214, 96, 40),
 				Scale = 1.25,
 				Trait = "Triple",
 			},
@@ -115,17 +115,17 @@ local Species: { [string]: Species } = {
 		Range = 66,
 		Windup = 0.45,
 		Cooldown = 2.5,
-		Coins = 10,
+		Coins = 5,
 		Weight = 0.8,
 		ShotSpeed = 0,
 		BlastRadius = 7.5,
 		Variants = {
-			{ Name = "Mono coquero", Body = rgb(170, 110, 60), Accent = rgb(255, 215, 160), Scale = 1 },
-			{ Name = "Mono frutero", Body = rgb(230, 150, 40), Accent = rgb(255, 235, 170), Scale = 1.1 },
+			{ Name = "Mono coquero", Body = rgb(112, 82, 58), Accent = rgb(196, 164, 124), Scale = 1 },
+			{ Name = "Mono frutero", Body = rgb(152, 106, 54), Accent = rgb(212, 188, 142), Scale = 1.1 },
 			{
 				Name = "Mono volcánico",
-				Body = rgb(95, 70, 85),
-				Accent = rgb(255, 160, 80),
+				Body = rgb(72, 64, 70),
+				Accent = rgb(202, 124, 74),
 				Scale = 1.2,
 				Trait = "Fire",
 			},
@@ -144,17 +144,17 @@ local Species: { [string]: Species } = {
 		Range = 6,
 		Windup = 0.9,
 		Cooldown = 3.4,
-		Coins = 45, -- en el mar salen pocos: cada uno vale más
+		Coins = 14, -- en el mar salen pocos: cada uno vale más
 		Weight = 2.4,
 		ShotSpeed = 0,
 		BlastRadius = 0,
 		Variants = {
-			{ Name = "Tiburoncín", Body = rgb(90, 160, 220), Accent = rgb(240, 250, 255), Scale = 1 },
-			{ Name = "Tiburón martillo", Body = rgb(90, 110, 200), Accent = rgb(225, 235, 255), Scale = 1.2 },
+			{ Name = "Tiburoncín", Body = rgb(92, 116, 136), Accent = rgb(204, 210, 212), Scale = 1 },
+			{ Name = "Tiburón martillo", Body = rgb(74, 88, 112), Accent = rgb(190, 198, 206), Scale = 1.2 },
 			{
 				Name = "Tiburón blindado",
-				Body = rgb(80, 60, 90),
-				Accent = rgb(255, 150, 60),
+				Body = rgb(68, 66, 76),
+				Accent = rgb(206, 126, 62),
 				Scale = 1.35,
 				Trait = "Armored",
 			},
@@ -172,17 +172,17 @@ local Species: { [string]: Species } = {
 		Range = 5,
 		Windup = 0.32,
 		Cooldown = 1.1,
-		Coins = 10,
+		Coins = 4,
 		Weight = 0.5,
 		ShotSpeed = 0,
 		BlastRadius = 7,
 		Variants = {
-			{ Name = "Piraña voladora", Body = rgb(255, 150, 60), Accent = rgb(255, 230, 120), Scale = 1 },
-			{ Name = "Piraña glotona", Body = rgb(230, 70, 140), Accent = rgb(255, 200, 220), Scale = 1.2 },
+			{ Name = "Piraña voladora", Body = rgb(176, 108, 62), Accent = rgb(212, 184, 124), Scale = 1 },
+			{ Name = "Piraña glotona", Body = rgb(142, 70, 90), Accent = rgb(208, 170, 168), Scale = 1.2 },
 			{
 				Name = "Piraña petardo",
-				Body = rgb(200, 50, 50),
-				Accent = rgb(255, 210, 60),
+				Body = rgb(140, 52, 46),
+				Accent = rgb(222, 164, 66),
 				Scale = 1.2,
 				Trait = "Explode",
 			},
@@ -201,14 +201,14 @@ local Species: { [string]: Species } = {
 		Range = 8,
 		Windup = 0.85,
 		Cooldown = 0,
-		Coins = 10,
+		Coins = 4,
 		Weight = 0.6,
 		ShotSpeed = 0,
 		BlastRadius = 12,
 		Variants = {
-			{ Name = "Medusa bomba", Body = rgb(255, 140, 210), Accent = rgb(255, 230, 250), Scale = 1 },
-			{ Name = "Medusa eléctrica", Body = rgb(130, 150, 255), Accent = rgb(220, 240, 255), Scale = 1.2 },
-			{ Name = "Medusa volcánica", Body = rgb(255, 110, 60), Accent = rgb(255, 220, 120), Scale = 1.35 },
+			{ Name = "Medusa bomba", Body = rgb(172, 112, 146), Accent = rgb(226, 200, 214), Scale = 1 },
+			{ Name = "Medusa eléctrica", Body = rgb(100, 118, 172), Accent = rgb(188, 212, 230), Scale = 1.2 },
+			{ Name = "Medusa volcánica", Body = rgb(178, 86, 56), Accent = rgb(230, 184, 110), Scale = 1.35 },
 		},
 	},
 	-- Mini jefe opcional de la tercera isla. El nombre y el aspecto los elige quien dirige el juego:
@@ -217,8 +217,8 @@ local Species: { [string]: Species } = {
 	-- Vive en charcos: se asoma, lanza globos de agua y un chorro que te manda por los aires.
 	minijefe = {
 		Behavior = "Spouter",
-		Health = 330, -- por tier 3 acaba cerca de 700
-		Damage = 7, -- por tier 3 acaba cerca de 10: es el primer jefe, y poco difícil
+		Health = 330, -- por tier 3 acaba cerca de 800
+		Damage = 7, -- por tier 3 acaba cerca de 12: es el primer jefe, y poco difícil
 		Speed = 0,
 		Radius = 4.2,
 		Height = 6,
@@ -227,7 +227,7 @@ local Species: { [string]: Species } = {
 		Range = 80,
 		Windup = 1.15,
 		Cooldown = 1.5,
-		Coins = 60,
+		Coins = 40,
 		Weight = 100,
 		ShotSpeed = 0,
 		BlastRadius = 8,
@@ -238,7 +238,7 @@ local Species: { [string]: Species } = {
 	-- Fuera de la ruta: el Rey Cangrejo del primer prototipo, por si se queda en otra isla.
 	reycangrejo = {
 		Behavior = "King",
-		Health = 460, -- por tier 3 acaba cerca de 970
+		Health = 460, -- por tier 3 acaba cerca de 1100
 		Damage = 17,
 		Speed = 17,
 		Radius = 3.1, -- se multiplica por Scale (≈ 8 studs)
@@ -248,14 +248,14 @@ local Species: { [string]: Species } = {
 		Range = 15,
 		Windup = 0.6,
 		Cooldown = 1.7,
-		Coins = 150,
+		Coins = 80,
 		Weight = 12,
 		ShotSpeed = 0,
 		BlastRadius = 17,
 		Variants = {
-			{ Name = "Rey Cangrejo", Body = rgb(255, 80, 90), Accent = rgb(255, 215, 70), Scale = 2.6 },
-			{ Name = "Rey Cangrejo", Body = rgb(200, 60, 150), Accent = rgb(255, 215, 70), Scale = 2.6 },
-			{ Name = "Rey Cangrejo", Body = rgb(150, 50, 70), Accent = rgb(255, 200, 50), Scale = 2.7 },
+			{ Name = "Rey Cangrejo", Body = rgb(150, 62, 60), Accent = rgb(206, 168, 76), Scale = 2.6 },
+			{ Name = "Rey Cangrejo", Body = rgb(118, 60, 96), Accent = rgb(206, 168, 76), Scale = 2.6 },
+			{ Name = "Rey Cangrejo", Body = rgb(96, 46, 54), Accent = rgb(206, 158, 62), Scale = 2.7 },
 		},
 	},
 	-- Muñeco del campo de tiro
@@ -276,16 +276,16 @@ local Species: { [string]: Species } = {
 		ShotSpeed = 0,
 		BlastRadius = 0,
 		Variants = {
-			{ Name = "Muñeco", Body = rgb(235, 200, 130), Accent = rgb(255, 90, 90), Scale = 1 },
+			{ Name = "Muñeco", Body = rgb(190, 164, 112), Accent = rgb(164, 70, 58), Scale = 1 },
 		},
 	},
 }
 
 -- Multiplicadores por profundidad.
 local Tiers = {
-	{ Health = 1, Damage = 1, Speed = 1, Coins = 1 },
-	{ Health = 1.5, Damage = 1.25, Speed = 1.08, Coins = 1.4 },
-	{ Health = 2.1, Damage = 1.5, Speed = 1.15, Coins = 1.9 },
+	{ Health = 1.1, Damage = 1.12, Speed = 1.03, Coins = 1 },
+	{ Health = 1.7, Damage = 1.4, Speed = 1.12, Coins = 1.4 },
+	{ Health = 2.4, Damage = 1.7, Speed = 1.2, Coins = 1.8 },
 }
 
 return {

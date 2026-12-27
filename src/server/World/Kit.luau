@@ -1093,42 +1093,20 @@ function Kit.stall(parent: Instance, base: CFrame, name: string, color: Color3):
 	return base * CFrame.new(0, 0.9, 1)
 end
 
--- Personajito genérico con proporciones de Roblox (9 piezas). Se sustituirá por modelos con su propia
--- personalidad. Se choca con él, pero los rayos lo atraviesan: ni los bichos se le suben encima ni tapa
--- los disparos.
-function Kit.npc(parent: Instance, base: CFrame, name: string, shirt: Color3, hat: Color3): Model
-	local model = Build.model(parent, name)
-	local skin, cloth = rgb(206, 162, 126), { Material = M.Fabric, CanCollide = false } :: Build.Options
-	local solid = { Material = M.Fabric, CanQuery = false } :: Build.Options
-	for _, x in { -1, 1 } do
-		Build.part(model, Vector3.new(0.95, 2, 1), base * CFrame.new(x * 0.5, 1, 0), rgb(62, 66, 84), cloth)
-		Build.part(
-			model,
-			Vector3.new(0.9, 2, 0.95),
-			base * CFrame.new(x * 1.5, 2.95, -0.1) * A(0.14, 0, x * 0.1),
-			shirt:Lerp(C.White, 0.12),
-			cloth
-		)
-	end
-	local body = Build.part(model, Vector3.new(2, 2, 1), base * CFrame.new(0, 3, 0), shirt, solid)
-	body.Name = "Cuerpo"
-	model.PrimaryPart = body
-	local head = Build.part(
-		model,
-		Vector3.new(1.3, 1.25, 1.2),
-		base * CFrame.new(0, 4.65, 0),
-		skin,
-		{ Material = M.SmoothPlastic, CanQuery = false }
-	)
-	head.Name = "Cabeza"
-	local face = Instance.new("Decal")
-	face.Texture = "rbxasset://textures/face.png"
-	face.Face = Enum.NormalId.Front
-	face.Parent = head
-	Build.part(model, Vector3.new(2.3, 0.25, 2.2), base * CFrame.new(0, 5.35, 0), hat, cloth)
-	Build.part(model, Vector3.new(1.4, 0.8, 1.35), base * CFrame.new(0, 5.8, 0), hat, cloth)
-	Build.billboard(head, name, UDim2.fromOffset(130, 22), Vector3.new(0, 2.7, 0), 60)
-	return model
+-- Alguien de las islas, de pie en `base`. Aquí solo va lo que importa al servidor: dónde está, con quién se
+-- choca y su nombre. Cómo es y cómo se mueve lo pone el cliente (View/NpcModels y View/NpcView).
+-- Los rayos lo atraviesan: ni los bichos se le suben encima ni tapa los disparos.
+function Kit.npc(parent: Instance, base: CFrame, name: string): Part
+	local mark = Build.part(parent, Vector3.new(2.6, 5.2, 1.6), base * CFrame.new(0, 2.6, 0), C.White, {
+		Name = name,
+		Transparency = 1,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	mark:SetAttribute("Npc", name)
+	mark:AddTag("Npc")
+	Build.billboard(mark, name, UDim2.new(2.2, 60, 0.36, 10), Vector3.new(0, 4.9, 0), 60)
+	return mark
 end
 
 -- Barcaza amarrada, solo para verla: la silueta del barco de verdad (World/BoatModel) con pocas piezas (16).

@@ -42,6 +42,8 @@ local buy: { [string]: (Player, Item) -> string? } = {}
 function buy.Weapon(player: Player, item: Item): string?
 	if Profiles.has(player, item.Weapon :: string) then
 		return "Ya tienes esa arma"
+	elseif (item.Checkpoint or 0) > (State.get("Checkpoint") or 0) then
+		return "Esa se vende en un puerto de más adelante"
 	end
 	return nil
 end
@@ -126,6 +128,11 @@ local function contribute(player: Player, item: Item, wanted: number)
 		reply(player, false, "Ya está al máximo")
 		return
 	end
+	if Profiles.isOwner(player) then
+		reply(player, true, `¡Listo! {item.Name}`)
+		complete(item)
+		return
+	end
 	local paid = State.Shared:GetAttribute(item.Id) :: number? or 0
 	local amount = math.min(math.floor(wanted), price - paid, Profiles.coins(player))
 	if amount <= 0 then
@@ -169,8 +176,10 @@ local function onBuy(player: Player, itemId: any, amount: any)
 		reply(player, false, problem)
 		return
 	end
-	if not Profiles.spend(player, item.Price) then
-		reply(player, false, `Te faltan {item.Price - Profiles.coins(player)} monedas`)
+	-- Para quien es dueño del juego, todo es gratis.
+	local price = if Profiles.isOwner(player) then 0 else item.Price
+	if not Profiles.spend(player, price) then
+		reply(player, false, `Te faltan {price - Profiles.coins(player)} monedas`)
 		return
 	end
 	deliver(player, item)

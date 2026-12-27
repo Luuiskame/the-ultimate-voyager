@@ -141,18 +141,18 @@ local flock = Vector3.zero
 
 local function hatchGulls()
 	for index = 1, 6 do
-		local white = rgb(255, 255, 255)
+		local feather, wing = { Material = Enum.Material.Fabric } :: Make.Look, rgb(128, 136, 148)
 		table.insert(gulls, {
 			Body = Make.part(
 				Make.Folder,
-				Vector3.new(0.9, 0.8, 2.6),
+				Vector3.new(0.8, 0.7, 2.4),
 				CFrame.new(0, -900, 0),
-				white,
-				{ Ellipsoid = true }
+				rgb(222, 220, 212),
+				feather
 			),
-			Left = Make.part(Make.Folder, Vector3.new(2.6, 0.16, 1), CFrame.new(0, -900, 0), rgb(214, 226, 240)),
-			Right = Make.part(Make.Folder, Vector3.new(2.6, 0.16, 1), CFrame.new(0, -900, 0), rgb(214, 226, 240)),
-			Beak = Make.part(Make.Folder, Vector3.new(0.25, 0.22, 0.6), CFrame.new(0, -900, 0), rgb(255, 160, 50)),
+			Left = Make.part(Make.Folder, Vector3.new(2.6, 0.16, 1), CFrame.new(0, -900, 0), wing, feather),
+			Right = Make.part(Make.Folder, Vector3.new(2.6, 0.16, 1), CFrame.new(0, -900, 0), wing, feather),
+			Beak = Make.part(Make.Folder, Vector3.new(0.25, 0.22, 0.6), CFrame.new(0, -900, 0), rgb(196, 132, 58)),
 			Radius = 34 + index * 9,
 			Height = 42 + (index * 17) % 34,
 			Phase = index * 0.9,
@@ -166,22 +166,29 @@ end
 local nextDolphin = 12
 
 local function dolphin(root: BasePart, side: number, delay: number)
-	local blue, pale = rgb(96, 170, 226), rgb(226, 242, 252)
+	local blue, pale = rgb(82, 106, 126), rgb(192, 200, 204)
+	local hide = Enum.Material.Leather
 	local list: { Piece } = {}
 	local model = Instance.new("Model")
 	model.Name = "Delfin"
-	local function add(size: Vector3, offset: CFrame, color: Color3)
+	local function add(size: Vector3, offset: CFrame, color: Color3, wedge: boolean?)
 		table.insert(list, {
-			Part = Make.part(model, size, CFrame.new(0, -900, 0), color, { Ellipsoid = true }) :: BasePart,
+			Part = Make.part(model, size, CFrame.new(0, -900, 0), color, {
+				Material = hide,
+				Shape = if wedge then Enum.PartType.Wedge else nil,
+			}) :: BasePart,
 			Offset = offset,
 		})
 	end
-	add(Vector3.new(2.6, 2.8, 8), CFrame.identity, blue)
-	add(Vector3.new(2.1, 1.8, 6.6), CFrame.new(0, -0.7, -0.2), pale)
-	add(Vector3.new(0.9, 0.8, 2.4), CFrame.new(0, -0.3, -4.4), blue)
-	add(Vector3.new(0.4, 2.2, 1.6), CFrame.new(0, 1.8, 0.6) * A(0.6, 0, 0), blue)
-	add(Vector3.new(4.4, 0.4, 1.4), CFrame.new(0, -0.6, -1.2) * A(0, 0, 0), blue)
-	add(Vector3.new(3.8, 0.4, 1.5), CFrame.new(0, 0, 4.4), blue)
+	add(Vector3.new(1.9, 2.4, 4.6), CFrame.identity, blue)
+	add(Vector3.new(2.4, 1.5, 4.2), CFrame.new(0, 0, 0), blue)
+	add(Vector3.new(1.7, 0.7, 5), CFrame.new(0, -1.1, -0.2), pale)
+	add(Vector3.new(1.6, 1.6, 1.7), CFrame.new(0, 0.1, -3), blue, true)
+	add(Vector3.new(0.8, 0.6, 1.9), CFrame.new(0, -0.55, -3.9), blue)
+	add(Vector3.new(0.4, 1.7, 1.7), CFrame.new(0, 1.9, 0.6), blue, true)
+	add(Vector3.new(4.4, 0.34, 1.3), CFrame.new(0, -0.7, -1.2), blue)
+	add(Vector3.new(1.1, 1.2, 2.6), CFrame.new(0, 0, 3.4), blue)
+	add(Vector3.new(3.8, 0.34, 1.4), CFrame.new(0, 0, 4.9), blue)
 	model.Parent = Make.Folder
 	local age = -delay
 	local duration = 1.35
@@ -359,6 +366,17 @@ function on.Swallow(tower: Vector3)
 	})
 	CameraController.shake(1)
 	CombatText.show(tower + UP * 12, "¡GLUP!", Kit.Colors.Yellow, 62, 1.8)
+end
+
+-- Descarga de la espada morada: salta de bicho en bicho.
+function on.Chain(from: Vector3, points: { Vector3 })
+	Audio.play("Chispazo", from, 0.8, 1.25)
+	for index = 2, #points do
+		task.delay((index - 2) * 0.05, function()
+			Fx.bolt(points[index - 1], points[index], rgb(120, 60, 235), 0.26, 0.42)
+			Fx.emit("Spark", points[index], 9, rgb(190, 140, 255), 1.5)
+		end)
+	end
 end
 
 function on.Splash(position: Vector3, size: number)

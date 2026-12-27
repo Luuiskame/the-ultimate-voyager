@@ -159,12 +159,12 @@ function Island.decorate(stop: Stop, folder: Folder, refs: Common.Refs)
 	Kit.quay(folder, pier, QUAY_WIDTH, 152)
 	Kit.stairs(folder, at(-34, -4, 10), at(-CANAL + 2, FLOOR + 0.3, 10), 18)
 
-	for index, place in SHOPS do
+	for _, place in SHOPS do
 		local shop = ShopConfig.Shops[place.Id]
 		local base = CFrame.lookAlong(at(place.Side * (FRONT + 17), FLOOR, place.Z), facing(place.Side))
 		local _, counter, keeper, roof = Kit.shop(folder, base, shop.Name, shop.Color)
 		Kit.emblem(folder, roof, place.Id, shop.Color)
-		Kit.npc(folder, keeper, shop.Keeper, shop.Color, Build.Festive[index])
+		Kit.npc(folder, keeper, shop.Keeper)
 		-- Cartel perpendicular en la esquina: se lee al llegar por el canal
 		Kit.bracketSign(folder, base * CFrame.new(-20, 28, -17.6), string.match(shop.Name, "^%S+") or "", shop.Color)
 		Common.addShop(refs, place.Id, counter)
@@ -204,9 +204,8 @@ function Island.decorate(stop: Stop, folder: Folder, refs: Common.Refs)
 		{ Name = "Chuy", At = at(46, QUAY_TOP, 88), Look = at(0, QUAY_TOP, 60) },
 		{ Name = "Perla", At = at(-86, FLOOR, 22), Look = plaza },
 	}
-	for index, info in neighbors do
-		local base = Common.facing(info.At, info.Look)
-		Kit.npc(folder, base, info.Name, Build.Festive[index + 2], Build.Festive[index + 4])
+	for _, info in neighbors do
+		Kit.npc(folder, Common.facing(info.At, info.Look), info.Name)
 	end
 	for index, spot in { at(42, QUAY_TOP, -44), at(52, QUAY_TOP, 60), at(-62, FLOOR, -80) } do
 		Kit.gull(folder, CFrame.new(spot) * CFrame.Angles(0, index * 1.9, 0), 1)

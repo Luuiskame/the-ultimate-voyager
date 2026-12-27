@@ -30,10 +30,10 @@ local KEYBOARD = {
 	{ "CLIC", "Atacar" },
 	{ "CLIC DER.", "Poder del arma" },
 	{ "R", "Recargar" },
-	{ "1-7 / RUEDA", "Cambiar de arma" },
+	{ "1-9 / RUEDA", "Cambiar de arma" },
 	{ "F", "Curarte" },
-	{ "B", "Bolsa: ordenar y soltar cosas" },
-	{ "E", "Usar" },
+	{ "B", "Bolsa: usar, ordenar y soltar" },
+	{ "E", "Usar · recoger barriles" },
 	{ "M", "Música" },
 	{ "H", "Ver u ocultar esto" },
 }
@@ -47,8 +47,8 @@ local GAMEPAD = {
 	{ "R1", "Recargar" },
 	{ "CRUCETA ◄ ►", "Cambiar de arma" },
 	{ "Y", "Curarte" },
-	{ "CRUCETA ▼", "Bolsa: ordenar y soltar cosas" },
-	{ "X", "Usar" },
+	{ "CRUCETA ▼", "Bolsa: usar, ordenar y soltar" },
+	{ "X", "Usar · recoger barriles" },
 	{ "CRUCETA ▲", "Ver u ocultar esto" },
 	{ "SELECT", "Música" },
 }
@@ -59,19 +59,20 @@ local TOUCH = {
 	{ "FLECHA", "Saltar · otra vez en el aire" },
 	{ "@Dash", "Dash (2 cargas)" },
 	{ "@Slide", "Deslizarte" },
-	{ "@Fire", "Atacar · solo si apuntas" },
+	{ "@Fire", "Atacar · apunta y dispara solo" },
 	{ "@Power", "Poder del arma" },
 	{ "@Reload", "Recargar" },
 	{ "@Heal", "Curarte" },
-	{ "@Bag", "Bolsa: ordenar y soltar cosas" },
-	{ "ARMAS", "Toca una para cambiar" },
-	{ "CARTELES", "Tócalos para usar cosas" },
+	{ "@Swap", "Cambiar de arma" },
+	{ "@Bag", "Bolsa: usar, ordenar y soltar" },
+	{ "CARTELES", "Tócalos: usar, recoger barriles" },
 	{ "@Music", "Música" },
 	{ "@Help", "Ver u ocultar esto" },
 }
 
 local screen: ScreenGui
 local help: Frame
+local titleText: TextLabel
 local helpScale: UIScale
 local rows: Frame
 local leaveButton: TextButton
@@ -81,7 +82,11 @@ local menu: Frame -- teclado y mando: abajo a la izquierda
 type Set = { Help: Kit.Round, Music: Kit.Round, Bag: Kit.Round }
 local sets: { Set } = {}
 local DARK = Color3.fromRGB(58, 60, 66)
-local HEIGHT = 414
+local ROW = 26
+local COLUMN = 320
+local TOP = 46 -- lo que ocupa el título
+local grid: UIGridLayout
+local cardSize = Vector2.zero -- de la tarjeta, sin el botón de abandonar
 local pinned = false -- abierta a propósito con H
 local dismissed = false
 
@@ -92,10 +97,14 @@ local function fill()
 		end
 	end
 	local entries = if Input.isGamepad() then GAMEPAD elseif Input.isTouch() then TOUCH else KEYBOARD
+	-- Un teléfono tumbado es bajito: ahí, en dos columnas y con la letra más grande.
+	local columns = if Input.isTouch() then 2 else 1
+	local lines = math.ceil(#entries / columns)
+	grid.FillDirectionMaxCells = lines
+	cardSize = Vector2.new(columns * (COLUMN + 16) + 16, TOP + lines * ROW + 10)
 	for index, entry in entries do
 		local row = make("Frame", {
 			LayoutOrder = index,
-			Size = UDim2.new(1, 0, 0, 25),
 			BackgroundTransparency = 1,
 			Parent = rows,
 		})
@@ -147,7 +156,7 @@ local function refresh()
 	help.AnchorPoint = if central then Vector2.new(0.5, 0.5) else Vector2.new(0, 1)
 	help.Position = if central then UDim2.fromScale(0.5, 0.5) else UDim2.new(0, 18, 1, -14 - Hud.ROW * fit)
 	Input.setMenu("Ayuda", pinned and central)
-	bar.Enabled = touch
+	bar.Enabled = touch and not Input.MenuOpen
 	menu.Visible = not touch and not boarding
 	menu.Position = UDim2.new(0, 20, 1, -12 - 10 * fit)
 	local pad = Input.isGamepad()
@@ -161,7 +170,8 @@ local function refresh()
 	keys.Bag.Key(if pad then "▼" else "B")
 	closeButton.Visible = pinned and central
 	leaveButton.Visible = pinned and voyage
-	help.Size = UDim2.fromOffset(352, if pinned and voyage then HEIGHT + 50 else HEIGHT)
+	help.Size = UDim2.fromOffset(cardSize.X, if pinned and voyage then cardSize.Y + 58 else cardSize.Y)
+	titleText.Position = UDim2.fromOffset(if central then Kit.titleInset(screen, cardSize.X, fit) else 18, 10)
 end
 
 function HelpUi.toggle()
@@ -221,12 +231,12 @@ end
 
 local function buildHelp()
 	help = Kit.panel({
-		Size = UDim2.fromOffset(352, HEIGHT),
 		BackgroundTransparency = 0.3,
 		Parent = screen,
 	})
-	helpScale = Kit.scaled(help)
-	label({
+	-- Con el dedo tiene que caber la tarjeta de dos columnas con su botón de abandonar.
+	helpScale = Kit.scaled(help, nil, 1.2, Vector2.new(2 * (COLUMN + 16) + 16, TOP + 7 * ROW + 68))
+	titleText = label({
 		Position = UDim2.fromOffset(18, 10),
 		Size = UDim2.fromOffset(300, 26),
 		Text = "CONTROLES",
@@ -240,16 +250,22 @@ local function buildHelp()
 		Visible = false,
 		Parent = help,
 	}, HelpUi.toggle)
+	grid = make("UIGridLayout", {
+		CellSize = UDim2.fromOffset(COLUMN, ROW),
+		CellPadding = UDim2.fromOffset(16, 0),
+		FillDirection = Enum.FillDirection.Vertical,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
 	rows = make("Frame", {
-		Position = UDim2.fromOffset(16, 42),
-		Size = UDim2.new(1, -32, 0, HEIGHT - 52),
+		Position = UDim2.fromOffset(16, TOP),
+		Size = UDim2.new(1, -16, 1, -TOP),
 		BackgroundTransparency = 1,
 		Parent = help,
-	}, { Kit.list(Enum.FillDirection.Vertical, 1) })
+	}, { grid })
 	leaveButton = Kit.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(300, 40),
+		Size = UDim2.fromOffset(300, 46),
 		Text = "Abandonar el viaje",
 		TextSize = 17,
 		BackgroundColor3 = C.Red,
@@ -274,7 +290,7 @@ local function buildDev()
 	local panel = Kit.panel({
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -20, 0.5, -20),
-		Size = UDim2.fromOffset(252, 546),
+		Size = UDim2.fromOffset(252, 593),
 		Visible = false,
 		Parent = screen,
 	}, { Kit.padding(14, 12), Kit.list(Enum.FillDirection.Vertical, 7) })
@@ -292,6 +308,7 @@ local function buildDev()
 		{ "Ir a isla 3: Volcancito", "Go", 4, C.Teal },
 		{ "Ir a la ciudad", "Go", 5, C.Teal },
 		{ "+2000 monedas", "Coins", nil, C.Yellow },
+		{ "Modo dueño sí / no", "Owner", nil, C.Yellow },
 		{ "Todas las armas", "Weapons", nil, C.Orange },
 		{ "Curaciones", "Items", nil, C.Green },
 		{ "Tanque lleno", "Fuel", nil, C.Green },
@@ -331,7 +348,7 @@ local function buildDev()
 end
 
 function HelpUi.start()
-	screen = Kit.screen("Ayuda", 12)
+	screen = Kit.menuScreen("Ayuda", 12)
 	buildMenus()
 	buildHelp()
 	UserInputService.InputBegan:Connect(function(input, processed)

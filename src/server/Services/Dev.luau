@@ -8,6 +8,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Boat = require(script.Parent.Boat)
 local Items = require(script.Parent.Items)
 local Profiles = require(script.Parent.Profiles)
+local State = require(script.Parent.State)
 local Voyage = require(script.Parent.Voyage)
 
 local Dev = {}
@@ -31,12 +32,14 @@ end
 
 function commands.Weapons(player)
 	for _, id in WeaponConfig.Order do
-		local pass = WeaponConfig.Weapons[id].Pass
-		if pass then
-			player:SetAttribute("Owns_" .. pass, true)
-		end
 		Profiles.giveWeapon(player, id)
 	end
+end
+
+-- Con el modo dueño quitado se juega (y se paga) como todo el mundo.
+function commands.Owner(player)
+	Profiles.setOwner(player, not Profiles.isOwner(player))
+	State.notice(player, if Profiles.isOwner(player) then "Modo dueño: todo gratis" else "Modo normal", "Info")
 end
 
 function commands.Fuel()

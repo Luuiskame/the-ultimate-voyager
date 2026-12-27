@@ -5,7 +5,7 @@
 --
 -- Para usar un modelo de verdad: pon un Model llamado "Barco" en Assets/Barco, con el pivote en el centro
 -- del casco (1.4 studs sobre el agua) y la proa hacia -Z. Tu modelo pone todo lo que se ve y se pisa; el
--- juego añade lo que se usa (timón, pasarelas, púas) en las posiciones de BoatConfig. Hijos opcionales:
+-- juego añade lo que se usa (timón, boca de la caldera, pasarelas, púas) en las posiciones de BoatConfig. Hijos opcionales:
 -- "Timon" (gira), "Tubo" (se aparta al conducir), "Chimenea" (echa humo y también se aparta), "Fuego" (se
 -- apaga sin combustible), "HeliceIzquierda" y "HeliceDerecha" (giran) y cualquier "Aguja" (marca el
 -- combustible).
@@ -200,6 +200,21 @@ local function helm(parent: Instance)
 	)
 	local prompt = Build.prompt(seat, "Tomar el timón", BoatConfig.Name, 9)
 	prompt.Name = "TomarTimon"
+end
+
+-- Delante de la boca de la caldera: ahí se echan los barriles.
+local function hatch(parent: Instance)
+	local spot = Build.part(
+		parent,
+		Vector3.new(5, 5, 1),
+		CFrame.new(BoatConfig.FuelTank + Vector3.new(0, 3, 3)),
+		C.Iron,
+		{ Name = "BocaCaldera", Transparency = 1, CanCollide = false }
+	)
+	local prompt = Build.prompt(spot, "Echar combustible", "Caldera", 12)
+	prompt.Name = "EcharCombustible"
+	-- Cada cliente lo enseña solo a quien lleva barriles (client/View/DropView).
+	prompt.Enabled = true
 end
 
 -- Medidor: disco negro con marcas y aguja roja, legible por las dos caras (proa y popa).
@@ -426,6 +441,7 @@ function BoatModel.build(cframe: CFrame): Model
 	end
 	-- Lo que se usa: igual con cualquier modelo.
 	helm(model)
+	hatch(model)
 	planks(model)
 	spikes(model)
 	assemble(model, root)

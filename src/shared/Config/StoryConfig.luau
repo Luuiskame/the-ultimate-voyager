@@ -43,7 +43,10 @@ local Lines: { [string]: { Line } } = {
 		},
 	},
 	Timon = {
-		{ Who = "Abuela Marea", Text = "Va con poco combustible: busquen barriles en las islas. ¡Buen viento!" },
+		{
+			Who = "Abuela Marea",
+			Text = "Va con poco combustible: traigan barriles de las islas y échenlos en la caldera. ¡Buen viento!",
+		},
 	},
 	Cangrejal = {
 		{
@@ -98,12 +101,12 @@ return {
 		Abordar = "¡Al barco! Suban a La Patita Valiente",
 		Timon = "Toma el timón y sigue la flecha",
 		Llegar = "Sigue la flecha hasta %s",
-		Combustible = "Consigue combustible en %s y llévalo al barco",
+		Combustible = "Busca barriles en %s y échalos en la caldera",
 		Seguir = "Vuelve al barco y sigue mar adentro",
 		Ciudad = "Atraca en %s",
 		Preparar = "Compra, cúrate y prepárate. Zarpa cuando quieras",
 		Final = "Sigue la flecha mar adentro, hasta la niebla",
 	},
-	CrabsAtStart = 5,
+	CrabsAtStart = 6,
 	FuelGoal = 2,
 }

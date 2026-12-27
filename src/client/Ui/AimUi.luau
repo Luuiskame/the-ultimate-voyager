@@ -224,7 +224,40 @@ local function buildMarker()
 	})
 end
 
-local function stepMarker(state: Instance, now: number)
+-- Aparta la flecha de los paneles y botones que pisaría (Kit.Solid).
+local function dodge(spot: Vector2): Vector2
+	local x, y = spot.X, spot.Y
+	local side = marker.AbsoluteSize.X / 2
+	local above, below = side * 1.35, side * 0.8 -- los metros van encima de la punta
+	for _ = 1, 5 do
+		local moved = false
+		for panel, way in Kit.Solid do
+			local corner = panel.AbsolutePosition - screen.AbsolutePosition
+			local far = corner + panel.AbsoluteSize
+			local across = x > corner.X - side and x < far.X + side
+			if panel.Visible and across and y > corner.Y - below and y < far.Y + above then
+				moved = true
+				if way == "Derecha" then
+					x = far.X + side
+				elseif way == "Izquierda" then
+					x = corner.X - side
+				elseif way == "Encima" then
+					y = corner.Y - below
+				else
+					y = far.Y + above
+				end
+			end
+		end
+		if not moved then
+			break
+		end
+	end
+	return Vector2.new(x, y)
+end
+
+local aside = Vector2.zero -- cuánto se aparta ahora mismo
+
+local function stepMarker(state: Instance, now: number, dt: number)
 	local target = state:GetAttribute("Marker")
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -246,17 +279,19 @@ local function stepMarker(state: Instance, now: number)
 		marker.Visible = false
 		return
 	end
+	local fresh = not marker.Visible
 	marker.Visible = true
+	-- En un teléfono con muesca, esta pantalla empieza antes que la que mide la cámara.
 	local camera = Workspace.CurrentCamera
-	local size = camera.ViewportSize
-	local spot = camera:WorldToViewportPoint(point)
-	local x, y = spot.X, spot.Y
+	local origin, size, view = screen.AbsolutePosition, screen.AbsoluteSize, camera.ViewportSize
+	local spot = camera:WorldToScreenPoint(point)
+	local x, y = spot.X - origin.X, spot.Y - origin.Y
 	local center = size / 2
-	local margin = Vector2.new(size.X * 0.08, size.Y * 0.14)
+	local margin = Vector2.new((size.X - view.X) / 2 + view.X * 0.08, size.Y * 0.14)
 	local inside = spot.Z > 0 and x > margin.X and x < size.X - margin.X and y > margin.Y and y < size.Y - margin.Y
+	local place: Vector2, facing: Vector2
 	if inside then
-		arrow.Rotation = 0
-		y -= 22 + math.sin(now * 5) * 5
+		place = Vector2.new(x, y - 22)
 	else
 		-- Fuera de pantalla: se queda en el borde señalando hacia allá.
 		local offset = Vector2.new(x, y) - center
@@ -267,14 +302,22 @@ local function stepMarker(state: Instance, now: number)
 			end
 		end
 		local direction = if offset.Magnitude > 1 then offset.Unit else Vector2.new(0, 1)
-		local limit = center - margin
+		-- Por abajo se queda más arriba: ahí están la vida, las armas y los botones.
+		local limit = center - Vector2.new(margin.X, if direction.Y > 0 then size.Y * 0.28 else margin.Y)
 		local reach =
 			math.min(limit.X / math.max(math.abs(direction.X), 0.001), limit.Y / math.max(math.abs(direction.Y), 0.001))
-		local edge = center + direction * reach
-		x, y = edge.X, edge.Y
-		arrow.Rotation = math.deg(math.atan2(direction.Y, direction.X)) - 90
+		place = center + direction * reach
+		facing = direction
 	end
-	marker.Position = UDim2.fromOffset(x, y)
+	local apart = dodge(place) - place
+	aside = if fresh then apart else aside:Lerp(apart, 1 - math.exp(-14 * dt))
+	place += aside
+	if inside then
+		facing = Vector2.new(x, y) - place -- si se aparta, sigue señalando al sitio
+		place -= Vector2.new(0, math.sin(now * 5) * 5)
+	end
+	arrow.Rotation = math.deg(math.atan2(facing.Y, facing.X)) - 90
+	marker.Position = UDim2.fromOffset(place.X, place.Y)
 	-- La flecha del rumbo (GuideUi) ya dice los metros cuando las dos señalan lo mismo.
 	local guide = state:GetAttribute("Guide")
 	local repeated = typeof(guide) == "Vector3" and (guide - target).Magnitude < 60
@@ -298,7 +341,7 @@ function AimUi.start()
 		local now = os.clock()
 		stepCross(now, dt)
 		stepPain(dt)
-		stepMarker(state, now)
+		stepMarker(state, now, dt)
 	end)
 end
 
