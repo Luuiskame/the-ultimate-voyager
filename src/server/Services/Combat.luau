@@ -1,0 +1,316 @@
+--!strict
+-- Valida y aplica los golpes de los jugadores.
+--
+-- La simulación (WeaponSim) registra cada ataque LEGAL con un número de secuencia: arma correcta,
+-- cadencia, munición... El cliente solo dice "con el ataque N le di a estos bichos" y aquí se
+-- comprueba que ese ataque existió, que quedaban balas por repartir y que el blanco estaba a tiro.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local WeaponSim = require(ReplicatedStorage.Shared.Simulation.WeaponSim)
+local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
+local Boat = require(script.Parent.Boat)
+local Monsters = require(script.Parent.Monsters)
+local Profiles = require(script.Parent.Profiles)
+
+type Shot = WeaponSim.Shot
+type Record = {
+	Shot: Shot,
+	At: number,
+	Budget: number, -- impactos que aún puede reclamar
+	Hits: { [number]: boolean },
+	Blasted: boolean,
+}
+type HitReport = { number | boolean }
+
+local Kind = WeaponSim.Kind
+local Combat = {}
+
+local KEEP = 6 -- segundos que se recuerda un ataque (lo que tarda en explotar un pato)
+local LAG_SLACK = 12 -- margen por el retraso de red
+local MAX_MELEE = 14
+
+local records: { [Player]: { [number]: Record } } = {}
+local waiting: { [Player]: { [number]: { () -> () } } } = {}
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function angleBetween(a: Vector3, b: Vector3): number
+	if a.Magnitude < 0.01 or b.Magnitude < 0.01 then
+		return 0
+	end
+	return math.deg(math.acos(math.clamp(a.Unit:Dot(b.Unit), -1, 1)))
+end
+
+-- Daño en área. La usan arpones, patos, anclazos, minas...
+function Combat.explode(
+	position: Vector3,
+	radius: number,
+	damage: number,
+	knockback: number,
+	by: Player?,
+	kind: string?
+): boolean
+	local killed = false
+	for _, m in Monsters.inRadius(position, radius) do
+		local center = Monsters.center(m)
+		local offset = center - position
+		local edge = math.clamp((offset.Magnitude - Monsters.radius(m)) / radius, 0, 1)
+		local direction = if flat(offset).Magnitude > 0.5 then flat(offset).Unit else Vector3.new(0, 0, -1)
+		local _, died = Monsters.damage(m, damage * (1 - edge * 0.45), {
+			By = by,
+			Direction = direction,
+			Knockback = knockback * (1 - edge * 0.4),
+			Lift = knockback * 0.8,
+			Kind = kind,
+		})
+		killed = killed or died
+	end
+	return killed
+end
+
+local function onShot(shot: Shot)
+	local list = records[shot.Player]
+	if not list then
+		return
+	end
+	local now = os.clock()
+	local budget = 0
+	if shot.Kind == Kind.Impact then
+		-- El anclazo no necesita aviso del cliente: explota donde cae.
+		local root = Profiles.root(shot.Player)
+		task.defer(function()
+			local position = (if root then root.Position else shot.Origin) - Vector3.new(0, 2, 0)
+			local alt = shot.Stats.Alt
+			Combat.explode(position, alt.Radius, alt.Damage, alt.Knockback, shot.Player, "Slam")
+		end)
+	elseif shot.Stats.Kind == "Melee" then
+		budget = MAX_MELEE
+	elseif shot.Kind == Kind.Primary then
+		budget = shot.Stats.Pellets
+	elseif shot.Stats.Alt.Kind == "Fan" then
+		budget = 1
+	elseif shot.Stats.Alt.Kind == "Blast" then
+		budget = shot.Stats.Pellets * math.max(shot.Step, 1)
+	end
+	for seq, record in list do
+		if now - record.At > KEEP then
+			list[seq] = nil
+		end
+	end
+	list[shot.Seq] = { Shot = shot, At = now, Budget = budget, Hits = {}, Blasted = false }
+
+	-- ¿El aviso del cliente llegó antes que su propio disparo? Ahora sí se atiende.
+	local pending = waiting[shot.Player] and waiting[shot.Player][shot.Seq]
+	if pending then
+		waiting[shot.Player][shot.Seq] = nil
+		for _, callback in pending do
+			task.defer(callback)
+		end
+	end
+end
+
+-- Ejecuta `callback` con el registro del ataque, esperando un poco si todavía no existe.
+local function withRecord(player: Player, seq: any, callback: (Record) -> ())
+	if type(seq) ~= "number" or seq ~= seq or not records[player] then
+		return
+	end
+	local function run()
+		local record = records[player] and records[player][seq]
+		if record then
+			callback(record)
+		end
+	end
+	if records[player][seq] then
+		run()
+		return
+	end
+	local queue = waiting[player]
+	local size = 0
+	for _ in queue do
+		size += 1
+	end
+	if size > 40 then
+		return
+	end
+	queue[seq] = queue[seq] or {}
+	table.insert(queue[seq], run)
+	task.delay(0.8, function()
+		if waiting[player] then
+			waiting[player][seq] = nil
+		end
+	end)
+end
+
+local function applyHits(player: Player, record: Record, reports: { HitReport })
+	local shot, stats = record.Shot, record.Shot.Stats
+	local root = Profiles.root(player)
+	local origin = if root then root.Position else shot.Origin
+	local melee = stats.Kind == "Melee"
+	local alt = shot.Kind == Kind.Alt
+	if melee and os.clock() - record.At > 1.2 then
+		return
+	end
+
+	local range, spread, damage, knockback = stats.Range, stats.Spread, stats.Damage, stats.Knockback
+	if melee then
+		if alt then
+			range, spread, damage, knockback =
+				stats.Alt.Range + stats.Alt.Radius, 180, stats.Alt.Damage, stats.Alt.Knockback
+		else
+			local step = stats.Combo[math.max(shot.Step, 1)]
+			range, spread, damage, knockback = step.Reach, step.Arc / 2 + 25, step.Damage, step.Knockback
+		end
+	elseif alt then
+		range, spread, damage, knockback = stats.Alt.Range, stats.Alt.Radius, stats.Alt.Damage, stats.Alt.Knockback
+	end
+
+	local killedAny = false
+	for index, report in reports do
+		if index > MAX_MELEE or record.Budget <= 0 then
+			break
+		end
+		local id, amount, crit = report[1], report[2], report[3] == true
+		if type(id) ~= "number" or type(amount) ~= "number" or amount ~= amount then
+			continue
+		end
+		local m = Monsters.All[id]
+		if not m or m.Dead or (melee and record.Hits[id]) then
+			continue
+		end
+		local center = Monsters.center(m)
+		local offset = center - origin
+		local distance = offset.Magnitude
+		local size = Monsters.radius(m)
+		local slack = LAG_SLACK + m.Speed * 0.3
+		if distance > range + size + slack then
+			continue
+		end
+		if distance > size + 14 then
+			local allowed = spread + math.deg(math.atan2(size + slack * 0.5, distance)) + 8
+			if angleBetween(shot.Look, offset) > allowed then
+				continue
+			end
+		end
+		local count = if melee then 1 else math.clamp(math.floor(amount), 1, record.Budget)
+		record.Budget -= count
+		record.Hits[id] = true
+		local total = damage * count * (if crit then stats.CritMultiplier else 1)
+		if not melee then
+			total *= WeaponStats.falloff(stats, distance)
+		end
+		local direction = if flat(offset).Magnitude > 0.5 then flat(offset).Unit else flat(shot.Look)
+		local _, died = Monsters.damage(m, total, {
+			By = player,
+			Crit = crit,
+			Direction = direction,
+			Knockback = knockback * (if melee then 1 else math.min(count, 6)),
+			Lift = if melee and (shot.Step >= 2 or alt) then knockback * 0.6 else 0,
+			Kind = if melee then "Melee" else "Gun",
+		})
+		killedAny = killedAny or died
+	end
+
+	-- Tajo relámpago: si derribas a alguien, puedes repetir.
+	if killedAny and alt and stats.Alt.Kind == "DashSlash" then
+		local humanoid = Profiles.humanoid(player)
+		if humanoid then
+			humanoid:SetAttribute("Alt" .. shot.Slot, 0)
+		end
+	end
+end
+
+local function applyBlast(player: Player, record: Record, position: Vector3, directId: any)
+	local shot, stats = record.Shot, record.Shot.Stats
+	if record.Blasted then
+		return
+	end
+	local radius, damage, knockback, range, speed
+	if stats.Kind == "Projectile" and shot.Kind == Kind.Primary then
+		radius, damage, knockback, range, speed =
+			stats.Radius, stats.Damage, stats.Knockback, stats.Range, stats.ProjectileSpeed
+	elseif stats.Alt.Kind == "Duck" and shot.Kind == Kind.Alt then
+		local alt = stats.Alt
+		radius, damage, knockback, range, speed = alt.Radius, alt.Damage, alt.Knockback, alt.Range, alt.Speed
+	else
+		return
+	end
+	local elapsed = os.clock() - record.At
+	local carried = if Boat.Root then Boat.Root.AssemblyLinearVelocity.Magnitude * elapsed else 0
+	local distance = (position - shot.Origin).Magnitude
+	if distance > range + 40 + carried or distance > (elapsed + 0.5) * speed * 1.4 + 30 + carried then
+		return
+	end
+	record.Blasted = true
+
+	-- Impacto directo: daño completo garantizado y con derecho a "crítico" del arpón.
+	local direct = if type(directId) == "number" then Monsters.All[directId] else nil
+	if
+		direct
+		and (Monsters.center(direct) - position).Magnitude
+			< Monsters.radius(direct) + LAG_SLACK + direct.Speed * 0.3
+	then
+		local look = flat(shot.Look)
+		Monsters.damage(direct, damage, {
+			By = player,
+			Crit = true,
+			Direction = if look.Magnitude > 0.05 then look.Unit else Vector3.zAxis,
+			Knockback = knockback,
+			Lift = knockback * 0.6,
+			Kind = "Blast",
+		})
+		damage *= 0.55
+	end
+	Combat.explode(position, radius, damage, knockback, player, "Blast")
+	-- El tirador ya vio su explosión; se la contamos a los demás.
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			Net.event("FxEvent"):FireClient(other, "Blast", position, radius)
+		end
+	end
+end
+
+function Combat.start()
+	WeaponSim.onShot = onShot
+
+	local function add(player: Player)
+		records[player] = {}
+		waiting[player] = {}
+	end
+	Players.PlayerAdded:Connect(add)
+	for _, player in Players:GetPlayers() do
+		add(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		records[player] = nil
+		waiting[player] = nil
+	end)
+
+	Net.event("WeaponHit").OnServerEvent:Connect(function(player: Player, seq: any, reports: any)
+		if type(reports) ~= "table" or #reports == 0 or #reports > MAX_MELEE then
+			return
+		end
+		for _, report in reports do
+			if type(report) ~= "table" then
+				return
+			end
+		end
+		withRecord(player, seq, function(record)
+			applyHits(player, record, reports)
+		end)
+	end)
+
+	Net.event("WeaponBlast").OnServerEvent:Connect(function(player: Player, seq: any, position: any, directId: any)
+		if typeof(position) ~= "Vector3" or position ~= position then
+			return
+		end
+		withRecord(player, seq, function(record)
+			applyBlast(player, record, position, directId)
+		end)
+	end)
+end
+
+return Combat

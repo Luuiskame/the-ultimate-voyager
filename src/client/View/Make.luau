@@ -1,0 +1,77 @@
+--!strict
+-- Piezas decorativas del cliente: sin física, sin consultas y sin coste para la simulación.
+local Workspace = game:GetService("Workspace")
+
+export type Look = {
+	Material: Enum.Material?,
+	Transparency: number?,
+	Shape: Enum.PartType?,
+	Ellipsoid: boolean?, -- esfera que se estira a la medida de la pieza
+	Shadow: boolean?,
+	Reflectance: number?,
+}
+
+local Make = {}
+
+local folder = Instance.new("Folder")
+folder.Name = "Efectos"
+folder.Parent = Workspace
+Make.Folder = folder
+
+function Make.part(parent: Instance?, size: Vector3, cframe: CFrame, color: Color3, look: Look?): Part
+	local o: Look = look or {}
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.CastShadow = o.Shadow == true
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Material = o.Material or Enum.Material.SmoothPlastic
+	part.Color = color
+	part.Transparency = o.Transparency or 0
+	part.Reflectance = o.Reflectance or 0
+	if o.Shape then
+		part.Shape = o.Shape
+	end
+	part.Size = size
+	part.CFrame = cframe
+	if o.Ellipsoid then
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = part
+	end
+	part.Parent = parent
+	return part
+end
+
+-- El mismo color, más apagado: el aspecto del juego es sobrio.
+function Make.mute(color: Color3): Color3
+	local grey = color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+	local dull = color:Lerp(Color3.new(grey, grey, grey), 0.32)
+	return Color3.new(dull.R * 0.92, dull.G * 0.92, dull.B * 0.92)
+end
+
+function Make.attachment(parent: Instance, cframe: CFrame, name: string?): Attachment
+	local attachment = Instance.new("Attachment")
+	attachment.CFrame = cframe
+	if name then
+		attachment.Name = name
+	end
+	attachment.Parent = parent
+	return attachment
+end
+
+function Make.light(parent: Instance, color: Color3, range: number, brightness: number): PointLight
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = false
+	light.Parent = parent
+	return light
+end
+
+return Make

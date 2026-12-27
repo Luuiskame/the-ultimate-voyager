@@ -1,0 +1,218 @@
+--!strict
+-- Quién navega dónde. El lobby es de todos; el mar, de una sola tripulación.
+--
+--   Lobby   servidor público: solo la plaza y los muelles.
+--   Voyage  servidor reservado: solo la ruta, para UNA tripulación. Nadie más puede entrar.
+--   Both    archivo local de Studio (sin publicar): Roblox no deja teletransportar desde ahí, así que
+--           el viaje corre en este mismo servidor y de uno en uno.
+--
+-- Al zarpar se inventa un identificador y se manda con él a toda la tripulación: Roblox crea ese
+-- servidor cuando llega la primera persona y lo cierra solo cuando se va la última.
+--
+-- Para ensayar la llegada sin publicar: en Studio, antes de dar Play, pon en Workspace el atributo
+-- EnsayoViaje = 2 (o los que sean) y el juego arranca como el mar de una tripulación de ese tamaño.
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local Workspace = game:GetService("Workspace")
+
+local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local State = require(script.Parent.State)
+
+export type Role = "Lobby" | "Voyage" | "Both"
+-- Lo que la tripulación lleva consigo de un servidor al otro.
+export type Manifest = { Crew: { number }, Size: number, Vip: string? }
+type Trip = { To: string, Options: TeleportOptions, Tries: { [Player]: number } }
+
+local RULES = GameConfig.Travel
+local IS_STUDIO = RunService:IsStudio()
+
+local Travel = {}
+Travel.Role = "Lobby" :: Role
+
+local trips: { [Player]: Trip } = {}
+local homeVip: string? = nil -- servidor privado del que salió la tripulación, para devolverla ahí
+
+local function rehearsal(): number
+	local value = if IS_STUDIO then Workspace:GetAttribute("EnsayoViaje") else nil
+	return if type(value) == "number" then math.clamp(math.floor(value), 0, GameConfig.MaxCrew) else 0
+end
+
+local rehearsalCrew: Manifest = { Crew = {}, Size = GameConfig.MaxCrew }
+
+-- Con quién y para cuántos zarpó este jugador (nil = no viene de ningún muelle).
+function Travel.manifest(player: Player): Manifest?
+	if rehearsal() > 0 then
+		table.insert(rehearsalCrew.Crew, player.UserId)
+		return rehearsalCrew
+	end
+	local join = player:GetJoinData()
+	local cargo: any = join.TeleportData
+	if type(cargo) ~= "table" or type(cargo.Crew) ~= "table" or type(cargo.Size) ~= "number" then
+		return nil
+	end
+	if join.SourcePlaceId ~= game.PlaceId and not IS_STUDIO then
+		return nil -- solo vale lo que mandó este mismo juego
+	end
+	if not table.find(cargo.Crew, player.UserId) then
+		return nil
+	end
+	homeVip = if type(cargo.Vip) == "string" then cargo.Vip else nil
+	return cargo
+end
+
+-- A cuántas personas hay que esperar.
+function Travel.expected(manifest: Manifest): number
+	return if rehearsal() > 0 then rehearsal() else #manifest.Crew
+end
+
+-- Decide qué servidor es este. En Studio puede tardar lo que tarde en entrar la primera persona.
+function Travel.resolve(): Role
+	local role: Role
+	if not IS_STUDIO then
+		role = if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then "Voyage" else "Lobby"
+	elseif rehearsal() > 0 then
+		role = "Voyage"
+	elseif game.PlaceId == 0 then
+		role = "Both"
+	else
+		-- Al probar en Studio un servidor reservado no se reconoce por su id: lo dice quien llega.
+		local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
+		role = if Travel.manifest(first) then "Voyage" else "Lobby"
+	end
+	Travel.setRole(role)
+	return role
+end
+
+function Travel.setRole(role: Role)
+	Travel.Role = role
+	State.set("Role", role)
+end
+
+local function failed(player: Player)
+	local trip = trips[player]
+	trips[player] = nil
+	if not trip or not player.Parent then
+		return
+	end
+	if trip.To == "Puerto" then
+		-- Volver a entrar al juego ya es llegar al puerto: mejor eso que un mar vacío.
+		player:Kick("No pudimos llevarte al puerto. Vuelve a entrar al juego y apareces ahí.")
+	else
+		player:SetAttribute("Traveling", nil)
+		State.notice(player, "El barco no pudo zarpar. Inténtalo otra vez", "Error")
+	end
+end
+
+local function stillHere(players: { Player }, trip: Trip): { Player }
+	local list: { Player } = {}
+	for _, player in players do
+		if player.Parent and trips[player] == trip then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- Un viaje puede fallar entero (aquí) o solo para alguien (TeleportInitFailed, abajo).
+local function depart(players: { Player }, trip: Trip): boolean
+	for try = 1, if IS_STUDIO then 1 else RULES.Tries do
+		local group = stillHere(players, trip)
+		if #group == 0 then
+			return true
+		end
+		local ok, problem = pcall(function()
+			TeleportService:TeleportAsync(game.PlaceId, group, trip.Options)
+		end)
+		if ok then
+			task.delay(RULES.Patience, function()
+				for _, player in stillHere(group, trip) do
+					failed(player) -- sigue aquí mucho después: se perdió por el camino
+				end
+			end)
+			return true
+		end
+		warn(`[Viaje] intento {try}: {problem}`)
+		task.wait(try * 1.5)
+	end
+	return false
+end
+
+local function send(players: { Player }, to: string, options: TeleportOptions): boolean
+	local trip: Trip = { To = to, Options = options, Tries = {} }
+	for _, player in players do
+		trips[player] = trip
+		player:SetAttribute("Traveling", to)
+	end
+	-- Un respiro para que cada pantalla tape el cambio antes de irse.
+	task.wait(RULES.Curtain)
+	if depart(players, trip) then
+		return true
+	end
+	for _, player in stillHere(players, trip) do
+		failed(player)
+	end
+	return false
+end
+
+-- Toda la tripulación a un mar recién estrenado, solo suyo. Devuelve false si no pudo salir nadie.
+function Travel.sail(crew: { Player }, size: number): boolean
+	local ids: { number } = {}
+	for _, player in crew do
+		table.insert(ids, player.UserId)
+	end
+	local manifest: Manifest = {
+		Crew = ids,
+		Size = size,
+		Vip = if game.PrivateServerOwnerId ~= 0 then game.PrivateServerId else nil,
+	}
+	local options = Instance.new("TeleportOptions")
+	options.ReservedServerId = HttpService:GenerateGUID(false)
+	options:SetTeleportData(manifest :: any)
+	return send(crew, "Mar", options)
+end
+
+-- De vuelta al lobby, juntos.
+function Travel.home(players: { Player })
+	if #players == 0 then
+		return
+	end
+	local options = Instance.new("TeleportOptions")
+	if homeVip then
+		options.VipServerId = homeVip
+	end
+	send(players, "Puerto", options)
+end
+
+-- ¿Ya terminó de cargar? (puede estar viendo un anuncio o bajando el juego)
+function Travel.isReady(player: Player): boolean
+	return (player :: any).Presence == (Enum :: any).PlayerPresence.Connected
+end
+
+function Travel.start()
+	TeleportService.TeleportInitFailed:Connect(function(player: Player, result, message)
+		local trip = trips[player]
+		if not trip then
+			return
+		end
+		local tries = (trip.Tries[player] or 0) + 1
+		trip.Tries[player] = tries
+		warn(`[Viaje] {result.Name}: {message}`)
+		local again = result == Enum.TeleportResult.Failure or result == Enum.TeleportResult.Flooded
+		if not again or tries > RULES.Tries then
+			failed(player)
+			return
+		end
+		task.wait(if result == Enum.TeleportResult.Flooded then 15 else 1.5)
+		if trips[player] == trip and player.Parent then
+			depart({ player }, trip)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		trips[player] = nil
+	end)
+end
+
+return Travel

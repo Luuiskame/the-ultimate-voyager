@@ -1,0 +1,797 @@
+--!strict
+-- Información permanente en pantalla, colocada como en las capturas de docs/referencias: vida y armas abajo en
+-- el centro; dash, poder y curarse a la derecha, en botones redondos; monedas, tripulación y combustible a la
+-- izquierda. En táctil las esquinas de abajo son de los botones y todo lo demás sube (ver arrange()).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
+local MovementConfig = require(ReplicatedStorage.Shared.Config.MovementConfig)
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
+local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
+local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
+local Input = require(script.Parent.Parent.Controllers.Input)
+local Actions = require(script.Parent.Actions)
+local Icons = require(script.Parent.Icons)
+local Kit = require(script.Parent.Kit)
+local WeaponIcon = require(script.Parent.WeaponIcon)
+
+local player = Players.LocalPlayer
+local C = Kit.Colors
+local rgb = Color3.fromRGB
+local make, label = Kit.make, Kit.label
+
+local Hud = {}
+Hud.Screen = nil :: ScreenGui?
+Hud.Guide = nil :: Frame? -- flecha a la siguiente isla (Ui/GuideUi)
+Hud.ROW = 106 -- alto de la fila de botones redondos de abajo, con sus nombres
+
+local screen: ScreenGui
+
+local function attribute(instance: Instance?, name: string, default: number): number
+	local value = instance and instance:GetAttribute(name)
+	return if type(value) == "number" then value else default
+end
+
+local function holder(name: string, width: number, height: number, children: { Instance }?): Frame
+	return make("Frame", {
+		Name = name,
+		Size = UDim2.fromOffset(width, height),
+		BackgroundTransparency = 1,
+		Parent = screen,
+	}, children)
+end
+
+-- Vida ---------------------------------------------------------------------------------------------
+
+local BAR_WIDTH = 300
+local vitals: Frame
+local vitalsScale: UIScale
+local health: Kit.Bar
+local armor: Kit.Bar
+local heart: TextLabel
+
+local function buildVitals()
+	vitals = holder("Vida", BAR_WIDTH, 52)
+	vitalsScale = Kit.scaled(vitals)
+	armor = Kit.bar({ Size = UDim2.fromOffset(BAR_WIDTH, 13), Parent = vitals }, C.Blue, 13)
+	health = Kit.bar(
+		{ Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(BAR_WIDTH, 34), Parent = vitals },
+		C.Green,
+		27
+	)
+	heart = label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(40, 40),
+		Text = "❤️",
+		TextSize = 27,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 4,
+		Parent = health.Frame,
+	})
+end
+
+local function stepVitals(humanoid: Humanoid?, now: number)
+	local value = if humanoid then humanoid.Health else 0
+	local maximum = if humanoid then math.max(humanoid.MaxHealth, 1) else 100
+	local ratio = math.clamp(value / maximum, 0, 1)
+	health.Set(ratio, `{math.ceil(value)}/{math.round(maximum)}`)
+	health.Fill.BackgroundColor3 = if ratio > 0.6 then C.Green elseif ratio > 0.28 then C.Yellow else C.Red
+	-- El corazón va donde acaba la vida, con el número al lado que tenga sitio.
+	local spot = math.clamp(ratio * BAR_WIDTH + 16, 20, BAR_WIDTH - 20)
+	local before = spot > 130
+	heart.Position = UDim2.new(0, spot, 0.5, 0)
+	heart.TextSize = 27 * (if ratio < 0.28 and ratio > 0 then 1 + math.abs(math.sin(now * 7)) * 0.28 else 1)
+	health.Text.TextXAlignment = if before then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
+	health.Text.Position = UDim2.fromOffset(if before then 0 else spot + 18, 0)
+	health.Text.Size = if before then UDim2.new(0, spot - 18, 1, 0) else UDim2.fromScale(1, 1)
+	local shield, shieldMax = attribute(player, "Armor", 0), attribute(player, "ArmorMax", 0)
+	armor.Frame.Visible = shield > 0
+	armor.Set(if shieldMax > 0 then shield / shieldMax else 0, `{math.ceil(shield)}`)
+end
+
+-- Botones de acción (teclado y mando; en táctil están en Controllers/Touch) ------------------------------
+
+local actions: Frame
+local dashButton: Kit.Round
+local powerButton: Kit.Round
+local healButton: Kit.Round
+local DIM = rgb(150, 153, 160)
+
+local function buildActions()
+	actions = holder("Acciones", 290, 92)
+	Kit.scaled(actions)
+	local function place(look: Kit.RoundLook, right: number): Kit.Round
+		return Kit.round(look, {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(1, -right - look.Size / 2, 1, 0),
+			Parent = actions,
+		})
+	end
+	dashButton = place({ Name = "Dash", Icon = "Dash", Size = 92, Ring = MovementConfig.Dash.Charges }, 0)
+	powerButton = place({ Name = "Poder", Icon = "Power", Size = 76, Ring = 1 }, 116)
+	healButton = place({ Name = "Curarse", Icon = "Heal", Size = 68, Ring = 1 }, 222)
+end
+
+local function stepActions(voyage: boolean)
+	if not actions.Visible then
+		return
+	end
+	local pad = Input.isGamepad()
+	local dash, ready = Actions.dash()
+	dashButton.Ring(dash)
+	dashButton.Key(if pad then "B" else "Q")
+	Icons.tint(dashButton.Icon, if ready then C.White else DIM)
+	local power, name = Actions.power()
+	powerButton.Ring(power)
+	powerButton.Key(if pad then "L2" else "RATÓN")
+	powerButton.Name.Text = Kit.upper(name)
+	Icons.tint(powerButton.Icon, if power >= 1 then C.White else DIM)
+	healButton.Button.Visible = voyage
+	if voyage then
+		local heal, item, count = Actions.heal()
+		healButton.Ring(heal)
+		healButton.Key(if pad then "Y" else "F")
+		healButton.Name.Text = if item then Kit.upper(item.Name) else "SIN CURAS"
+		healButton.Count.Text = if item then tostring(count) else ""
+		Icons.tint(healButton.Icon, if item and heal >= 1 then C.White else DIM)
+	end
+end
+
+-- Arma ---------------------------------------------------------------------------------------------
+
+type SlotView = { Button: TextButton, Border: UIStroke, Ammo: TextLabel, Scale: UIScale }
+local SLOT = 56
+local row: Frame
+local rowList: UIListLayout
+local slots: { SlotView } = {}
+local card: Frame
+local weaponName: TextLabel
+local ammoText: TextLabel
+local reserveText: TextLabel
+local ammoScale: UIScale
+local lastMag = -1
+
+local function buildWeapon()
+	rowList = Kit.list(Enum.FillDirection.Horizontal, 7, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+	row = holder("Arma", #WeaponConfig.Order * (SLOT + 7), SLOT, { rowList })
+	Kit.scaled(row)
+	for slot, id in WeaponConfig.Order do
+		local button = make("TextButton", {
+			Name = "Ranura" .. slot,
+			LayoutOrder = slot,
+			Size = UDim2.fromOffset(SLOT, SLOT),
+			BackgroundColor3 = C.Ink,
+			AutoButtonColor = false,
+			Text = "",
+			Selectable = false,
+			Parent = row,
+		}, { Kit.corner(7) })
+		local border = Kit.stroke(C.Ink, 1.5)
+		border.Parent = button
+		WeaponIcon.create(id, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.48),
+			Size = UDim2.fromScale(0.94, 0.94),
+			Parent = button,
+		})
+		label({
+			Position = UDim2.fromOffset(5, 1),
+			Size = UDim2.fromOffset(20, 18),
+			Text = tostring(slot),
+			TextSize = 13,
+			ZIndex = 3,
+			Outline = 1.6,
+			Parent = button,
+		})
+		local ammo = label({
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -5, 1, 0),
+			Size = UDim2.fromOffset(50, 18),
+			FontFace = Kit.NumberFont,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextSize = 15,
+			ZIndex = 3,
+			Outline = 1.6,
+			Parent = button,
+		})
+		button.Activated:Connect(function()
+			Input.selectSlot(slot)
+		end)
+		slots[slot] =
+			{ Button = button, Border = border, Ammo = ammo, Scale = make("UIScale", { Parent = button }) :: UIScale }
+	end
+
+	-- Balas del arma en la mano
+	card = holder("Balas", 260, 76)
+	Kit.scaled(card)
+	weaponName = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(260, 22),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextSize = 18,
+		Outline = 2,
+		Parent = card,
+	})
+	ammoText = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -62, 0, 20),
+		Size = UDim2.fromOffset(160, 54),
+		FontFace = Kit.NumberFont,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextSize = 50,
+		Outline = 3,
+		Parent = card,
+	})
+	ammoScale = make("UIScale", { Parent = ammoText })
+	reserveText = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 38),
+		Size = UDim2.fromOffset(56, 28),
+		FontFace = Kit.NumberFont,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextSize = 25,
+		TextColor3 = C.Muted,
+		Outline = 2.2,
+		Parent = card,
+	})
+end
+
+local function stepWeapon(humanoid: Humanoid?, dt: number)
+	local current = attribute(humanoid, "Slot", 0)
+	local loadout = player:FindFirstChild("Loadout")
+	local free = player:GetAttribute("FreeAmmo") == true
+	for slot, id in WeaponConfig.Order do
+		local view = slots[slot]
+		local item = loadout and loadout:FindFirstChild(id)
+		view.Button.Visible = item ~= nil
+		if item then
+			local active = slot == current
+			view.Border.Color = if active then C.White else C.Ink
+			view.Border.Thickness = if active then 2.5 else 1.5
+			view.Button.BackgroundTransparency = if active then 0.25 else 0.5
+			local goal = if active then 1.06 else 0.96
+			view.Scale.Scale += (goal - view.Scale.Scale) * (1 - math.exp(-16 * dt))
+			local def = WeaponStats.resolve(id, item)
+			local mag, reserve = attribute(humanoid, "Mag" .. slot, 0), attribute(humanoid, "Res" .. slot, 0)
+			if def.Mag <= 0 then
+				view.Ammo.Text = ""
+			elseif def.InfiniteReserve or free then
+				view.Ammo.Text = "∞"
+			else
+				view.Ammo.Text = tostring(mag + reserve)
+				view.Ammo.TextColor3 = if mag + reserve == 0 then C.Red else C.White
+			end
+		end
+	end
+	local id = WeaponStats.idOfSlot(current)
+	local item = id and loadout and loadout:FindFirstChild(id)
+	if not id or not item then
+		return
+	end
+	local stats = WeaponStats.resolve(id, item)
+	weaponName.Text = stats.Name
+	-- Sin balas que contar, el nombre baja a su sitio.
+	weaponName.Position = UDim2.new(1, 0, 0, if stats.Mag > 0 then 0 else 48)
+	ammoScale.Scale += (1 - ammoScale.Scale) * (1 - math.exp(-14 * dt))
+	if stats.Mag <= 0 then
+		ammoText.Text, reserveText.Text = "", ""
+		return
+	end
+	local mag = attribute(humanoid, "Mag" .. current, 0)
+	if mag ~= lastMag then
+		if mag < lastMag then
+			ammoScale.Scale = 1.14
+		end
+		lastMag = mag
+	end
+	ammoText.Text = if attribute(humanoid, "ReloadEnd", 0) > 0 then "···" else tostring(mag)
+	ammoText.TextColor3 = if mag <= math.max(1, stats.Mag * 0.2) then C.Red else C.White
+	reserveText.Text = if stats.InfiniteReserve or free then "/ ∞" else `/ {attribute(humanoid, "Res" .. current, 0)}`
+end
+
+-- Monedas y flotadores -----------------------------------------------------------------------------
+
+local purse: Frame
+local coinText: TextLabel
+local coinScale: UIScale
+local shownCoins = 0
+local buoyText: TextLabel
+local cargoText: TextLabel
+
+local function buildPurse()
+	purse = Kit.strip({
+		Name = "Monedas",
+		Size = UDim2.fromOffset(0, 46),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Visible = false,
+		Parent = screen,
+	}, {
+		Kit.list(Enum.FillDirection.Horizontal, 9, nil, Enum.VerticalAlignment.Center),
+		make("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 56) }),
+		Kit.coin(32),
+	}, true)
+	Kit.scaled(purse)
+	coinText = label({
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(0, 46),
+		AutomaticSize = Enum.AutomaticSize.X,
+		FontFace = Kit.NumberFont,
+		TextSize = 37,
+		Outline = 2.6,
+		Parent = purse,
+	})
+	coinScale = make("UIScale", { Parent = coinText })
+	make("Frame", { LayoutOrder = 2, Size = UDim2.fromOffset(6, 1), BackgroundTransparency = 1, Parent = purse })
+	Icons.create("Buoy", 27, { LayoutOrder = 3, Parent = purse })
+	buoyText = label({
+		LayoutOrder = 4,
+		Size = UDim2.fromOffset(0, 46),
+		AutomaticSize = Enum.AutomaticSize.X,
+		FontFace = Kit.NumberFont,
+		TextSize = 28,
+		Outline = 2.4,
+		Parent = purse,
+	})
+	cargoText = label({
+		Name = "Carga",
+		Size = UDim2.fromOffset(330, 24),
+		TextSize = 16,
+		TextColor3 = C.Yellow,
+		Outline = 2,
+		Visible = false,
+		Parent = screen,
+	})
+	Kit.scaled(cargoText)
+end
+
+function Hud.bumpCoins()
+	coinScale.Scale = 1.2
+end
+
+local function stepPurse(state: Instance, voyage: boolean, dt: number)
+	local coins = attribute(player, "Coins", 0)
+	local gap = coins - shownCoins
+	if math.abs(gap) < 1 then
+		shownCoins = coins
+	else
+		shownCoins += gap * (1 - math.exp(-9 * dt))
+	end
+	coinScale.Scale += (1 - coinScale.Scale) * (1 - math.exp(-10 * dt))
+	coinText.Text = tostring(math.round(shownCoins))
+	purse.Visible = voyage
+	buoyText.Text = tostring(attribute(state, "Lifebuoys", 0))
+	local cargo = attribute(player, "CarryFuel", 0)
+	cargoText.Visible = voyage and cargo > 0
+	cargoText.Text = `{cargo} {if cargo == 1 then "barril" else "barriles"} · ¡Al tanque del barco!`
+end
+
+-- Objetivo y jefe ----------------------------------------------------------------------------------
+
+local objective: Frame
+local objectiveText: TextLabel
+local objectiveScale: UIScale
+local lastObjective = ""
+local objectiveRoom, lastRoom = math.huge, math.huge -- píxeles que tiene a lo ancho
+local LETTER = 8.8 -- lo que ocupa una letra del objetivo, de media
+local bossHolder: Frame
+local bossName: TextLabel
+local bossBar: Kit.Bar
+local raceText: TextLabel
+local hushUntil = 0
+
+-- Guarda el objetivo un momento: en un móvil, el título de la isla ocupa ese mismo sitio.
+function Hud.hush(seconds: number)
+	hushUntil = os.clock() + seconds
+end
+
+local function buildTop()
+	objective = Kit.strip({
+		Name = "Objetivo",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 8),
+		Size = UDim2.fromOffset(0, 42),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Visible = false,
+		Parent = screen,
+	}, { Kit.padding(64, 0) })
+	objectiveScale = Kit.scaled(objective)
+	objectiveText = label({
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Outline = 1.6,
+		Parent = objective,
+	})
+	bossHolder = holder("Jefe", 480, 54)
+	bossHolder.AnchorPoint = Vector2.new(0.5, 0)
+	bossHolder.Position = UDim2.new(0.5, 0, 0, 58)
+	bossHolder.Visible = false
+	Kit.scaled(bossHolder)
+	bossName = label({
+		Size = UDim2.new(1, 0, 0, 28),
+		FontFace = Kit.NumberFont,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 25,
+		Outline = 2.4,
+		Parent = bossHolder,
+	})
+	bossBar =
+		Kit.bar({ Position = UDim2.fromOffset(0, 31), Size = UDim2.new(1, 0, 0, 20), Parent = bossHolder }, C.Red, 16)
+	raceText = label({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 62),
+		Size = UDim2.fromOffset(300, 50),
+		FontFace = Kit.NumberFont,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 42,
+		Outline = 3,
+		Visible = false,
+		Parent = screen,
+	})
+end
+
+-- Parte un texto en dos líneas por el espacio más cercano a la mitad.
+local function inTwo(text: string): string
+	local middle, best = #text / 2, 0
+	for at in string.gmatch(text, "() ") do
+		if math.abs(at :: any - middle) < math.abs(best - middle) then
+			best = at :: any
+		end
+	end
+	return if best > 0 then string.sub(text, 1, best - 1) .. "\n" .. string.sub(text, best + 1) else text
+end
+
+local function stepTop(state: Instance, voyage: boolean)
+	local goal = state:FindFirstChild("Objective") :: StringValue?
+	local text = if voyage and goal then goal.Value else ""
+	objective.Visible = text ~= "" and os.clock() > hushUntil
+	if text ~= lastObjective or objectiveRoom ~= lastRoom then
+		lastObjective, lastRoom = text, objectiveRoom
+		local base = Kit.baseScale(objectiveScale)
+		local tight = (utf8.len(text) or #text) * LETTER * base > objectiveRoom
+		objective.Size = UDim2.fromOffset(0, if tight then 52 else 42)
+		objectiveText.Text = `<font color="#FFCB48">★</font>  {if tight then inTwo(text) else text}`
+		-- Saltito para que se note que cambió.
+		objectiveScale.Scale = base * 1.16
+		Kit.tween(objectiveScale, 0.4, { Scale = base }, Enum.EasingStyle.Back)
+	end
+	bossHolder.Visible = false
+	local monsters = state:FindFirstChild("Monsters")
+	for _, monster in if voyage and monsters then monsters:GetChildren() else {} do
+		if monster:GetAttribute("Elite") ~= true or monster:GetAttribute("Awake") ~= true then
+			continue
+		end
+		local species = MonsterConfig.Species[monster:GetAttribute("Species") :: string]
+		if species then
+			bossHolder.Visible = true
+			bossName.Text = species.Variants[math.clamp(attribute(monster, "Tier", 1), 1, #species.Variants)].Name
+			local value = attribute(monster, "Health", 0)
+			bossBar.Set(value / math.max(attribute(monster, "MaxHealth", 1), 1), tostring(math.ceil(value)))
+		end
+	end
+	local began = player:GetAttribute("RaceStart")
+	raceText.Visible = type(began) == "number" and not voyage
+	if type(began) == "number" then
+		local elapsed = if began == 0 then 0 else math.max(workspace:GetServerTimeNow() - began, 0)
+		raceText.Text = string.format("%.2f", elapsed)
+	end
+end
+
+-- Barco: medidor de combustible y velocidad ------------------------------------------------------------
+
+local GAUGE = 204 -- ancho del medidor; se ve algo más de su mitad de arriba
+local TALL = 130 -- alto a la vista
+local HUB = Vector2.new(GAUGE / 2, GAUGE / 2)
+local SWEEP = math.rad(48) -- de vertical a cada extremo
+local HOLE = 13 -- radio del aro del centro
+
+local boatPanel: Frame
+local needle: Path2D
+local pump: Frame
+local speedText: TextLabel
+local fuelText: TextLabel
+local hint: Frame
+local hintText: TextLabel
+
+-- Punto del medidor: 0 = vacío, 1 = lleno, a `reach` del centro. En proporción: un Path2D no escala los píxeles.
+local function dial(ratio: number, reach: number): UDim2
+	local angle = (ratio * 2 - 1) * SWEEP
+	return UDim2.fromScale((HUB.X + math.sin(angle) * reach) / GAUGE, (HUB.Y - math.cos(angle) * reach) / TALL)
+end
+
+local function stroke(parent: Instance, thickness: number, color: Color3, from: UDim2, to: UDim2): Path2D
+	local path = Instance.new("Path2D")
+	path.Color3, path.Thickness = color, thickness
+	path:SetControlPoints({ Path2DControlPoint.new(from), Path2DControlPoint.new(to) })
+	path.Parent = parent
+	return path
+end
+
+local function buildBoat()
+	boatPanel = holder("Barco", GAUGE + 104, TALL)
+	boatPanel.Visible = false
+	Kit.scaled(boatPanel)
+	local face = make("Frame", {
+		Size = UDim2.fromOffset(GAUGE, TALL),
+		ClipsDescendants = true,
+		BackgroundTransparency = 1,
+		Parent = boatPanel,
+	})
+	make("Frame", {
+		Size = UDim2.fromOffset(GAUGE, GAUGE),
+		BackgroundColor3 = rgb(8, 8, 10),
+		BackgroundTransparency = 0.12,
+		BorderSizePixel = 0,
+		Parent = face,
+	}, { make("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local marks = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2, Parent = face })
+	for index = 0, 4 do
+		stroke(marks, 2.4, C.White, dial(index / 4, GAUGE * 0.39), dial(index / 4, GAUGE * 0.455))
+	end
+	for index, letter in { "E", "F" } do
+		label({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = dial(if index == 1 then 0.04 else 0.96, GAUGE * 0.32) + UDim2.fromOffset(0, 8),
+			Size = UDim2.fromOffset(20, 20),
+			Text = letter,
+			TextSize = 16,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Parent = marks,
+		})
+	end
+	pump = Icons.create("Fuel", 30, { Position = UDim2.fromOffset(HUB.X, HUB.Y - 40), Parent = marks })
+	needle = stroke(marks, 3.4, C.Red, dial(0, HOLE), dial(0, GAUGE * 0.42))
+	make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(HUB.X, HUB.Y),
+		Size = UDim2.fromOffset(HOLE * 2 - 3, HOLE * 2 - 3),
+		BackgroundTransparency = 1,
+		Parent = marks,
+	}, { make("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Kit.stroke(C.Red, 3) })
+	speedText = label({
+		Position = UDim2.fromOffset(GAUGE + 10, 58),
+		Size = UDim2.fromOffset(96, 40),
+		FontFace = Kit.NumberFont,
+		TextSize = 37,
+		Outline = 2.6,
+		Parent = boatPanel,
+	})
+	fuelText = label({
+		Position = UDim2.fromOffset(GAUGE + 10, 100),
+		Size = UDim2.fromOffset(96, 24),
+		FontFace = Kit.NumberFont,
+		TextSize = 20,
+		TextColor3 = C.Muted,
+		Outline = 2,
+		Parent = boatPanel,
+	})
+	hint = Kit.strip({
+		Name = "Pista",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Size = UDim2.fromOffset(0, 32),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Visible = false,
+		Parent = screen,
+	}, { Kit.padding(64, 0) })
+	Kit.scaled(hint)
+	hintText = label({
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Outline = 1.6,
+		Parent = hint,
+	})
+end
+
+local shownFuel = 0
+
+local function stepBoat(root: BasePart?, voyage: boolean, now: number, dt: number)
+	local _, boat = SimWorld.getBoat()
+	local helm = root ~= nil and root:GetAttribute("Helm") == true
+	local aboard = root ~= nil and (root:GetAttribute("OnBoat") == true or helm)
+	boatPanel.Visible = voyage and boat ~= nil and aboard
+	if not boat or not boatPanel.Visible then
+		hint.Visible = false
+		return
+	end
+	local fuel, fuelMax = attribute(boat, "Fuel", 0), math.max(attribute(boat, "FuelMax", 100), 1)
+	local ratio = math.clamp(fuel / fuelMax, 0, 1)
+	-- La aguja llega con un poco de inercia.
+	shownFuel += (ratio - shownFuel) * (1 - math.exp(-6 * dt))
+	needle:SetControlPoints({
+		Path2DControlPoint.new(dial(shownFuel, HOLE)),
+		Path2DControlPoint.new(dial(shownFuel, GAUGE * 0.42)),
+	})
+	fuelText.Text = `{math.ceil(fuel)} / {math.floor(fuelMax)}`
+	local low = ratio < BoatConfig.Fuel.LowWarning
+	Icons.tint(pump, if low and math.floor(now * 4) % 2 == 0 then C.Red else C.White)
+	fuelText.TextColor3 = if low then C.Red else C.Muted
+	local velocity = boat.AssemblyLinearVelocity
+	local knots = Vector3.new(velocity.X, 0, velocity.Z).Magnitude * 0.5
+	speedText.Text = `{math.round(knots)}<font size="17"> nudos</font>`
+	hint.Visible = helm and not Input.MenuOpen
+	if helm then
+		hintText.TextColor3 = if fuel <= 0 then rgb(236, 74, 64) else C.White
+		hintText.Text = if fuel <= 0
+			then "¡Sin combustible! Toca remar... busca barriles en las islas"
+			elseif Input.isGamepad() then "Palanca: conducir  ·  L3: turbo  ·  A: soltar el timón"
+			elseif Input.isTouch() then "Palanca: conducir  ·  Dash: turbo  ·  Saltar: soltar el timón"
+			else "W A S D: conducir  ·  SHIFT: turbo  ·  ESPACIO: soltar el timón"
+	end
+end
+
+-- Cuántos píxeles ocupa desde abajo lo que hay en el centro: los diálogos van encima.
+function Hud.bottomEdge(): number
+	local top = math.huge
+	for _, frame in { vitals, row, hint, boatPanel } do
+		if frame.Visible and frame.AnchorPoint.Y == 1 and frame.AnchorPoint.X == 0.5 then
+			top = math.min(top, frame.AbsolutePosition.Y)
+		end
+	end
+	return if top == math.huge then 0 else screen.AbsolutePosition.Y + screen.AbsoluteSize.Y - top
+end
+
+-- Hasta dónde llega por arriba lo que hay en el centro: los avisos empiezan debajo.
+function Hud.topEdge(): number
+	local edge = 0
+	for _, frame in { objective, bossHolder, Hud.Guide } do
+		if frame and frame.Visible then
+			edge = math.max(edge, frame.AbsolutePosition.Y + frame.AbsoluteSize.Y - screen.AbsolutePosition.Y)
+		end
+	end
+	return math.max(edge + 10, 62)
+end
+
+-- Tripulación --------------------------------------------------------------------------------------
+
+type Mate = { Frame: Frame, Bar: Kit.Bar, Name: TextLabel, Ratio: number }
+local crewHolder: Frame
+local mates: { [Player]: Mate } = {}
+
+local function buildCrew()
+	crewHolder = holder("Tripulacion", 200, 180, { Kit.list(Enum.FillDirection.Vertical, 4) })
+	Kit.scaled(crewHolder)
+end
+
+local function stepCrew(voyage: boolean)
+	for _, other in Players:GetPlayers() do
+		local show = voyage and other ~= player and other:GetAttribute("InVoyage") == true
+		local mate = mates[other]
+		if show and not mate then
+			local frame =
+				make("Frame", { Size = UDim2.fromOffset(190, 31), BackgroundTransparency = 1, Parent = crewHolder })
+			mate = {
+				Frame = frame,
+				Name = label({
+					Size = UDim2.new(1, 0, 0, 18),
+					Text = other.DisplayName,
+					TextSize = 14,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Outline = 1.8,
+					Parent = frame,
+				}),
+				Bar = Kit.bar(
+					{ Position = UDim2.fromOffset(0, 20), Size = UDim2.fromOffset(150, 8), Parent = frame },
+					C.Green,
+					10
+				),
+				Ratio = 1,
+			}
+			mates[other] = mate :: Mate
+		elseif mate and not show then
+			mate.Frame:Destroy()
+			mates[other] = nil
+			mate = nil
+		end
+		if mate then
+			local character = other.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			-- Sin personaje puede ser que esté muy lejos (su zona no está cargada): vale lo último que se supo.
+			local ratio = if humanoid
+				then humanoid.Health / math.max(humanoid.MaxHealth, 1)
+				elseif other:GetAttribute("RespawnAt") then 0
+				else mate.Ratio
+			mate.Ratio = ratio
+			mate.Bar.Set(ratio)
+			mate.Bar.Fill.BackgroundColor3 = if ratio > 0.5 then C.Green elseif ratio > 0.25 then C.Yellow else C.Red
+			mate.Name.TextColor3 = if ratio <= 0 then C.Red else C.White
+		end
+	end
+	for other, mate in mates do
+		if not other.Parent then
+			mate.Frame:Destroy()
+			mates[other] = nil
+		end
+	end
+end
+
+-- Coloca cada bloque. Los bloques se escalan solos, así que las separaciones también van escaladas.
+local function arrange()
+	local touch = Input.isTouch()
+	local fit = Kit.baseScale(vitalsScale)
+	local function put(frame: GuiObject, anchorX: number, anchorY: number, position: UDim2)
+		frame.AnchorPoint = Vector2.new(anchorX, anchorY)
+		frame.Position = position
+	end
+	-- El panel de la tripulación (lobby) ocupa el centro de abajo, o las armas en táctil.
+	local choosing = attribute(player, "CrewId", 0) ~= 0
+	vitals.Visible = touch or not choosing
+	row.Visible = not choosing
+	card.Visible = not choosing
+	actions.Visible = not touch and not choosing
+	rowList.HorizontalAlignment = if touch then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Center
+	if touch then
+		-- Tamaño de pantalla de móvil: lo tuyo arriba a la izquierda y las armas arriba a la derecha.
+		put(purse, 0, 0, UDim2.fromOffset(0, 2))
+		put(vitals, 0, 0, UDim2.fromOffset(18, 4 + 38 * fit))
+		put(cargoText, 0, 0, UDim2.fromOffset(20, 8 + 94 * fit))
+		put(crewHolder, 0, 0, UDim2.fromOffset(20, 10 + 122 * fit))
+		put(row, 1, 0, UDim2.new(1, -8, 0, 6))
+		put(card, 1, 0, UDim2.new(1, -14, 0, 8 + (SLOT + 6) * fit))
+		-- El objetivo, entre la vida y las armas, y centrado si cabe.
+		local width = screen.AbsoluteSize.X
+		local left = 18 + vitals.AbsoluteSize.X
+		local right = width - 8 - rowList.AbsoluteContentSize.X
+		objectiveRoom = math.floor(right - left)
+		local half = math.min(objectiveRoom, objectiveText.AbsoluteSize.X) / 2
+		put(objective, 0.5, 0, UDim2.fromOffset(math.clamp(width / 2, left + half, right - half), 4))
+		-- El medidor va abajo en el centro, sin pisar los botones.
+		local center = math.min(width / 2, width - 4.3 * Kit.touchUnit() - boatPanel.AbsoluteSize.X / 2)
+		put(boatPanel, 0.5, 1, UDim2.new(0, center, 1, -8))
+		put(hint, 0.5, 1, UDim2.new(0, center, 1, -12 - TALL * fit))
+		return
+	end
+	objectiveRoom = math.huge
+	put(objective, 0.5, 0, UDim2.new(0.5, 0, 0, 8))
+	put(row, 0.5, 1, UDim2.new(0.5, 0, 1, -16))
+	put(vitals, 0.5, 1, UDim2.new(0.5, 0, 1, -16 - (SLOT + 10) * fit))
+	put(hint, 0.5, 1, UDim2.new(0.5, 0, 1, -16 - (SLOT + 10 + 60) * fit))
+	put(actions, 1, 1, UDim2.new(1, -26, 1, -12 - 20 * fit))
+	put(card, 1, 1, UDim2.new(1, -28, 1, -12 - 130 * fit))
+	put(boatPanel, 0, 1, UDim2.new(0, 18, 1, -10 - Hud.ROW * fit))
+	put(purse, 0, 0.5, UDim2.fromScale(0, 0.42))
+	put(cargoText, 0, 1, UDim2.new(0, 20, 0.42, -28 * fit))
+	put(crewHolder, 0, 0, UDim2.new(0, 20, 0.42, 34 * fit))
+end
+
+function Hud.start()
+	screen = Kit.screen("Hud", 10)
+	Hud.Screen = screen
+	buildVitals()
+	buildActions()
+	buildWeapon()
+	buildPurse()
+	buildTop()
+	buildBoat()
+	buildCrew()
+	arrange()
+	local state = ReplicatedStorage:WaitForChild("State")
+	local slow = 0
+	RunService.RenderStepped:Connect(function(dt)
+		local now = os.clock()
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local voyage = player:GetAttribute("InVoyage") == true
+		stepVitals(humanoid, now)
+		stepActions(voyage)
+		stepWeapon(humanoid, dt)
+		stepPurse(state, voyage, dt)
+		stepTop(state, voyage)
+		stepBoat(root, voyage, now, dt)
+		slow += dt
+		if slow > 0.2 then
+			slow = 0
+			stepCrew(voyage)
+			arrange()
+		end
+	end)
+end
+
+return Hud

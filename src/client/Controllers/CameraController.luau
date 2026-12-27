@@ -1,0 +1,180 @@
+--!strict
+-- Cámara al hombro encima de la cámara normal de Roblox: esta la mueve como siempre y, justo
+-- después, le sumamos el desplazamiento, las sacudidas y el retroceso (y los quitamos antes del
+-- siguiente cuadro para no acumularlos).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
+local Input = require(script.Parent.Input)
+
+local player = Players.LocalPlayer
+local settings: any = UserSettings():GetService("UserGameSettings")
+
+local IS_STUDIO = RunService:IsStudio()
+local ZOOM = 11
+local HELM_ZOOM = 52 -- lejos: el barco mide 130 studs
+local FOV = 74
+
+local CameraController = {}
+
+-- Cámara sin sacudidas: con esta se apunta.
+CameraController.Aim = CFrame.identity
+CameraController.AtHelm = false
+-- Los efectos visuales piden mirar a cámara mientras se pelea (ver WeaponView).
+CameraController.FaceCamera = false
+
+local clean: CFrame? = nil
+local trauma = 0
+local kickPitch, kickVelocity = 0, 0
+local zoom = ZOOM
+local fov = FOV
+local fovPunch = 0
+local shoulder = Vector3.new(2.6, 1, 0)
+local photoOn = false
+
+function CameraController.shake(amount: number)
+	trauma = math.min(trauma + amount, 1)
+end
+
+-- Sacudida según lo lejos que pasó.
+function CameraController.shakeFrom(position: Vector3, amount: number, range: number)
+	local distance = (CameraController.Aim.Position - position).Magnitude
+	if distance < range then
+		CameraController.shake(amount * (1 - distance / range))
+	end
+end
+
+function CameraController.kick(degrees: number)
+	kickVelocity += degrees * 26
+end
+
+function CameraController.punch(degrees: number)
+	fovPunch = math.max(fovPunch, degrees)
+end
+
+function CameraController.look(direction: Vector3)
+	local flat = Vector3.new(direction.X, 0, direction.Z)
+	if flat.Magnitude > 0.05 then
+		local position = Workspace.CurrentCamera.CFrame.Position
+		clean = CFrame.lookAlong(position, (flat.Unit + Vector3.new(0, -0.12, 0)).Unit)
+	end
+end
+
+local function before()
+	local camera = Workspace.CurrentCamera
+	if clean then
+		camera.CFrame = clean
+	end
+end
+
+local function setZoom(value: number)
+	if value > player.CameraMaxZoomDistance then
+		player.CameraMaxZoomDistance = value
+		player.CameraMinZoomDistance = value
+	else
+		player.CameraMinZoomDistance = value
+		player.CameraMaxZoomDistance = value
+	end
+end
+
+local function after(dt: number)
+	local camera = Workspace.CurrentCamera
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	clean = camera.CFrame
+
+	local menu = Input.MenuOpen
+	if not Input.isTouch() then
+		UserInputService.MouseBehavior = if menu then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
+		UserInputService.MouseIconEnabled = menu
+	end
+	settings.RotationType = if CameraController.FaceCamera
+		then Enum.RotationType.CameraRelative
+		else Enum.RotationType.MovementRelative
+
+	local helm = root ~= nil and root:GetAttribute("Helm") == true
+	CameraController.AtHelm = helm
+	zoom += ((if helm then HELM_ZOOM else ZOOM) - zoom) * (1 - math.exp(-5 * dt))
+	setZoom(zoom)
+
+	local wanted = if helm then Vector3.new(0, 12, 0) else Vector3.new(2.6, 1, 0)
+	shoulder = shoulder:Lerp(wanted, 1 - math.exp(-7 * dt))
+
+	local base = camera.CFrame
+	local target = base:PointToWorldSpace(shoulder)
+	if root and not helm then
+		-- Que el hombro no atraviese paredes.
+		local from = root.Position + Vector3.new(0, 1.5, 0)
+		local hit = Workspace:Raycast(from, target - from, SimWorld.groundParams)
+		if hit then
+			target = hit.Position + hit.Normal * 0.35
+		end
+	end
+	local aim = CFrame.lookAlong(target, base.LookVector)
+	CameraController.Aim = aim
+
+	-- Velocidad = más campo de visión
+	local speed = 0
+	if root then
+		local platform = Vector3.zero
+		local _, boat = SimWorld.getBoat()
+		if boat and root:GetAttribute("OnBoat") == true then
+			platform = SimWorld.velocityAt(boat, root.Position)
+		end
+		local relative = root.AssemblyLinearVelocity - platform
+		speed = Vector3.new(relative.X, 0, relative.Z).Magnitude
+		if helm then
+			speed = platform.Magnitude * 0.6
+		end
+	end
+	fovPunch *= math.exp(-6 * dt)
+	local wantedFov = FOV + math.clamp((speed - 28) * 0.22, 0, 14) + fovPunch
+	fov += (wantedFov - fov) * (1 - math.exp(-9 * dt))
+	camera.FieldOfView = fov
+
+	-- Retroceso (muelle) y sacudida
+	kickVelocity += (-kickPitch * 210 - kickVelocity * 22) * math.min(dt, 1 / 30)
+	kickPitch += kickVelocity * math.min(dt, 1 / 30)
+	trauma = math.max(trauma - dt * 1.7, 0)
+	local shake = CFrame.identity
+	if trauma > 0 then
+		local power = trauma * trauma
+		local t = os.clock() * 23
+		shake = CFrame.Angles(
+			math.rad(math.noise(t, 1) * 5 * power),
+			math.rad(math.noise(t, 2) * 5 * power),
+			math.rad(math.noise(t, 3) * 7 * power)
+		) + Vector3.new(math.noise(t, 4), math.noise(t, 5), 0) * power * 1.6
+	end
+	camera.CFrame = aim * CFrame.Angles(math.rad(kickPitch), 0, 0) * shake
+
+	-- Modo foto para pruebas: workspace:SetAttribute("FotoCam", CFrame) desde la consola de Studio.
+	local photo = if IS_STUDIO then Workspace:GetAttribute("FotoCam") else nil
+	photoOn = false
+	if typeof(photo) == "CFrame" then
+		photoOn = true
+		camera.CFrame = photo
+	end
+end
+
+function CameraController.start()
+	RunService:BindToRenderStep("CamaraAntes", Enum.RenderPriority.Camera.Value - 1, before)
+	RunService:BindToRenderStep("CamaraDespues", Enum.RenderPriority.Camera.Value + 1, after)
+	player.CharacterAdded:Connect(function()
+		trauma, kickPitch, kickVelocity = 0, 0, 0
+	end)
+	if IS_STUDIO then
+		-- La foto solo se dibuja: la simulación sigue apuntando con la cámara de verdad.
+		RunService.PreAnimation:Connect(function()
+			if photoOn then
+				Workspace.CurrentCamera.CFrame = CameraController.Aim
+			end
+		end)
+	end
+end
+
+return CameraController
