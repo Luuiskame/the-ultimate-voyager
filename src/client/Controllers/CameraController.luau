@@ -32,6 +32,8 @@ CameraController.AtHelm = false
 CameraController.FaceCamera = false
 -- Ayuda de apuntado con el dedo o el mando: hacia dónde se deja llevar la mira (lo decide WeaponView).
 CameraController.Pull = nil :: Vector3?
+-- Cuánto manda ahora la cámara de una escena, de 0 a 1 (ver stage).
+CameraController.Scene = 0
 
 local clean: CFrame? = nil
 local dragged = 0 -- lo girado con turn desde el último cuadro
@@ -41,7 +43,10 @@ local zoom = ZOOM
 local fov = FOV
 local fovPunch = 0
 local shoulder = Vector3.new(2.6, 1, 0)
-local photoOn = false
+local drawn = false -- la cámara que se ve no es con la que se apunta: hay una foto o una escena
+
+type Scene = { View: (age: number) -> CFrame?, Began: number, Seconds: number, Fov: number }
+local scene: Scene? = nil
 
 function CameraController.shake(amount: number)
 	trauma = math.min(trauma + amount, 1)
@@ -69,6 +74,12 @@ function CameraController.look(direction: Vector3)
 		local position = Workspace.CurrentCamera.CFrame.Position
 		clean = CFrame.lookAlong(position, (flat.Unit + Vector3.new(0, -0.12, 0)).Unit)
 	end
+end
+
+-- Una escena: durante unos segundos se ve lo que diga `view` (que recibe los segundos que lleva; nil = se acabó). Es solo lo
+-- que se dibuja: quien juega puede seguir moviéndose y apuntando igual que siempre.
+function CameraController.stage(view: (age: number) -> CFrame?, seconds: number, wide: number?)
+	scene = { View = view, Began = os.clock(), Seconds = seconds, Fov = wide or 50 }
 end
 
 -- Gira la mirada sin pasar por la cámara de Roblox: para el dedo que ya está apretando un botón de ataque.
@@ -188,11 +199,28 @@ local function after(dt: number)
 	end
 	camera.CFrame = aim * CFrame.Angles(math.rad(kickPitch), 0, 0) * shake
 
+	drawn = false
+	local show, share = scene, 0
+	if show then
+		local age = os.clock() - show.Began
+		local frame = if age < show.Seconds then show.View(age) else nil
+		if frame then
+			-- Entra y sale con suavidad
+			share = math.clamp(math.min(age / 0.7, (show.Seconds - age) / 0.6), 0, 1)
+			share = share * share * (3 - 2 * share)
+			camera.CFrame = camera.CFrame:Lerp(frame * shake, share)
+			camera.FieldOfView = fov + (show.Fov - fov) * share
+			drawn = true
+		else
+			scene = nil
+		end
+	end
+	CameraController.Scene = share
+
 	-- Modo foto para pruebas: workspace:SetAttribute("FotoCam", CFrame) desde la consola de Studio.
 	local photo = if IS_STUDIO then Workspace:GetAttribute("FotoCam") else nil
-	photoOn = false
 	if typeof(photo) == "CFrame" then
-		photoOn = true
+		drawn = true
 		camera.CFrame = photo
 	end
 end
@@ -203,14 +231,12 @@ function CameraController.start()
 	player.CharacterAdded:Connect(function()
 		trauma, kickPitch, kickVelocity = 0, 0, 0
 	end)
-	if IS_STUDIO then
-		-- La foto solo se dibuja: la simulación sigue apuntando con la cámara de verdad.
-		RunService.PreAnimation:Connect(function()
-			if photoOn then
-				Workspace.CurrentCamera.CFrame = CameraController.Aim
-			end
-		end)
-	end
+	-- Las escenas y la foto solo se dibujan: la simulación sigue apuntando con la cámara de verdad.
+	RunService.PreAnimation:Connect(function()
+		if drawn then
+			Workspace.CurrentCamera.CFrame = CameraController.Aim
+		end
+	end)
 end
 
 return CameraController

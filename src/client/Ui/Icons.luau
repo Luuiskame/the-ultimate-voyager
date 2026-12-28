@@ -102,6 +102,14 @@ local DRAWINGS: { [string]: { Shape } } = {
 		line(1.8, 3.4, 13.4, 3.4, 18.6),
 		line(1.8, 20.6, 13.4, 20.6, 18.6),
 	},
+	-- Caja con su lazo: regalar armas.
+	Gift = {
+		loop(2, 4.6, 12.6, 19.4, 12.6, 19.4, 21, 4.6, 21),
+		loop(2, 3, 8.2, 21, 8.2, 21, 12.4, 3, 12.4),
+		line(2.2, 12, 8.4, 12, 20.8),
+		loop(1.9, 12, 7.8, 8, 7.2, 6.4, 5, 7.6, 2.9, 10, 3.6),
+		loop(1.9, 12, 7.8, 16, 7.2, 17.6, 5, 16.4, 2.9, 14, 3.6),
+	},
 	Music = MUSIC,
 	MusicOff = { MUSIC[1], MUSIC[2], MUSIC[3], MUSIC[4], MUSIC[5], line(2.6, 3, 3, 21.5, 21.5) },
 	Help = {
@@ -260,7 +268,7 @@ function Icons.create(name: string, size: number, props: { [string]: any }?): Fr
 	end
 	Icons.set(icon, name)
 	if props and props.Parent then
-		icon.Parent = props.Parent
+		any.Parent = props.Parent
 	end
 	return icon
 end

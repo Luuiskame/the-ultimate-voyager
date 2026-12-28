@@ -51,15 +51,19 @@ local function rootPosition(): Vector3?
 	return if root then root.Position else nil
 end
 
--- Quien es dueño del juego las tiene todas.
+-- Suya para siempre sin pagarla: es quien creó el juego, o se la regaló (server/Services/Gifts).
+local function given(item: Item): boolean
+	return player:GetAttribute("Owner") == true or player:GetAttribute("Gift_" .. item.Weapon) == "Permanente"
+end
+
 local function owns(item: Item): boolean
-	return player:GetAttribute("Owner") == true or player:GetAttribute("Owns_" .. item.Id) == true
+	return given(item) or player:GetAttribute("Owns_" .. item.Id) == true
 end
 
 local function refresh()
 	for _, card in cards do
 		local item, button = card.Item, card.Button
-		if player:GetAttribute("Owner") == true then
+		if given(item) then
 			button.Text = "Ya es tuya"
 			button.BackgroundColor3 = C.Line
 		elseif item.Pass == 0 and not IS_STUDIO then
@@ -82,7 +86,7 @@ local function press(item: Item)
 		if not owns(item) then
 			MarketplaceService:PromptGamePassPurchase(player, item.Pass)
 		end
-	elseif IS_STUDIO and player:GetAttribute("Owner") ~= true then
+	elseif IS_STUDIO and not given(item) then
 		Net.event("LobbyShopTry"):FireServer(item.Id)
 	end
 end
@@ -284,6 +288,7 @@ function LobbyShopUi.start()
 				Input.selectSlot(WeaponConfig.Weapons[item.Weapon].Slot)
 			end
 		end)
+		player:GetAttributeChangedSignal("Gift_" .. item.Weapon):Connect(refresh)
 	end
 	player:GetAttributeChangedSignal("Owner"):Connect(refresh)
 	RunService.RenderStepped:Connect(function()

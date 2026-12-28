@@ -21,7 +21,7 @@ local FLOOR, HILL = 6.5, 19
 local PLAZA, TOWER = at(14, 30), at(20, -130)
 local HOUSES = { at(-84, 4), at(-78, 80), at(-14, 128), at(78, 108), at(100, -58), at(-74, -70) }
 
-local Island = {}
+local Island: Common.Island = {} :: any
 
 Island.Top = 26
 

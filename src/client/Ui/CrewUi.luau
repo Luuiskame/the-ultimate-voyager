@@ -32,26 +32,9 @@ local countText: TextLabel
 local open = false
 local enteredAt = 0
 local lastCount = -1
-local photos: { [number]: string } = {}
 
 local function send(action: string, value: any)
 	Net.event("CrewAction"):FireServer(action, value)
-end
-
-local function photo(userId: number, image: ImageLabel)
-	if photos[userId] then
-		image.Image = photos[userId]
-		return
-	end
-	task.spawn(function()
-		local ok, url = pcall(function()
-			return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-		end)
-		if ok then
-			photos[userId] = url
-			image.Image = url
-		end
-	end)
 end
 
 local function build()
@@ -233,7 +216,7 @@ local function step(crews: Instance)
 				local other = Players:GetPlayerByUserId(userId)
 				seat.Name.Text = if other then other.DisplayName else "..."
 				seat.Name.TextColor3 = C.White
-				photo(userId, seat.Photo)
+				Kit.photo(userId, seat.Photo)
 			else
 				seat.Name.Text = "libre"
 				seat.Name.TextColor3 = C.Muted

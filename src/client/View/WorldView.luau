@@ -1,10 +1,8 @@
 --!strict
--- Vida del mundo: faro, armas en exhibición, gaviotas, delfines, minas, niebla del final y las
--- celebraciones que pide el servidor (FxEvent).
+-- Vida del mundo: faro, armas en exhibición, gaviotas, delfines, minas, bruma del final y las
+-- celebraciones que pide el servidor (FxEvent). Del cielo y de la luz se ocupa SkyView.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
@@ -12,6 +10,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
+local BoatView = require(script.Parent.BoatView)
+local BossFx = require(script.Parent.BossFx)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local CombatText = require(script.Parent.Parent.Ui.CombatText)
 local Fx = require(script.Parent.Fx)
@@ -71,14 +71,14 @@ local function setLamp(on: boolean, position: Vector3?)
 	end
 end
 
-local function lampPosition(): Vector3?
-	local map = Workspace:FindFirstChild(GameConfig.Folders.Map)
-	local lamp = map and map:FindFirstChild("LuzFaro", true)
-	return if lamp and lamp:IsA("BasePart") then lamp.Position else nil
-end
+-- Qué farola se enciende: la del puerto o, al final del todo, la del Faro Viejo.
+local LAMPS = { On = "LuzFaro", Old = "LuzVieja" }
 
 local function refreshLamp()
-	setLamp(state:GetAttribute("Lighthouse") == "On", lampPosition())
+	local name = LAMPS[state:GetAttribute("Lighthouse") :: string]
+	local map = Workspace:FindFirstChild(GameConfig.Folders.Map)
+	local lamp = if name and map then map:FindFirstChild(name, true) else nil
+	setLamp(name ~= nil, if lamp and lamp:IsA("BasePart") then lamp.Position else nil)
 end
 
 -- Armas en exhibición ----------------------------------------------------------------------------
@@ -219,16 +219,7 @@ local function dolphin(root: BasePart, side: number, delay: number)
 	end)
 end
 
--- Niebla del final -------------------------------------------------------------------------------
-
--- Al final la bruma se acerca, pero el cielo sigue siendo claro. Es la niebla clásica de Lighting, no una
--- Atmosphere: esa no se dibuja en todos los equipos, y con ella las islas lejanas no se verían azules.
-local CLEAR_FOG, FINAL_FOG = Lighting.FogEnd, 1900
-
-local function refreshSky()
-	local final = state:GetAttribute("Stage") == "Final"
-	TweenService:Create(Lighting, TweenInfo.new(6), { FogEnd = if final then FINAL_FOG else CLEAR_FOG }):Play()
-end
+-- Bruma del final -------------------------------------------------------------------------------
 
 -- Bruma donde acaba el mapa: tres telones anchos que se deshacen hacia arriba, cada uno más alto que el
 -- anterior. Roblox no dibuja un Beam a más de unos 1300 studs, así que de lejos esperan más cerca, casi
@@ -239,7 +230,7 @@ type Veil = { Holder: Part, Beam: Beam }
 local veils: { Veil } = {}
 
 local function refreshFog(eye: Vector3)
-	local first = RouteConfig.EndZ - 20
+	local first = RouteConfig.Sea.Route.Min.Y + 1000 -- siempre queda agua de sobra detrás
 	local gap = eye.Z - first
 	local thick = 1 - math.clamp((gap - 500) / 1200, 0, 1)
 	if thick <= 0 and #veils == 0 then
@@ -276,8 +267,8 @@ end
 
 local on: { [string]: (...any) -> () } = {}
 
-function on.Blast(position: Vector3, radius: number)
-	Fx.explosion(position, radius, "Blast")
+function on.Blast(position: Vector3, radius: number, style: string?)
+	Fx.explosion(position, radius, style or "Blast")
 end
 
 -- Mina de popa: vuela en arco hacia un tiburón y revienta donde esté al llegar.
@@ -383,6 +374,85 @@ function on.Splash(position: Vector3, size: number)
 	Fx.splash(position, size)
 end
 
+on.Cannon = BoatView.cannon
+
+function on.Jam(slot: number)
+	local spot = BoatView.jam(slot)
+	if spot then
+		CombatText.show(spot + UP * 5, "¡Atascado!", Kit.Colors.Red, 26, 0.9)
+	end
+end
+
+local function firework(position: Vector3)
+	local first = Fx.Festive[math.random(#Fx.Festive)]
+	local second = Fx.Festive[math.random(#Fx.Festive)]
+	Fx.sphere(position, 3, 26, first, 0.35, 0.35)
+	Fx.emit("Star", position, 22, first, 7)
+	Fx.emit("Spark", position, 26, second, 7)
+	Fx.bits(position, 18, {
+		Colors = { first, second },
+		Speed = 62,
+		Up = 26,
+		Size = 1.7,
+		Life = 1.5,
+		Gravity = 34,
+		Glow = true,
+	})
+end
+
+-- La luz vuelve a su primer faro: sube desde el cofre dando vueltas, prende la linterna y hay fiesta para rato.
+function on.OldLight(from: Vector3, tower: Vector3, flight: number)
+	local gold = rgb(236, 206, 132)
+	local ball = { Shape = Enum.PartType.Ball, Material = Enum.Material.Neon } :: Make.Look
+	local orb = Make.part(Make.Folder, Vector3.one * 5, CFrame.new(from), rgb(206, 186, 150), ball)
+	local halo = Make.part(Make.Folder, Vector3.one * 9, CFrame.new(from), rgb(162, 112, 34), ball)
+	halo.Transparency = 0.7
+	Make.light(orb, gold, 60, 3)
+	Audio.play("Magia", from, 1.4, 0.8)
+	-- Se ve de cine: la luz subiendo a la torre y, al otro lado, el primer salto del Tragamares
+	local south = Vector3.new(from.X - tower.X, 0, from.Z - tower.Z).Unit
+	local sea = Vector3.new(tower.X, from.Y, tower.Z) + south * 327 + UP * 48
+	CameraController.stage(function(seconds)
+		if seconds > flight + 1.7 then
+			return CFrame.lookAt(from + south * 92 + UP * 20, sea)
+		end
+		local back = 74 + seconds * 9
+		return CFrame.lookAt(from + south * back + UP * 12, from:Lerp(tower, 0.62))
+	end, flight + 6.4, 66)
+	local age = 0
+	Fx.run(function(dt)
+		age += dt
+		local t = math.min(age / flight, 1)
+		local ease = t * t * (3 - 2 * t)
+		local angle, wide = t * TAU * 2.5, 16 * math.sin(t * math.pi)
+		local here = from:Lerp(tower, ease) + Vector3.new(math.cos(angle) * wide, 0, math.sin(angle) * wide)
+		orb.CFrame, halo.CFrame = CFrame.new(here), CFrame.new(here)
+		orb.Size = Vector3.one * (5 + math.sin(age * 30) * 0.6)
+		Fx.emit("Spark", here, 3, gold, 4)
+		if t < 1 then
+			return nil
+		end
+		orb:Destroy()
+		halo:Destroy()
+		Fx.sphere(tower, 6, 46, gold, 0.7, 0.45)
+		Fx.ring(tower, 10, 300, gold, 1.6, 9)
+		Fx.emit("Star", tower, 40, gold, 9)
+		BossFx.wash(rgb(255, 240, 206), 0.35, 0.16)
+		Audio.play("Campana", nil, 0.7)
+		CameraController.shakeFrom(tower, 0.5, 600)
+		return true
+	end)
+	for index = 0, 13 do
+		task.delay(flight + 0.5 + index * 0.75 + math.random() * 0.4, function()
+			local angle, far = math.random() * TAU, 50 + math.random() * 90
+			firework(tower + Vector3.new(math.cos(angle) * far, 20 + math.random() * 50, math.sin(angle) * far))
+			if index % 3 == 0 then
+				Audio.play("Fuegos", tower)
+			end
+		end)
+	end
+end
+
 -- Bucle -------------------------------------------------------------------------------------------
 
 local parts: { BasePart }, frames: { CFrame } = {}, {}
@@ -473,15 +543,13 @@ function WorldView.start()
 	state = ReplicatedStorage:WaitForChild("State")
 	hatchGulls()
 	state:GetAttributeChangedSignal("Lighthouse"):Connect(refreshLamp)
-	state:GetAttributeChangedSignal("Stage"):Connect(refreshSky)
 	refreshLamp()
-	refreshSky()
 
 	local map = Workspace:WaitForChild(GameConfig.Folders.Map)
 	local function check(item: Instance)
 		if item:IsA("BasePart") and string.sub(item.Name, 1, 9) == "Pedestal_" then
 			exhibit(item)
-		elseif item.Name == "LuzFaro" then
+		elseif item.Name == LAMPS.On or item.Name == LAMPS.Old then
 			refreshLamp()
 		end
 	end

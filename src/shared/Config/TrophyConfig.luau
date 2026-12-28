@@ -1,9 +1,7 @@
 --!strict
 -- Coronas por logros. Se guardan como insignias de Roblox: crea cada una en Creator Hub (con el juego
 -- publicado) y pega aquí su ID. Con 0, la corona solo dura hasta que se cierra el servidor.
---
--- Todavía no las entrega nadie: falta el final de la historia. Cuando exista, bastará con
--- Trophies.award(player, "Gold") o "Red".
+-- Las entrega el final del viaje, al abrir el último cofre (server/Services/Voyage).
 
 export type Trophy = { Id: string, Name: string, How: string, Badge: number, Color: Color3 }
 

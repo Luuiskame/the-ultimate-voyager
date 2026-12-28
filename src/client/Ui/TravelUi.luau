@@ -159,6 +159,11 @@ local function hide()
 	end)
 end
 
+-- ¿Está puesta? (tapa todo lo demás: lo que no se puede perder, que espere)
+function TravelUi.isUp(): boolean
+	return curtain ~= nil
+end
+
 -- ¿Ya está de pie en alguna parte?
 local function landed(): boolean
 	local character = player.Character

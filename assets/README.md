@@ -7,15 +7,16 @@ Todo lo que ves en el juego se construye con piezas simples por código. Para su
 1. En Studio, agrupa tu modelo en un único `Model`.
 2. Clic derecho sobre él → guardar en archivo (`.rbxm`).
 3. Ponle al archivo el nombre de la tabla y déjalo en su carpeta. Manda el nombre del **archivo**, no el del modelo.
-4. `rojo build -o "the ultimate voyager.rbxlx"` y a probar.
+4. `rojo build -o "the ultimate voyager.rbxlx"` y a probar. Si ya tienes Studio abierto y conectado a Rojo, no hace falta: pulsa **Disconnect** y **Connect** en su plugin.
+5. Si sigues viendo el genérico, mira la consola: `[Modelos]` te dice cuál no tiene `PrimaryPart`.
 
 | Carpeta | Nombre del archivo |
 |---|---|
-| `Monstruos` | `cangrejo`, `planta`, `coquero`, `tiburon`, `piranha`, `medusa`, `minijefe`, `reycangrejo`, `muneco` |
-| `Armas` | `revolver`, `pistola`, `trabuco`, `r15`, `metralleta`, `ak47`, `rifle`, `arponera`, `ancla`, `sable`, `espada`, `hacha` (ya hay un boceto: sustitúyelo) |
+| `Monstruos` | `cangrejo`, `planta`, `coquero`, `tiburon`, `piranha`, `medusa`, `arana`, `aranita`, `tela`, `minijefe`, `viuda`, `inquilino`, `chasquido`, `manta`, `pulpini`, `farolero`, `forjamares`, `piojeza`, `piojito`, `reycangrejo`, `muneco` |
+| `Armas` | `revolver`, `pistola`, `trabuco`, `r15`, `metralleta`, `ak47`, `rifle`, `arponera`, `ancla`, `sable`, `espada`, `espadafuego`, `hacha` (ya hay un boceto: sustitúyelo) |
 | `Jefe` | `Tragamares` |
 | `Barco` | `Barco` |
-| `Islas` | `IslaBrisa`, `Cangrejal`, `SelvaRebote`, `Volcancito`, `PuertoAlegre` |
+| `Islas` | `IslaBrisa`, `Cangrejal`, `SelvaRebote`, `Volcancito`, `PuertoAlegre`, `Isla4` a `Isla12`, `Puerto2`, `Puerto3`, `Puerto4`. La última, `FaroViejo`, no se puede sustituir: la batalla final depende de lo que hay en ella |
 
 En todos los casos, **el frente mira hacia -Z**.
 
@@ -23,9 +24,10 @@ En todos los casos, **el frente mira hacia -Z**.
 
 - Necesitan `PrimaryPart`.
 - El pivote va a ras de suelo, en el centro.
-- Hazlo del tamaño del nivel 1: el juego lo agranda en los niveles 2 y 3. El Rey Cangrejo se multiplica por 2,7.
+- Hazlo del tamaño del nivel 1: el juego lo agranda en los niveles 2 y 3. La Viuda Coronada (`viuda`) se multiplica por 1,8 y el Rey Cangrejo, por 2,7.
 - El primer mini jefe es `minijefe`. Hasta que haya modelo, se ve como un muñeco gris con un signo de interrogación.
-- Se mueve como un bloque. Las animaciones de patas y boca de los genéricos son por código y no se aplican a tu modelo.
+- `aranita` es la araña pequeña que manda La Viuda Coronada, y `tela`, la telaraña que envuelve a quien atrapa.
+- Se mueve como un bloque. Las animaciones de patas y boca de los genéricos son por código y no se aplican a tu modelo. En los jefes se nota mucho: Chasquido no abriría la pinza ni El Farolero la boca. Para ellos, mejor retocar su dibujo en `src/client/View/Bosses`.
 - El punto débil para golpes críticos solo existe en los genéricos.
 
 ## Armas
@@ -76,8 +78,10 @@ Piezas que el juego busca por su nombre:
 | Isla | Imprescindible | Opcional |
 |---|---|---|
 | `IslaBrisa` | `Campana`, `LuzFaro` y `Aparicion` (una o varias) | `Plaza` (donde salen los cangrejos del comienzo) |
-| `PuertoAlegre` (el barco entra por un canal en medio y amarra dentro) | `Aparicion` (una o varias) | `Mostrador_armeria`, `Mostrador_enfermeria`, `Mostrador_blindajes`, `Mostrador_astillero`, `Mostrador_gasolinera` |
+| `PuertoAlegre`, `Puerto2`, `Puerto3` y `Puerto4` (el barco entra por un canal en medio y amarra dentro) | `Aparicion` (una o varias) | `Mostrador_armeria`, `Mostrador_enfermeria`, `Mostrador_blindajes`, `Mostrador_astillero`, `Mostrador_gasolinera` |
 
 Si falta algo imprescindible, la consola te dice qué y se usa la isla genérica. Un mostrador que no pongas es una tienda que no habrá.
+
+**Las islas 7 a 12 llevan a su jefe dentro.** Pelea en un suelo llano y redondo, en el punto que marca su línea de `Monsters` en `RouteConfig.luau`. Deja ahí un llano de unos 70 studs de radio y lo que su pelea necesita, en el sitio y con el tamaño que dice `BossConfig.luau`: los mástiles de la isla 9 (`Masts`), las rocas de la 11 (`Rocks`) y el yunque de la 12 (`Anvil`).
 
 Para que vaya bien en móvil, usa pocos detalles y repite objetos cambiando color, tamaño y giro. La silueta que se ve de lejos la crea el juego a partir de las piezas más grandes de tu modelo.

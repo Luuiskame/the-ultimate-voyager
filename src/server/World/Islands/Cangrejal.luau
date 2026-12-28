@@ -57,7 +57,7 @@ local STEPS = {
 	{ 14, -226, 28, 22, 8 },
 }
 
-local Island = {}
+local Island: Common.Island = {} :: any
 
 Island.Top = 12
 

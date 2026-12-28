@@ -1,15 +1,18 @@
 --!strict
--- Tarjeta de controles (H, cruceta arriba o su botón en táctil), los botones redondos de ayuda, música y bolsa,
--- y, solo dentro de Studio, el panel de pruebas (P).
+-- Tarjeta de controles (H, cruceta arriba o su botón en táctil), los botones redondos de ayuda, música, bolsa y, para
+-- quien creó el juego, regalar armas. Solo dentro de Studio, también el panel de pruebas (P).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
+local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local BagUi = require(script.Parent.BagUi)
+local GiftUi = require(script.Parent.GiftUi)
 local Hud = require(script.Parent.Hud)
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
@@ -79,7 +82,8 @@ local leaveButton: TextButton
 local closeButton: TextButton
 local bar: ScreenGui -- táctil: en la barra de arriba
 local menu: Frame -- teclado y mando: abajo a la izquierda
-type Set = { Help: Kit.Round, Music: Kit.Round, Bag: Kit.Round }
+-- Place = lleva un botón a su sitio en la fila.
+type Set = { Help: Kit.Round, Music: Kit.Round, Bag: Kit.Round, Gift: Kit.Round, Place: (Kit.Round, number) -> () }
 local sets: { Set } = {}
 local DARK = Color3.fromRGB(58, 60, 66)
 local ROW = 26
@@ -138,6 +142,8 @@ local function fill()
 	end
 end
 
+local staged = false -- hay una escena de cine: la ayuda y sus botones se esconden (ver CineUi)
+
 local function refresh()
 	local voyage = player:GetAttribute("InVoyage") == true
 	-- En el lobby se muestra sola hasta que la cierres; en el viaje, solo si la pides.
@@ -156,18 +162,21 @@ local function refresh()
 	help.AnchorPoint = if central then Vector2.new(0.5, 0.5) else Vector2.new(0, 1)
 	help.Position = if central then UDim2.fromScale(0.5, 0.5) else UDim2.new(0, 18, 1, -14 - Hud.ROW * fit)
 	Input.setMenu("Ayuda", pinned and central)
-	bar.Enabled = touch and not Input.MenuOpen
+	bar.Enabled = touch and not Input.MenuOpen and not staged
 	menu.Visible = not touch and not boarding
 	menu.Position = UDim2.new(0, 20, 1, -12 - 10 * fit)
 	local pad = Input.isGamepad()
 	for _, set in sets do
 		set.Bag.Button.Visible = voyage
+		set.Gift.Button.Visible = player:GetAttribute("Admin") == true
+		set.Place(set.Gift, if voyage then 4 else 3) -- en el lobby no hay bolsa: ocupa su hueco
 		Icons.set(set.Music.Icon, if Audio.MusicEnabled then "Music" else "MusicOff")
 	end
 	local keys = sets[2]
 	keys.Help.Key(if pad then "▲" else "H")
 	keys.Music.Key(if pad then "SELECT" else "M")
 	keys.Bag.Key(if pad then "▼" else "B")
+	keys.Gift.Key(if pad then "" else "G")
 	closeButton.Visible = pinned and central
 	leaveButton.Visible = pinned and voyage
 	help.Size = UDim2.fromOffset(cardSize.X, if pinned and voyage then cardSize.Y + 58 else cardSize.Y)
@@ -175,7 +184,9 @@ local function refresh()
 end
 
 function HelpUi.toggle()
-	if pinned then
+	if staged then
+		return
+	elseif pinned then
 		pinned = false
 	elseif help.Visible then
 		dismissed = true
@@ -191,16 +202,19 @@ local function toggleMusic()
 	refresh()
 end
 
--- Los tres botones de menú. En táctil van en la barra de arriba, junto a los de Roblox, sin nombre ni tecla.
+-- Los botones de menú. En táctil van en la barra de arriba, junto a los de Roblox, sin nombre ni tecla.
 local function buildButtons(parent: Instance, size: number, step: number, topbar: boolean)
+	local function place(round: Kit.Round, index: number)
+		round.Button.Position = if topbar
+			then UDim2.new(1, -12 - (index - 1) * step, 0.5, 0)
+			else UDim2.new(0, (index - 1) * step, 1, 0)
+	end
 	local function add(index: number, name: string, icon: string, onClick: () -> ()): Kit.Round
 		local round = Kit.round({ Name = name, Icon = icon, Size = size }, {
 			AnchorPoint = if topbar then Vector2.new(1, 0.5) else Vector2.new(0, 1),
-			Position = if topbar
-				then UDim2.new(1, -12 - (index - 1) * step, 0.5, 0)
-				else UDim2.new(0, (index - 1) * step, 1, 0),
 			Parent = parent,
 		}, onClick)
+		place(round, index)
 		if topbar then
 			round.Name.Visible = false
 			round.Icon.Position = UDim2.fromScale(0.5, 0.5)
@@ -211,6 +225,8 @@ local function buildButtons(parent: Instance, size: number, step: number, topbar
 		Help = add(1, "Ayuda", "Help", HelpUi.toggle),
 		Music = add(2, "Música", "Music", toggleMusic),
 		Bag = add(3, "Bolsa", "Bag", BagUi.toggle),
+		Gift = add(4, "Regalar", "Gift", GiftUi.toggle),
+		Place = place,
 	})
 end
 
@@ -221,7 +237,7 @@ local function buildMenus()
 	menu = make("Frame", {
 		Name = "Menu",
 		AnchorPoint = Vector2.new(0, 1),
-		Size = UDim2.fromOffset(270, 74),
+		Size = UDim2.fromOffset(365, 74),
 		BackgroundTransparency = 1,
 		Parent = screen,
 	})
@@ -290,10 +306,11 @@ local function buildDev()
 	local panel = Kit.panel({
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -20, 0.5, -20),
-		Size = UDim2.fromOffset(252, 593),
+		Size = UDim2.fromOffset(252, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Visible = false,
 		Parent = screen,
-	}, { Kit.padding(14, 12), Kit.list(Enum.FillDirection.Vertical, 7) })
+	}, { Kit.padding(14, 12), Kit.list(Enum.FillDirection.Vertical, 6) })
 	Kit.scaled(panel)
 	label({
 		LayoutOrder = 0,
@@ -302,25 +319,29 @@ local function buildDev()
 		TextSize = 18,
 		Parent = panel,
 	})
-	local options: { { any } } = {
-		{ "Ir a isla 1: Cangrejal", "Go", 2, C.Teal },
-		{ "Ir a isla 2: Selva Rebote", "Go", 3, C.Teal },
-		{ "Ir a isla 3: Volcancito", "Go", 4, C.Teal },
-		{ "Ir a la ciudad", "Go", 5, C.Teal },
-		{ "+2000 monedas", "Coins", nil, C.Yellow },
-		{ "Modo dueño sí / no", "Owner", nil, C.Yellow },
-		{ "Todas las armas", "Weapons", nil, C.Orange },
-		{ "Curaciones", "Items", nil, C.Green },
-		{ "Tanque lleno", "Fuel", nil, C.Green },
-		{ "Inmortal sí / no", "God", nil, C.Purple },
-		{ "Corona: oro, roja, ninguna", "Crown", nil, C.Pink },
-	}
+	local options: { { any } } = {}
+	for index = 2, #RouteConfig.Stops do
+		table.insert(options, { `Ir a {RouteConfig.Stops[index].Name}`, "Go", index, C.Teal })
+	end
+	for _, option in
+		{
+			{ "+2000 monedas", "Coins", nil, C.Yellow },
+			{ "Modo dueño sí / no", "Owner", nil, C.Yellow },
+			{ "Todas las armas", "Weapons", nil, C.Orange },
+			{ "Curaciones", "Items", nil, C.Green },
+			{ "Tanque lleno", "Fuel", nil, C.Green },
+			{ "Inmortal sí / no", "God", nil, C.Purple },
+			{ "Corona: oro, roja, ninguna", "Crown", nil, C.Pink },
+		} :: { { any } }
+	do
+		table.insert(options, option)
+	end
 	local crowns = { "Gold", "Red" }
 	local crown = 0
 	for index, option in options do
 		Kit.button({
 			LayoutOrder = index,
-			Size = UDim2.new(1, 0, 0, 40),
+			Size = UDim2.new(1, 0, 0, 34),
 			Text = option[1],
 			TextSize = 14,
 			BackgroundColor3 = option[4],
@@ -370,8 +391,17 @@ function HelpUi.start()
 		refresh()
 	end)
 	player:GetAttributeChangedSignal("CrewId"):Connect(refresh)
+	player:GetAttributeChangedSignal("Admin"):Connect(refresh)
 	table.insert(Input.MenuChanged, refresh)
 	Kit.onResize(screen, refresh)
+	RunService.RenderStepped:Connect(function()
+		local scene = CameraController.Scene > 0.4
+		if scene ~= staged then
+			staged = scene
+			pinned = pinned and not scene
+			refresh()
+		end
+	end)
 	if RunService:IsStudio() then
 		task.spawn(buildDev)
 	end

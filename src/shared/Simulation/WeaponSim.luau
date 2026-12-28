@@ -6,7 +6,7 @@
 -- Atributos en el Humanoid:
 --   Slot · EquipAt · NextFire · ReloadEnd · Mag<n> · Res<n> · Alt<n> (enfriamientos), con n = hueco del arma
 --   Combo · ComboUntil · Fan (balas que faltan de la ráfaga) · SpinUntil · SpinHit
--- Una instancia admite 64 atributos. Con 8 armas de fuego (3 cada una) y 4 de filo (1) van unos 40.
+-- Una instancia admite 64 atributos. Con 8 armas de fuego (3 cada una) y 5 de filo (1) van unos 41.
 --   Seq  (número de ataque)  y  Shot = tipo*10 + paso del combo   -> los leen los efectos
 local Workspace = game:GetService("Workspace")
 
@@ -27,6 +27,9 @@ local WeaponSim = {}
 
 -- Tipos de ataque (Shot // 10)
 WeaponSim.Kind = { Primary = 1, Alt = 2, Impact = 3 }
+
+-- Poderes que te mueven: pegado a una telaraña no salen.
+local LEAPS = { Bash = true, Grapple = true, DashSlash = true, Slam = true }
 
 export type Shot = {
 	Player: Player,
@@ -110,7 +113,7 @@ end
 
 -- El retroceso solo te mueve en el aire: en el suelo sería molesto.
 local function recoil(frame: Frame, stats: Stats)
-	if not frame.Airborne or frame.AtHelm then
+	if not frame.Airborne or frame.AtHelm or frame.Caught then
 		return
 	end
 	local delta = -frame.Look * stats.SelfPush
@@ -156,7 +159,7 @@ local function swing(frame: Frame, stats: Stats)
 	-- Estocada: fuerte si avanzas, suave si estás quieto (para no tirarte del barco).
 	local moving = frame.Move.Magnitude > 0.1
 	local look = flat(frame.Look)
-	if look.Magnitude > 0.05 and not frame.Swimming then
+	if look.Magnitude > 0.05 and not frame.Swimming and not frame.Caught then
 		local strength = step.Lunge * (if moving then 1 else 0.3)
 		MovementSim.burst(frame, look.Unit * strength, 0.11)
 		if frame.Airborne and frame.Root.AssemblyLinearVelocity.Y < 12 then
@@ -230,10 +233,13 @@ function ALT.Wave(frame, stats)
 	set(frame.Humanoid, "Combo", 0)
 	register(frame, stats, WeaponSim.Kind.Alt, 0)
 	local velocity = frame.Root.AssemblyLinearVelocity
-	if frame.Airborne and velocity.Y < 18 then
+	if frame.Airborne and velocity.Y < 18 and not frame.Caught then
 		frame.Root.AssemblyLinearVelocity = Vector3.new(velocity.X, 18, velocity.Z)
 	end
 end
+
+-- El Fénix se lanza igual que la luna; que además vuelva es cosa de quien lo dibuja y de Combat.
+ALT.Phoenix = ALT.Wave
 
 function ALT.Blast(frame, stats)
 	local humanoid = frame.Humanoid
@@ -248,7 +254,7 @@ function ALT.Blast(frame, stats)
 	set(humanoid, "ReloadEnd", 0)
 	set(humanoid, "NextFire", frame.Now + stats.FireDelay)
 	register(frame, stats, WeaponSim.Kind.Alt, shells)
-	if not frame.AtHelm then
+	if not frame.AtHelm and not frame.Caught then
 		-- Sales disparado en sentido contrario al disparo.
 		local power = stats.Alt.Speed * (if shells >= 2 then 1 else 0.7)
 		local relative = frame.Root.AssemblyLinearVelocity - frame.Platform
@@ -450,7 +456,8 @@ function WeaponSim.step(frame: Frame, _dt: number)
 	end
 
 	local ready = now >= number(humanoid, "NextFire", 0)
-	if bit32.btest(frame.Pressed, Bits.Alt) and altReady(frame, stats) and (ready or not melee) then
+	local stuck = frame.Caught and LEAPS[stats.Alt.Kind] == true
+	if bit32.btest(frame.Pressed, Bits.Alt) and altReady(frame, stats) and (ready or not melee) and not stuck then
 		ALT[stats.Alt.Kind](frame, stats)
 		return
 	end

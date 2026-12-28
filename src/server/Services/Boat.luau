@@ -81,12 +81,63 @@ function Boat.remove()
 	Boat.Model, Boat.Root = nil, nil
 end
 
+-- Lo que solo dura una pelea (Shared/Simulation/BoatSim): la zona de la que no se sale...
+function Boat.leash(center: Vector3?, reach: number?)
+	if Boat.Root then
+		Boat.Root:SetAttribute("LeashAt", center)
+		Boat.Root:SetAttribute("LeashReach", reach)
+	end
+end
+
+-- ...lo que lo frena quien se le echa encima...
+function Boat.drag(amount: number?)
+	if Boat.Root then
+		Boat.Root:SetAttribute("Drag", amount)
+	end
+end
+
+-- ...el remolino...
+function Boat.whirl(center: Vector3?, reach: number?, pull: number?, spin: number?)
+	if Boat.Root then
+		Boat.Root:SetAttribute("WhirlAt", center)
+		Boat.Root:SetAttribute("WhirlReach", reach)
+		Boat.Root:SetAttribute("WhirlPull", pull)
+		Boat.Root:SetAttribute("WhirlSpin", spin)
+	end
+end
+
+-- ...y un empujón, que se le pasa solo.
+function Boat.shove(velocity: Vector3)
+	local root = Boat.Root
+	if root then
+		root.AssemblyLinearVelocity += Vector3.new(velocity.X, 0, velocity.Z)
+	end
+end
+
+-- Para la batalla final: tres cañones por banda y una caldera que no se apaga.
+function Boat.arm()
+	local root = Boat.Root
+	if root and root:GetAttribute("Endless") ~= true then
+		root:SetAttribute("Endless", true)
+		root:SetAttribute("Cannons", #BoatConfig.CannonSlots)
+		root:SetAttribute("Fuel", number("FuelMax"))
+	end
+end
+
+-- Lo suelta de todo lo que le haga la batalla final.
+function Boat.release()
+	Boat.leash()
+	Boat.drag()
+	Boat.whirl()
+end
+
 -- Vuelve a un puerto conservando mejoras (tras un naufragio).
 function Boat.returnTo(stop: RouteConfig.Stop)
 	local model, root = Boat.Model, Boat.Root
 	if not model or not root then
 		return
 	end
+	Boat.release()
 	root:SetAttribute("Driver", 0)
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero

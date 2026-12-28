@@ -37,6 +37,18 @@ return table.freeze({
 		Vector3.new(-16, 3, 52),
 		Vector3.new(16, 3, 52),
 	},
+	-- Cañones de la batalla final: tres por banda (la izquierda primero). Los monta el último puerto, y disparan solos cuando
+	-- el Tragamares queda de costado: ahí está la gracia de llevar el timón.
+	CannonSlots = {
+		Vector3.new(-18.6, 3, -23),
+		Vector3.new(-18.6, 3, -11),
+		Vector3.new(-18.6, 3, 21),
+		Vector3.new(18.6, 3, -23),
+		Vector3.new(18.6, 3, -11),
+		Vector3.new(18.6, 3, 21),
+	},
+	-- Arc = grados a cada lado del costado. Speed = lo que corre la bala.
+	Cannon = { Range = 290, Arc = 34, Damage = 88, Reload = 3.1, Stagger = 0.14, Speed = 300 },
 
 	-- Puntos del borde que "tocan fondo": empujan el barco lejos de islas y muelles.
 	Bumpers = {

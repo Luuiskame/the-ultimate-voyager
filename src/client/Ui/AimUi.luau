@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
@@ -71,7 +72,8 @@ local function stepCross(now: number, dt: number)
 	local base = if stats and stats.Kind == "Hitscan" then 6 + stats.Spread * 3.2 else 9
 	local gap = base + bloom
 	local target = WeaponView.Target
-	local color = if target and target.Def.Behavior ~= "Dummy" then C.Red elseif target then C.Orange else C.White
+	local prop = target ~= nil and MonsterConfig.Props[target.Def.Behavior] == true
+	local color = if prop then C.Orange elseif target then C.Red else C.White
 	local offsets =
 		{ Vector2.new(-gap - 5, 0), Vector2.new(gap + 5, 0), Vector2.new(0, -gap - 5), Vector2.new(0, gap + 5) }
 	for index, frame in cross do

@@ -8,8 +8,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local BossConfig = require(ReplicatedStorage.Shared.Config.BossConfig)
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
+local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Boat = require(script.Parent.Boat)
@@ -24,7 +26,7 @@ type Target = Types.Target
 local Pose = Types.Pose
 local UP = Vector3.yAxis
 local CHEST = 4.6 -- por encima de los escalones que sí pueden subir
-local WALKERS = { Chaser = true, Lobber = true, King = true }
+local WALKERS = { Chaser = true, Lobber = true, King = true, Pouncer = true, Widow = true }
 
 local Monsters = {}
 
@@ -34,7 +36,13 @@ Monsters.CrewSize = 1
 Monsters.Died = {} :: { (Monster, Player?) -> () }
 
 local nextId = 0
-local count = 0
+local count = 0 -- sin contar a los jefes: los que quedan atrás siguen ahí, dormidos
+
+local function tally(def: MonsterConfig.Species, change: number)
+	if not MonsterConfig.Bosses[def.Behavior] then
+		count += change
+	end
+end
 
 function Monsters.center(m: Monster): Vector3
 	return Monsters.worldPosition(m) + UP * (m.Def.Height * m.Scale)
@@ -48,8 +56,23 @@ function Monsters.worldPosition(m: Monster): Vector3
 	return position
 end
 
+-- ¿Se le puede dar ahora en el punto débil?
+function Monsters.canCrit(m: Monster): boolean
+	return behaviors.canCrit(m)
+end
+
+-- ¿Ahora mismo no se le puede hacer nada?
+function Monsters.untouchable(m: Monster): boolean
+	return behaviors.isImmune(m)
+end
+
 function Monsters.radius(m: Monster): number
 	return m.Def.Radius * m.Scale
+end
+
+-- Hasta dónde llega su cuerpo: para los enormes, más que su radio.
+function Monsters.span(m: Monster): number
+	return (m.Def.Span or m.Def.Radius) * m.Scale
 end
 
 function Monsters.event(kind: string, ...: any)
@@ -64,6 +87,29 @@ function Monsters.setState(m: Monster, state: string, pose: number?)
 	end
 end
 
+-- Cuántos son ahora. A los jefes que ya estaban fuera se les quita la vida que ponía quien se ha ido, y siguen igual de
+-- heridos. Si llega gente nueva, no se les suma.
+function Monsters.setCrew(size: number)
+	Monsters.CrewSize = size
+	for _, m in Monsters.All do
+		local before = m.Memory.Crew :: number?
+		if m.Dead or not before or size >= before then
+			continue
+		end
+		local share = m.Def.CrewHealth or GameConfig.CrewHealthScale
+		local ratio = (1 + share * (size - 1)) / (1 + share * (before - 1))
+		m.Memory.Crew = size
+		m.MaxHealth = math.floor(m.MaxHealth * ratio)
+		m.Health = math.clamp(m.Health * ratio, 1, m.MaxHealth)
+		m.Holder:SetAttribute("MaxHealth", m.MaxHealth)
+		m.Holder:SetAttribute("Health", m.Health)
+		local fight = m.Memory.Fight
+		if fight then
+			fight.Floor *= ratio
+		end
+	end
+end
+
 export type SpawnOptions = Types.SpawnOptions
 
 function Monsters.spawn(species: string, tier: number, position: Vector3, options: SpawnOptions?): Monster?
@@ -75,14 +121,14 @@ function Monsters.spawn(species: string, tier: number, position: Vector3, option
 	end
 	local variant = def.Variants[math.clamp(tier, 1, #def.Variants)]
 	local multiplier = MonsterConfig.Tiers[math.clamp(tier, 1, #MonsterConfig.Tiers)]
-	local crew = 1 + GameConfig.CrewHealthScale * (Monsters.CrewSize - 1)
+	local crew = 1 + (def.CrewHealth or GameConfig.CrewHealthScale) * (Monsters.CrewSize - 1)
 	local health = math.floor(def.Health * multiplier.Health * crew * (o.HealthScale or 1))
-	if def.Behavior == "Dummy" then
+	if MonsterConfig.Props[def.Behavior] then
 		health = def.Health
 	end
 	nextId = nextId % 60000 + 1
 	local id = nextId
-	count += 1
+	tally(def, 1)
 
 	local holder = Instance.new("Configuration")
 	holder.Name = tostring(id)
@@ -92,6 +138,9 @@ function Monsters.spawn(species: string, tier: number, position: Vector3, option
 	holder:SetAttribute("MaxHealth", health)
 	holder:SetAttribute("Health", health)
 	holder:SetAttribute("Elite", isBoss)
+	if o.Owner then
+		holder:SetAttribute("Owner", o.Owner.UserId)
+	end
 
 	local m: Monster = {
 		Id = id,
@@ -119,10 +168,12 @@ function Monsters.spawn(species: string, tier: number, position: Vector3, option
 		NextAttack = os.clock() + 0.6 + math.random() * 0.8,
 		Target = nil,
 		Aim = Vector3.zero,
-		Memory = {},
+		Memory = { Owner = o.Owner, Crew = if isBoss then Monsters.CrewSize else nil },
 		Pose = Pose.Idle,
+		Flip = false,
 		LastHitBy = nil,
 		Minion = o.Minion == true,
+		Worth = o.Worth or (if o.Minion then 0.4 else 1),
 	}
 	Monsters.All[id] = m
 	holder.Parent = State.Monsters
@@ -132,7 +183,7 @@ end
 local function dispose(m: Monster)
 	if Monsters.All[m.Id] then
 		Monsters.All[m.Id] = nil
-		count -= 1
+		tally(m.Def, -1)
 	end
 	m.Dead = true
 	m.Holder:Destroy()
@@ -157,7 +208,7 @@ function Monsters.kill(m: Monster, by: Player?)
 	end
 	-- El objeto espera un pelín para que el cliente alcance a leer sus datos al reventar.
 	Monsters.All[m.Id] = nil
-	count -= 1
+	tally(m.Def, -1)
 	task.delay(0.4, function()
 		m.Holder:Destroy()
 	end)
@@ -169,17 +220,28 @@ function Monsters.damage(m: Monster, amount: number, info: Types.DamageInfo): (n
 		return 0, false
 	end
 	if behaviors.isImmune(m) then
+		behaviors.provoke(m)
 		Monsters.event("Immune", m.Id)
 		return 0, false
 	end
 	if m.Variant.Trait == "Armored" and m.Health > m.MaxHealth * 0.5 then
 		amount *= 0.65
 	end
-	amount = math.max(1, math.floor(amount + 0.5))
+	local guard = behaviors.guard(m, info)
+	if guard <= 0 then
+		return 0, false
+	end
+	amount *= guard
+	-- Un jefe no se salta ningún tramo de su pelea: el golpe que lo acaba se queda justo ahí.
+	amount = math.min(math.max(1, math.floor(amount + 0.5)), m.Health - behaviors.floor(m))
+	if amount <= 0 then
+		return 0, false
+	end
 	m.Health -= amount
 	m.LastHitBy = info.By or m.LastHitBy
 	m.Holder:SetAttribute("Health", math.max(m.Health, 0))
-	Monsters.event("Hit", m.Id, amount, info.Crit == true, info.By and info.By.UserId or 0, info.Kind or "")
+	local by = info.By and info.By.UserId or 0
+	Monsters.event("Hit", m.Id, amount, info.Crit == true, by, info.Kind or "", guard <= 0.6)
 
 	if info.Direction and info.Knockback then
 		local push = info.Direction * info.Knockback / m.Def.Weight
@@ -217,6 +279,40 @@ function Monsters.damage(m: Monster, amount: number, info: Types.DamageInfo): (n
 	return amount, false
 end
 
+-- Lo que corta la espada de fuego sigue ardiendo un rato. Un golpe nuevo vuelve a empezar la cuenta.
+type Blaze = { By: Player, Rule: WeaponConfig.Burn, Left: number, Next: number }
+local blazes: { [Monster]: Blaze } = {}
+
+function Monsters.ignite(m: Monster, by: Player, rule: WeaponConfig.Burn)
+	if m.Dead or MonsterConfig.Props[m.Def.Behavior] then
+		return
+	end
+	local blaze = blazes[m]
+	if blaze then
+		blaze.By, blaze.Left = by, rule.Ticks
+		return
+	end
+	blazes[m] = { By = by, Rule = rule, Left = rule.Ticks, Next = os.clock() + rule.Interval }
+	m.Holder:SetAttribute("Ablaze", true) -- las llamas las pone cada cliente
+end
+
+local function stepBlazes()
+	local now = os.clock()
+	for m, blaze in table.clone(blazes) do
+		if not m.Dead and now >= blaze.Next then
+			blaze.Next = now + blaze.Rule.Interval
+			blaze.Left -= 1
+			if not behaviors.isImmune(m) then
+				Monsters.damage(m, blaze.Rule.Damage, { By = blaze.By, Kind = "Burn" })
+			end
+		end
+		if m.Dead or blaze.Left <= 0 then
+			blazes[m] = nil
+			m.Holder:SetAttribute("Ablaze", nil)
+		end
+	end
+end
+
 function Monsters.inRadius(position: Vector3, radius: number): { Monster }
 	local found: { Monster } = {}
 	for _, m in Monsters.All do
@@ -235,6 +331,28 @@ function Monsters.countGroup(group: string): number
 		end
 	end
 	return total
+end
+
+-- Por qué tramo va la pelea del jefe de ese grupo. 0 = todavía no ha empezado.
+function Monsters.chapter(group: string): number
+	for _, m in Monsters.All do
+		local fight = m.Memory.Fight
+		if m.Group == group and fight then
+			return fight.Chapter
+		end
+	end
+	return 0
+end
+
+-- El tema del jefe que esté despierto, si tiene uno propio.
+function Monsters.theme(): string?
+	for _, m in Monsters.All do
+		local rules = BossConfig[m.Species]
+		if rules and m.State ~= "Idle" and m.State ~= "Return" then
+			return m.Memory.Theme or rules.Music -- alguno cambia de música en su último tramo
+		end
+	end
+	return nil
 end
 
 function Monsters.clearGroup(group: string?)
@@ -277,6 +395,7 @@ local function gatherTargets(): { Target }
 				OnBoat = root:GetAttribute("OnBoat") == true,
 				Helm = root:GetAttribute("Helm") == true,
 				Swimming = humanoid:GetState() == Enum.HumanoidStateType.Swimming,
+				Caught = time() < (root:GetAttribute("WebUntil") :: number? or 0),
 			})
 		end
 	end
@@ -345,12 +464,16 @@ local function physics(m: Monster, dt: number)
 	end
 end
 
+local function movable(m: Monster): boolean
+	return m.Def.Behavior ~= "Turret" and m.Def.Weight < 1000
+end
+
 local function separate(list: { Monster }, dt: number)
 	for index = 1, #list do
 		local a = list[index]
 		for other = index + 1, #list do
 			local b = list[other]
-			if a.OnBoat == b.OnBoat and a.Def.Behavior ~= "Turret" and b.Def.Behavior ~= "Turret" then
+			if a.OnBoat == b.OnBoat and movable(a) and movable(b) then
 				local offset = Vector3.new(a.Position.X - b.Position.X, 0, a.Position.Z - b.Position.Z)
 				local minimum = Monsters.radius(a) + Monsters.radius(b)
 				local distance = offset.Magnitude
@@ -366,11 +489,11 @@ local function separate(list: { Monster }, dt: number)
 end
 
 -- Paquete de posiciones: 17 bytes por bicho.
--- Marcas junto a la pose: 128 = va en coordenadas de la cubierta (pisa el barco); 64 = respecto al
--- costado. Lo que persigue al barco se manda así porque cada cliente ve su barco adelantado: en
+-- Marcas junto a la pose: 32 = vuelve a empezar la misma; 128 = va en coordenadas de la cubierta (pisa el barco);
+-- 64 = respecto al costado. Lo que persigue al barco se manda así porque cada cliente ve su barco adelantado: en
 -- coordenadas del mundo, un tiburón pegado al casco se dibujaría varios studs por detrás.
 local STRIDE = 17
-local DECK, SIDE = 128, 64
+local DECK, SIDE, FLIP = 128, 64, 32
 local SIDE_DISTANCE = 220
 local CHASERS = { Boarder = true, Leaper = true }
 local function sendPoses()
@@ -393,7 +516,7 @@ local function sendPoses()
 		for index = 0, amount - 1 do
 			local m = list[start + index]
 			local at = index * STRIDE
-			local position, yaw, flags = m.Position, m.Yaw, m.Pose
+			local position, yaw, flags = m.Position, m.Yaw, m.Pose + (if m.Flip then FLIP else 0)
 			if m.OnBoat then
 				flags += DECK
 			elseif side and CHASERS[m.Def.Behavior] and (position - side.Position).Magnitude < SIDE_DISTANCE then
@@ -431,6 +554,7 @@ function Monsters.start()
 		end
 		separate(active, dt)
 		behaviors.stepShots(targets, dt)
+		stepBlazes()
 
 		accumulated += dt
 		if accumulated >= 1 / MonsterConfig.PoseRate then

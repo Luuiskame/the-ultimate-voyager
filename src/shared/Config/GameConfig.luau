@@ -16,8 +16,8 @@ return table.freeze({
 		CrewWait = 30, -- cuánto se espera en el mar a quien todavía está cargando
 	},
 
-	-- Cada moneda se gana: hasta el primer puerto no hay dónde gastarlas. Un tramo de 3 islas explorado a
-	-- fondo da unas 1000 y la primera arma cuesta 350: alcanza para una o dos (ver docs/GDD.md, sección 9).
+	-- Cada moneda se gana: hasta el primer puerto no hay dónde gastarlas. Un tramo de 3 islas explorado a fondo
+	-- da para un arma de su puerto y algo más; saltándose islas no se llega (ver docs/GDD.md, sección 9).
 	StartingCoins = 0,
 
 	Health = {
@@ -55,7 +55,7 @@ return table.freeze({
 		Coins = 6,
 		ChestChance = 0.2,
 		ChestCoins = 20,
-		Weights = { Coins = 4, mango = 5, coco = 3, pocionroja = 5, pocionverde = 2, Ammo = 4, barril = 3 },
+		Weights = { Coins = 4, mango = 5, coco = 3, pocionroja = 5, pocionverde = 2, Ammo = 4, barril = 3 } :: { [string]: number },
 		AmmoShare = 0.6, -- parte de una caja de munición de la armería
 	},
 

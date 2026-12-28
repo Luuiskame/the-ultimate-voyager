@@ -571,7 +571,9 @@ function Kit.close(props: { [string]: any }, onClick: () -> ()): TextButton
 		ZIndex = 6,
 		Parent = cross.Button,
 	})
-	reach.Activated:Connect(onClick)
+	reach.Activated:Connect(function()
+		onClick()
+	end)
 	return cross.Button
 end
 
@@ -652,6 +654,25 @@ function Kit.bar(props: { [string]: any }, color: Color3, textSize: number?): Ba
 		end,
 	}
 	return bar
+end
+
+-- La cara de alguien, redonda si `image` lo es. Tarda un poco la primera vez.
+local photos: { [number]: string } = {}
+
+function Kit.photo(userId: number, image: ImageLabel)
+	if photos[userId] then
+		image.Image = photos[userId]
+		return
+	end
+	task.spawn(function()
+		local ok, url = pcall(function()
+			return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+		end)
+		if ok then
+			photos[userId] = url
+			image.Image = url
+		end
+	end)
 end
 
 -- Con mando: deja seleccionado este botón.

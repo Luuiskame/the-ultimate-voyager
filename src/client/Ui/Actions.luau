@@ -28,6 +28,13 @@ function Actions.dash(): (number, boolean)
 	return charges / dash.Charges, charges >= 1
 end
 
+-- Segundos que quedan pegado a una telaraña (0 = suelto).
+function Actions.web(): number
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return math.max(number(root, "WebUntil") - time(), 0)
+end
+
 -- Recarga del poder del arma que llevas en la mano, y cómo se llama.
 function Actions.power(): (number, string)
 	local humanoid = Input.humanoid()

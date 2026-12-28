@@ -9,8 +9,9 @@
 -- Al zarpar se inventa un identificador y se manda con él a toda la tripulación: Roblox crea ese
 -- servidor cuando llega la primera persona y lo cierra solo cuando se va la última.
 --
--- Para ensayar la llegada sin publicar: en Studio, antes de dar Play, pon en Workspace el atributo
--- EnsayoViaje = 2 (o los que sean) y el juego arranca como el mar de una tripulación de ese tamaño.
+-- Para probar sin publicar: en Studio, antes de dar Play, pon en Workspace uno de estos atributos (o los dos).
+--   EmpezarEn = "Volcancito"   el juego arranca ya en esa isla, con el barco amarrado: ni lobby ni travesía.
+--   EnsayoViaje = 2            arranca como el mar de una tripulación de ese tamaño.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +20,7 @@ local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local State = require(script.Parent.State)
 
 export type Role = "Lobby" | "Voyage" | "Both"
@@ -35,9 +37,33 @@ Travel.Role = "Lobby" :: Role
 local trips: { [Player]: Trip } = {}
 local homeVip: string? = nil -- servidor privado del que salió la tripulación, para devolverla ahí
 
+-- Parada en la que empieza la prueba (índice en RouteConfig.Stops). nil = desde el principio, como siempre.
+local function startingStop(): number?
+	local wanted: any = if IS_STUDIO then Workspace:GetAttribute("EmpezarEn") else nil
+	if wanted == nil or wanted == "" then
+		return nil
+	end
+	local function plain(text: any): string
+		return (string.gsub(string.lower(tostring(text)), "%s", ""))
+	end
+	local names: { string } = {}
+	for index, stop in RouteConfig.Stops do
+		if wanted == index or plain(wanted) == plain(stop.Id) or plain(wanted) == plain(stop.Name) then
+			return index
+		end
+		table.insert(names, stop.Id)
+	end
+	warn(`[Pruebas] EmpezarEn = "{wanted}" no es ninguna parada. Valen: {table.concat(names, ", ")}`)
+	return nil
+end
+Travel.StartAt = startingStop()
+
 local function rehearsal(): number
 	local value = if IS_STUDIO then Workspace:GetAttribute("EnsayoViaje") else nil
-	return if type(value) == "number" then math.clamp(math.floor(value), 0, GameConfig.MaxCrew) else 0
+	if type(value) == "number" then
+		return math.clamp(math.floor(value), 0, GameConfig.MaxCrew)
+	end
+	return if Travel.StartAt then 1 else 0
 end
 
 local rehearsalCrew: Manifest = { Crew = {}, Size = GameConfig.MaxCrew }

@@ -37,6 +37,14 @@ function Portrait.set(frame: ViewportFrame, who: string)
 		camera.CFrame = CFrame.lookAt(from, focus)
 		return
 	end
+	if who == StoryConfig.Queen then
+		local model = BossView.queen()
+		model.Parent = frame
+		local focus = Vector3.new(0, 7.4, -1)
+		local from = focus + CFrame.Angles(0, 0.4, 0) * Vector3.new(0, -1.5, -5.4 / tan)
+		camera.CFrame = CFrame.lookAt(from, focus)
+		return
+	end
 	local rig = NpcModels.create(who)
 	local limbs = NpcModels.pose(rig, CFrame.identity, 0, CFrame.identity, CFrame.identity, CFrame.identity)
 	for _, piece in rig.Pieces do

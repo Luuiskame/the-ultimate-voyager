@@ -207,6 +207,9 @@ local function shootingRange(parent: Instance): ({ { Weapon: string, Part: Part 
 	for _, id in WeaponConfig.Order do
 		-- Dos filas al tresbolillo: la de delante deja sitio para tirar.
 		local def = WeaponConfig.Weapons[id]
+		if def.Prize then
+			continue
+		end
 		local index = #pedestals
 		local row, column = index // 6, index % 6
 		local spot = at(100 - row * 11, LAWN + 0.5, z0 - 36 + column * 13 + row * 6.5)

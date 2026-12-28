@@ -4,6 +4,9 @@
 --
 -- Atributos en el casco (PrimaryPart):
 --   Driver (UserId, 0 = nadie) · Throttle · Steer · Boosting · Fuel · FuelMax · SpeedMul · Frozen
+-- Y los de la batalla final, que pone el servidor:
+--   Endless (la caldera no se apaga) · Drag (0 a 1: lo que lo frena quien se le echa encima)
+--   LeashAt y LeashReach (de ahí no sale) · WhirlAt, WhirlReach, WhirlPull y WhirlSpin (el remolino)
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
@@ -90,6 +93,35 @@ function BoatSim.astray(position: Vector3): Vector3
 	return Vector3.new(side, 0, math.min(lane.Back - position.Z, 0))
 end
 
+-- Lo mismo con la zona de la batalla final: el agua no deja salir de ella.
+local function leashed(root: BasePart, position: Vector3): Vector3
+	local center = root:GetAttribute("LeashAt")
+	if typeof(center) ~= "Vector3" then
+		return Vector3.zero
+	end
+	local offset = Vector3.new(center.X - position.X, 0, center.Z - position.Z)
+	local beyond = offset.Magnitude - SimWorld.number(root, "LeashReach", 400)
+	return if beyond > 0 then offset.Unit * beyond else Vector3.zero
+end
+
+-- A qué velocidad corre el agua donde está el barco: solo se mueve en el remolino, más cuanto más cerca del centro.
+local function current(root: BasePart, position: Vector3): Vector3
+	local center = root:GetAttribute("WhirlAt")
+	if typeof(center) ~= "Vector3" then
+		return Vector3.zero
+	end
+	local offset = Vector3.new(center.X - position.X, 0, center.Z - position.Z)
+	local distance = offset.Magnitude
+	local depth = 1 - distance / SimWorld.number(root, "WhirlReach", 1)
+	if depth <= 0 or distance < 1 then
+		return Vector3.zero
+	end
+	local inward = offset / distance
+	local strength = math.min(depth * 5, 1) * (0.35 + 0.65 * depth)
+	return (inward * SimWorld.number(root, "WhirlPull", 0) + inward:Cross(UP) * SimWorld.number(root, "WhirlSpin", 0))
+		* strength
+end
+
 function BoatSim.step(dt: number)
 	local _, root = SimWorld.getBoat()
 	if not root or root.Anchored or not SimWorld.isSimulated(root) then
@@ -103,12 +135,15 @@ function BoatSim.step(dt: number)
 	end
 	local forward = flatLook.Unit
 	local right = Vector3.new(-forward.Z, 0, forward.X)
-	local velocity = root.AssemblyLinearVelocity
+	-- Todo se calcula respecto al agua, y al final se suma lo que corre ella.
+	local flow = current(root, cf.Position)
+	local velocity = root.AssemblyLinearVelocity - flow
 	local speed, drift = velocity:Dot(forward), velocity:Dot(right)
 
 	local hasDriver, throttle, steer, wantsBoost = readDriver(root)
-	local fuel = SimWorld.number(root, "Fuel", 0)
-	local speedMul = SimWorld.number(root, "SpeedMul", 1)
+	local endless = root:GetAttribute("Endless") == true
+	local fuel = if endless then BoatConfig.Fuel.Max else SimWorld.number(root, "Fuel", 0)
+	local speedMul = SimWorld.number(root, "SpeedMul", 1) * (1 - SimWorld.number(root, "Drag", 0))
 	local boosting = hasDriver and wantsBoost and throttle > 0.1 and fuel > 0
 	SimWorld.set(root, "Throttle", throttle)
 	SimWorld.set(root, "Steer", steer)
@@ -132,7 +167,7 @@ function BoatSim.step(dt: number)
 	speed += math.clamp(target - speed, -rate * dt, rate * dt)
 	drift *= math.exp(-HANDLING.SideGrip * dt)
 
-	if fuel > 0 and math.abs(throttle) > 0.05 then
+	if fuel > 0 and not endless and math.abs(throttle) > 0.05 then
 		local use = FUEL.PerSecond * math.abs(throttle) * (if boosting then FUEL.BoostMultiplier else 1)
 		SimWorld.set(root, "Fuel", math.max(fuel - use * dt, 0))
 	end
@@ -156,7 +191,7 @@ function BoatSim.step(dt: number)
 	end
 
 	-- La corriente: cuanto más lejos, menos deja alejarse.
-	local pull = BoatSim.astray(cf.Position)
+	local pull = BoatSim.astray(cf.Position) + leashed(root, cf.Position)
 	if pull.Magnitude > 0.01 then
 		local inward = pull.Unit
 		local grip = math.min(pull.Magnitude / 80, 1)
@@ -193,7 +228,7 @@ function BoatSim.step(dt: number)
 	local now = time()
 	local floatY = RouteConfig.WaterLevel + BoatConfig.RideHeight + math.sin(now * 1.25) * 0.28
 	local rise = math.clamp((floatY - cf.Position.Y) * 6, -30, 30)
-	root.AssemblyLinearVelocity = planar + UP * rise
+	root.AssemblyLinearVelocity = planar + flow + UP * rise
 
 	local cruise = math.clamp(speed / HANDLING.MaxSpeed, 0, 1.4)
 	-- Poco ángulo: con 65 studs de media eslora, un grado ya son más de un stud en la punta.

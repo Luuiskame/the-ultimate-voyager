@@ -39,7 +39,8 @@ function World.waitFor(stopId: string): Islands.Refs
 end
 
 -- La ruta entera. Se puede pedir varias veces: solo se construye la primera.
-function World.route()
+-- `first` = parada que corre prisa (pruebas que empiezan ahí).
+function World.route(first: number?)
 	if routeStarted then
 		return
 	end
@@ -47,7 +48,11 @@ function World.route()
 	local map = folder(GameConfig.Folders.Map)
 	local sea = RouteConfig.Sea.Route
 	TerrainBuilder.sea(map, sea.Min, sea.Max)
-	for _, stop in RouteConfig.Stops do
+	local order = table.clone(RouteConfig.Stops)
+	if first then
+		table.insert(order, 1, table.remove(order, first) :: RouteConfig.Stop)
+	end
+	for _, stop in order do
 		local refs = Islands.build(stop, map)
 		World.Stops[stop.Id] = refs
 		FarModel.build(stop, refs.Folder)
@@ -62,7 +67,7 @@ local function lobby()
 end
 
 -- "Lobby" | "Voyage" | "Both" (server/Services/Travel)
-function World.start(role: string)
+function World.start(role: string, first: number?)
 	folder(GameConfig.Folders.Boats)
 	BoatModel.setupCollisions()
 	TerrainBuilder.style()
@@ -70,7 +75,7 @@ function World.start(role: string)
 		lobby()
 	end
 	if role ~= "Lobby" then
-		task.spawn(World.route)
+		task.spawn(World.route, first)
 	end
 	if role == "Both" then
 		local gap = RouteConfig.Sea.Between

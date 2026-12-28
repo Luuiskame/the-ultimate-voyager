@@ -65,10 +65,15 @@ local function free(): boolean
 	return player:GetAttribute("Owner") == true
 end
 
+-- Qué puerto es (1, 2 o 3).
+local function port(): number
+	return (shared.Parent :: Instance):GetAttribute("Checkpoint") :: number? or 0
+end
+
 -- ¿Se enseña hoy? Las armas, desde el puerto que les toca; la munición, solo de las armas que se llevan.
 local function onSale(item: Item): boolean
 	if item.Kind == "Weapon" then
-		return (item.Checkpoint or 0) <= ((shared.Parent :: Instance):GetAttribute("Checkpoint") :: number? or 0)
+		return (item.Checkpoint or 0) <= port()
 	elseif item.Kind == "Ammo" then
 		return player:GetAttribute("FreeAmmo") ~= true and Input.owns(WeaponConfig.Weapons[item.Weapon :: string].Slot)
 	end
@@ -289,19 +294,26 @@ local function open(shopId: string)
 		end
 	end
 	cards = {}
-	local later = 0
-	for index, item in shop.Items do
-		if onSale(item) then
-			table.insert(cards, card(item, index))
-		elseif item.Kind == "Weapon" then
-			later += 1
+	local later, last = 0, 0 -- armas que aún no se venden, y en qué puerto acaban
+	local earlier: { Item } = {} -- armas de puertos anteriores: al final, detrás de lo nuevo y de la munición
+	for _, item in shop.Items do
+		if not onSale(item) then
+			later += if item.Kind == "Weapon" then 1 else 0
+			last = math.max(last, item.Checkpoint or 0)
+		elseif item.Kind == "Weapon" and (item.Checkpoint or 0) < port() then
+			table.insert(earlier, item)
+		else
+			table.insert(cards, card(item, #cards + 1))
 		end
+	end
+	for _, item in earlier do
+		table.insert(cards, card(item, #cards + 1))
 	end
 	if later > 0 then
 		label({
 			LayoutOrder = 999,
 			Size = UDim2.new(1, -10, 0, 30),
-			Text = `En los próximos puertos hay {later} armas más`,
+			Text = `{if last > port() + 1 then "En los próximos puertos" else "En el próximo puerto"} hay {later} armas más`,
 			TextSize = 16,
 			TextColor3 = C.Muted,
 			TextXAlignment = Enum.TextXAlignment.Center,

@@ -112,13 +112,12 @@ function Kit.tree(parent: Instance, base: Vector3, rng: Random, scale: number?):
 	local trunk = CFrame.new(base - UP * 3) * A(0, rng:NextNumber(0, TAU), 0) * A(rng:NextNumber(-0.05, 0.05), 0, 0)
 	Build.post(model, 2.6 * s, 41 * s, trunk, rgb(90, 74, 64), TIMBER)
 	local crown = trunk * CFrame.new(0, 42 * s, 0)
-	for index, leaf in
-		{
-			{ At = Vector3.new(0, 0, 0), Size = Vector3.new(25, 14, 23) },
-			{ At = Vector3.new(9, -6, 5), Size = Vector3.new(18, 10, 17) },
-			{ At = Vector3.new(-9, -4, -6), Size = Vector3.new(17, 11, 19) },
-		}
-	do
+	local crowns: { { At: Vector3, Size: Vector3 } } = {
+		{ At = Vector3.new(0, 0, 0), Size = Vector3.new(25, 14, 23) },
+		{ At = Vector3.new(9, -6, 5), Size = Vector3.new(18, 10, 17) },
+		{ At = Vector3.new(-9, -4, -6), Size = Vector3.new(17, 11, 19) },
+	}
+	for index, leaf in crowns do
 		local turn = A(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, TAU), rng:NextNumber(-0.25, 0.25))
 		Build.part(model, leaf.Size * s, crown * CFrame.new(leaf.At * s) * turn, pick(greens, rng), {
 			Material = M.LeafyGrass,
@@ -1405,6 +1404,32 @@ function Kit.bigMushroom(parent: Instance, base: Vector3, scale: number, color: 
 			C.White,
 			SOFT
 		)
+	end
+	return model
+end
+
+-- Telarañas ----------------------------------------------------------------------------------------
+
+local SILK = rgb(196, 200, 206)
+
+-- Telaraña: tres hilos que se cruzan y dos anillos de seis lados (15 piezas). `at` = su centro, de cara a
+-- Z. Es solo adorno: ni choca, ni para los tiros, ni estorba a la cámara. `rings` = más anillos en las grandes.
+function Kit.web(parent: Instance, at: CFrame, radius: number, rings: number?): Model
+	local model = Build.model(parent, "Telarana")
+	local thick = math.clamp(radius * 0.022, 0.22, 0.55)
+	local silk = { Material = M.SmoothPlastic, CanCollide = false, CastShadow = false } :: Build.Options
+	for index = 0, 2 do
+		local thread = at * A(0, 0, index / 6 * TAU)
+		Build.part(model, Vector3.new(radius * 2, thick, thick), thread, SILK, silk)
+	end
+	local count = rings or 2
+	for ring = 1, count do
+		-- En un hexágono, cada lado mide lo mismo que del centro a la esquina.
+		local side = radius * (0.2 + 0.62 * ring / count)
+		for index = 0, 5 do
+			local middle = at * A(0, 0, index / 6 * TAU) * CFrame.new(0, side * 0.866, 0)
+			Build.part(model, Vector3.new(side, thick * 0.8, thick * 0.8), middle, SILK, silk)
+		end
 	end
 	return model
 end

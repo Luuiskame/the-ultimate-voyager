@@ -70,7 +70,7 @@ local function give(part: Part)
 		list = {}
 		spare[part.Shape] = list
 	end
-	if #list > 90 then
+	if #list > 300 then -- un remolino o tres olas a la vez piden más de cien bloques de golpe
 		part:Destroy()
 	else
 		table.insert(list, part)
@@ -93,6 +93,7 @@ type Template = {
 	Acceleration: Vector3?,
 	Drag: number?,
 	Glow: number?,
+	Lit: number?, -- cuánto le afecta la luz que haya (de 0 a 1)
 	Spin: number?,
 	Squash: NumberSequence?,
 }
@@ -142,7 +143,8 @@ local Templates: { [string]: Template } = {
 		Spread = 38,
 		Acceleration = Vector3.new(0, -52, 0),
 		Drag = 0.6,
-		Glow = 0.25,
+		Glow = 0.12,
+		Lit = 0.8,
 		Spin = 40,
 	},
 	Spark = {
@@ -181,6 +183,19 @@ local Templates: { [string]: Template } = {
 		Glow = 0.8,
 		Spin = 120,
 	},
+	Flame = { -- lengüetas que suben de la hoja de una espada
+		Texture = FIRE,
+		Size = NumberSequence.new(1.05, 0.1),
+		Transparency = fade(0.1, 0.35),
+		Color = ColorSequence.new(rgb(255, 214, 110), rgb(255, 84, 26)),
+		Lifetime = NumberRange.new(0.2, 0.46),
+		Speed = NumberRange.new(0.4, 1.6),
+		Spread = 60,
+		Acceleration = Vector3.new(0, 15, 0),
+		Drag = 1,
+		Glow = 0.85,
+		Spin = 160,
+	},
 	Heart = {
 		Texture = SPARK,
 		Size = NumberSequence.new(1.6, 0.4),
@@ -213,14 +228,14 @@ local function newEmitter(template: Template, parent: Instance): ParticleEmitter
 	emitter.Acceleration = template.Acceleration or Vector3.zero
 	emitter.Drag = template.Drag or 0
 	emitter.LightEmission = template.Glow or 0
-	emitter.LightInfluence = if template.Glow then 0 else 0.4
+	emitter.LightInfluence = template.Lit or (if template.Glow then 0 else 0.4)
 	emitter.Rotation = NumberRange.new(0, 360)
 	emitter.RotSpeed = NumberRange.new(-(template.Spin or 0), template.Spin or 0)
 	emitter.Parent = parent
 	return emitter
 end
 
--- Emisor continuo colgado de un attachment (humo de la chimenea, estelas...).
+-- Emisor continuo colgado de un attachment o de una pieza entera (humo de la chimenea, estelas, llamas...).
 function Fx.stream(kind: string, parent: Instance, rate: number, color: Color3?): ParticleEmitter
 	local emitter = newEmitter(Templates[kind], parent)
 	emitter.Rate = rate
@@ -809,10 +824,113 @@ function Fx.jet(from: Vector3, direction: Vector3, length: number, width: number
 	end)
 end
 
--- style: "Fire" | "Shock" | "Blast" | "Slam" | "Mine"
+-- Láser del casco: cruza de golpe, vibra y se apaga. Deja chispas por el suelo.
+function Fx.laser(from: Vector3, to: Vector3, width: number, duration: number)
+	local core = take(Enum.PartType.Cylinder, rgb(255, 150, 120), Enum.Material.Neon, 0)
+	local shell = take(Enum.PartType.Cylinder, rgb(150, 14, 10), Enum.Material.Neon, 0.35)
+	local length = (to - from).Magnitude
+	local base = CFrame.lookAt(from, to) * CFrame.Angles(0, math.pi / 2, 0)
+	local age, spark = 0, 0
+	Fx.run(function(dt)
+		age += dt
+		spark += dt
+		local reach = length * math.min(age / 0.07, 1)
+		local gone = math.clamp((age - duration) / 0.18, 0, 1)
+		local thick = width * (0.52 + math.sin(age * 90) * 0.06) * (1 - gone) + 0.05
+		local frame = base * CFrame.new(reach / 2, 0, 0)
+		core.Size = Vector3.new(reach, thick * 0.45, thick * 0.45)
+		shell.Size = Vector3.new(reach, thick, thick)
+		core.CFrame, shell.CFrame = frame, frame
+		shell.Transparency = 0.35 + gone * 0.65
+		if spark > 0.04 and gone == 0 then
+			spark = 0
+			local point = from:Lerp(to, math.random())
+			Fx.emit("Spark", Vector3.new(point.X, to.Y - 1.6, point.Z), 3, rgb(255, 110, 70))
+		end
+		if gone >= 1 then
+			give(core)
+			give(shell)
+			return true
+		end
+		return nil
+	end)
+end
+
+-- Telaraña que se abre en el suelo y se deshace.
+function Fx.web(position: Vector3, radius: number, duration: number)
+	local floor = CFrame.new(position + UP * 0.35) * CFrame.Angles(0, math.random() * TAU, 0)
+	local function corner(index: number, share: number): Vector3
+		local angle = index / 6 * TAU
+		return Vector3.new(math.cos(angle), 0, math.sin(angle)) * share
+	end
+	type Strand = { Part: Part, From: Vector3, To: Vector3 }
+	local strands: { Strand } = {}
+	local function strand(from: Vector3, to: Vector3)
+		local part = take(Enum.PartType.Block, rgb(206, 210, 216), Enum.Material.SmoothPlastic, 0)
+		table.insert(strands, { Part = part, From = from, To = to })
+	end
+	for index = 1, 6 do
+		if index <= 3 then
+			strand(corner(index, 1), corner(index + 3, 1))
+		end
+		strand(corner(index, 0.45), corner(index + 1, 0.45))
+		strand(corner(index, 0.85), corner(index + 1, 0.85))
+	end
+	local age = 0
+	Fx.run(function(dt)
+		age += dt
+		local t = math.min(age / duration, 1)
+		local reach = radius * easeOut(math.min(age / 0.16, 1))
+		for _, entry in strands do
+			local from, to = floor * (entry.From * reach), floor * (entry.To * reach)
+			entry.Part.Size = Vector3.new(0.24, 0.12, math.max((to - from).Magnitude, 0.05))
+			entry.Part.CFrame = CFrame.lookAt((from + to) / 2, to)
+			entry.Part.Transparency = math.clamp((t - 0.6) / 0.4, 0, 1)
+		end
+		if t >= 1 then
+			for _, entry in strands do
+				give(entry.Part)
+			end
+			return true
+		end
+		return nil
+	end)
+	Fx.emit("Smoke", position + UP, 5, nil, radius / 9)
+end
+
+-- style: "Fire" | "Shock" | "Blast" | "Slam" | "Mine" | "Blaze" | "Hail"
 function Fx.explosion(position: Vector3, radius: number, style: string)
 	local floor = groundUnder(position)
 	local wet = floor == nil and position.Y < 3
+	if style == "Blaze" then
+		-- La espada de fuego lo hace en cada combo: una corona de llamas, sin nada que tape la vista
+		Fx.sphere(position, radius * 0.1, radius * 0.3, rgb(196, 78, 16), 0.2, 0.55)
+		for index = 1, 8 do
+			local angle = index / 8 * TAU
+			local spot = position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius * 0.6
+			Fx.emit("Flame", spot, 4, nil, radius / 9)
+		end
+		Fx.emit("Spark", position, 12, nil, radius / 9)
+		local low = Vector3.new(position.X, (floor or 0) + 0.5, position.Z)
+		Fx.ring(low, radius * 0.2, radius, rgb(255, 104, 28), 0.34, 2)
+		Audio.play("Explosion", position, 0.55, 1.3)
+		CameraController.shakeFrom(position, 0.3, radius * 4)
+		return
+	elseif style == "Hail" then
+		-- El granizo cae de once en once: cada piedra, poca cosa
+		local ice = rgb(176, 214, 230)
+		Fx.sphere(position, radius * 0.2, radius * 0.75, rgb(206, 232, 244), 0.18, 0.25)
+		Fx.emit("Spark", position, 8, ice, radius / 9)
+		Fx.ring(Vector3.new(position.X, (floor or 0) + 0.5, position.Z), radius * 0.2, radius * 1.15, ice, 0.32, 2)
+		Fx.bits(
+			position,
+			4,
+			{ Colors = { ice, rgb(214, 232, 240) }, Speed = radius * 2, Up = 26, Size = 0.9, Life = 0.6, Floor = floor }
+		)
+		Audio.play("Cristal", position, 0.5, 1.2 + math.random() * 0.3)
+		CameraController.shakeFrom(position, 0.22, radius * 5)
+		return
+	end
 	local main, second = rgb(255, 205, 90), rgb(255, 120, 60)
 	if style == "Shock" then
 		main, second = rgb(255, 190, 240), rgb(190, 130, 255)
@@ -909,7 +1027,12 @@ end
 function Fx.start()
 	RunService:BindToRenderStep("Efectos", Enum.RenderPriority.Last.Value, function(dt)
 		for index = #running, 1, -1 do
-			if running[index](dt) then
+			-- Si uno falla, se quita: los demás tienen que seguir
+			local ok, over = pcall(running[index], dt)
+			if not ok then
+				warn(`[Efectos] {over}`)
+			end
+			if over then
 				running[index] = running[#running]
 				table.remove(running)
 			end

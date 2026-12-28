@@ -180,7 +180,7 @@ people.Tomasa = {
 		Boots = rgb(66, 48, 38),
 		Arms = { turn(0.95, 0, 0.42), turn(0.95, 0, -0.42) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(66, 44, 36))
 		hair(add, rgb(82, 54, 42), 1.1)
@@ -206,7 +206,7 @@ people["Abuela Marea"] = {
 		Boots = rgb(58, 46, 42),
 		Arms = { turn(0.5, 0, 0.3), turn(0.95, 0, -0.12) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add, "Risueños")
 		brows(add, rgb(214, 212, 206), -0.12)
 		hair(add, rgb(206, 204, 198), 1)
@@ -241,7 +241,7 @@ people["Farero Lucio"] = {
 		Wide = 1.12,
 		Arms = { turn(0.15, 0, -0.06), turn(1.25, 0, -0.1) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(150, 142, 132), 0.1)
 		beard(add, rgb(166, 158, 146), 0.7)
@@ -273,7 +273,7 @@ people.Lola = {
 		Boots = rgb(96, 66, 46),
 		Arms = { turn(0.7, 0, 0.3), turn(1.1, 0, -0.2) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, INK)
 		hair(add, rgb(46, 34, 34), 1.9)
@@ -297,7 +297,7 @@ people.Beto = {
 		Wide = 1.14,
 		Arms = { turn(0.3, 0, -0.14), turn(0.9, 0, -0.2) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(60, 44, 36))
 		mustache(add, rgb(60, 44, 36))
@@ -329,7 +329,7 @@ people.Margarita = {
 		Boots = rgb(86, 62, 46),
 		Arms = { turn(1.05, 0, 0.34), turn(1.05, 0, -0.34) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add, "Risueños")
 		brows(add, rgb(132, 82, 50))
 		hair(add, rgb(150, 92, 54), 1.5)
@@ -359,7 +359,7 @@ people["Doña Pólvora"] = {
 		Mouth = "Seria",
 		Arms = { turn(0.55, 0, 0.5), turn(0.55, 0, -0.5) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(52, 48, 50), 0.22)
 		hair(add, rgb(60, 54, 56), 1.3)
@@ -394,7 +394,7 @@ people["Doc Manguito"] = {
 		Boots = rgb(52, 44, 42),
 		Arms = { turn(0.1, 0, -0.08), turn(1.2, 0, -0.25) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(196, 192, 186), -0.1)
 		mustache(add, rgb(206, 202, 196))
@@ -424,7 +424,7 @@ people.Tortugo = {
 		Wide = 1.16,
 		Arms = { turn(0.6, 0, 0.36), turn(1, 0, -0.3) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add, "Risueños")
 		brows(add, rgb(120, 112, 100), -0.18)
 		glasses(add, rgb(120, 84, 50))
@@ -464,7 +464,7 @@ people["Capitana Tuerca"] = {
 		Mouth = "Seria",
 		Arms = { turn(0.05, 0, -0.16), turn(1, 0, -0.1) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(138, 62, 40), 0.14)
 		hair(add, rgb(150, 70, 44), 1.8)
@@ -499,7 +499,7 @@ people["Pepe Pipeta"] = {
 		Boots = rgb(52, 44, 42),
 		Arms = { turn(0.2, 0, -0.1), turn(1.1, 0, -0.1) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(70, 50, 38))
 		add("Cabeza", v3(1.36, 0.5, 0.6), at(0, 0.24, 0.42), rgb(70, 50, 38), CLOTH)
@@ -529,7 +529,7 @@ people.Nube = {
 		Arms = { turn(0.05, 0, -0.1), turn(0.1, 0, 0.1) },
 		Waves = true,
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add, "Risueños")
 		brows(add, INK)
 		-- Pelo afro, con pañuelo
@@ -552,7 +552,7 @@ people.Chuy = {
 		Boots = rgb(112, 80, 56),
 		Arms = { turn(1.1, 0, 0.3), turn(1.1, 0, -0.3) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, INK)
 		add("Cabeza", v3(1.36, 0.6, 0.7), at(0, 0.24, 0.38), rgb(48, 38, 36), CLOTH)
@@ -575,7 +575,7 @@ people.Perla = {
 		Boots = rgb(66, 52, 58),
 		Arms = { turn(0.7, 0, 0.6), turn(0.7, 0, -0.6) },
 	},
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, rgb(196, 164, 104))
 		hair(add, rgb(202, 172, 112), 1.7)
@@ -598,7 +598,7 @@ people.Perla = {
 -- Quien aún no tiene su propio aspecto.
 local plain: Person = {
 	Base = { Skin = TAN, Top = rgb(98, 112, 122), Legs = rgb(66, 66, 78), Boots = rgb(56, 46, 42) },
-	Dress = function(add)
+	Dress = function(add: Add)
 		eyes(add)
 		brows(add, INK)
 		hair(add, rgb(70, 52, 44), 0.9)

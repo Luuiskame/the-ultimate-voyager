@@ -14,6 +14,7 @@ local RELIABLE = {
 	"ShopBuy",
 	"ItemAction", -- usar, ordenar y soltar cosas de la bolsa
 	"LobbyShopTry", -- solo en Studio: probar un objeto de pago sin haberlo creado todavía
+	"GiftAction", -- quien creó el juego regala un arma o la retira
 	"VoyageAction", -- volver al lobby, saltar diálogo...
 	-- servidor -> cliente
 	"MonsterEvent", -- ataques, golpes y muertes de bichos
@@ -25,6 +26,7 @@ local RELIABLE = {
 	"Reward",
 	"ShopOpen",
 	"ShopResult",
+	"GiftResult",
 	"LookAt", -- orienta la cámara al aparecer
 }
 local UNRELIABLE = {

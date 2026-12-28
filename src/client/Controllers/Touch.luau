@@ -105,6 +105,9 @@ local function stepRings()
 	local dash, ready = Actions.dash()
 	buttons.Dash.Ring(dash)
 	Icons.tint(buttons.Dash.Icon, if ready then Kit.Colors.White else DIM)
+	-- Pegado a una telaraña, late: es lo que te suelta.
+	local beat = if ready and Actions.web() > 0 then 0.6 + math.sin(os.clock() * 12) * 0.4 else 0
+	buttons.Dash.Button.BackgroundColor3 = Kit.Colors.Ink:Lerp(Kit.Colors.Orange, beat)
 	local power = Actions.power()
 	buttons.Poder.Ring(power)
 	Icons.tint(buttons.Poder.Icon, if power >= 1 then Kit.Colors.White else DIM)

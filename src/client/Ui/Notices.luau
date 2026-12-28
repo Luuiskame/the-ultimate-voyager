@@ -1,19 +1,24 @@
 --!strict
--- Mensajes que aparecen y se van: avisos, títulos de isla, recompensas, cuenta atrás y el final.
+-- Mensajes que aparecen y se van: avisos, títulos de isla, recompensas y cuenta atrás.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local GiftConfig = require(ReplicatedStorage.Shared.Config.GiftConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
+local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Fx = require(script.Parent.Parent.View.Fx)
+local Actions = require(script.Parent.Actions)
 local CombatText = require(script.Parent.CombatText)
 local Hud = require(script.Parent.Hud)
+local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
+local TravelUi = require(script.Parent.TravelUi)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
 local player = Players.LocalPlayer
@@ -22,12 +27,15 @@ local make, label = Kit.make, Kit.label
 
 local Notices = {}
 local screen: ScreenGui
+local front: ScreenGui -- por encima de los menús: solo para los regalos
 local toasts: Frame
 local titleToken = 0
 local titleHolder: Frame
 local titleText: TextLabel
 local subtitleText: TextLabel
 local titleScale: UIScale
+local tipText: TextLabel
+local tipAt, toastsAt = 0, 0 -- a qué altura van el consejo y los avisos
 
 -- Color de la letra; el fondo es siempre la misma franja oscura.
 local STYLES: { [string]: Color3 } = {
@@ -130,7 +138,39 @@ local function title(text: string, subtitle: string?)
 	end)
 end
 
+-- Consejo corto en plena pelea ("¡Salta las ondas!"): grande, arriba y poco rato.
+local tipToken = 0
+local function tip(text: string)
+	tipToken += 1
+	local mine = tipToken
+	local size = 40
+	tipText.Text = text
+	tipText.TextSize = size * 0.5
+	tipText.TextTransparency = 0
+	tipText.Visible = true
+	Kit.tween(tipText, 0.25, { TextSize = size }, Enum.EasingStyle.Back)
+	Audio.play("Objetivo", nil, 0.45, 1.5)
+	task.delay(1.5, function()
+		if tipToken == mine then
+			tipText.Visible = false
+		end
+	end)
+end
+
 local function build()
+	tipText = label({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.22),
+		Size = UDim2.fromOffset(700, 50),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 40,
+		TextColor3 = C.Yellow,
+		FontFace = Kit.NumberFont,
+		Outline = 3,
+		Visible = false,
+		Parent = screen,
+	})
+	Kit.scaled(tipText)
 	toasts = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 122),
@@ -174,16 +214,14 @@ local function chest(): Vector3?
 	return if root then root.Position else nil
 end
 
-local function weaponCard(id: string)
-	local def = WeaponConfig.Weapons[id]
-	if not def then
-		return
-	end
+-- Tarjeta con el retrato de un arma y, a su derecha, unas filas: texto, tamaño, color, a qué altura, cuánto ocupa, letra y
+-- hacia dónde se pega (arriba, si no se dice).
+local function weaponCard(id: string, parent: ScreenGui, seconds: number, rows: { { any } }): Frame
 	local card = Kit.panel({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.36),
 		Size = UDim2.fromOffset(520, 176),
-		Parent = screen,
+		Parent = parent,
 	})
 	local fit = Kit.scaled(card)
 	WeaponIcon.create(id, {
@@ -191,12 +229,6 @@ local function weaponCard(id: string)
 		Size = UDim2.fromOffset(190, 148),
 		Parent = card,
 	})
-	local rows: { { any } } = {
-		{ "NUEVA ARMA", 14, C.Yellow, 16, 22 },
-		{ def.Name, 36, C.White, 34, 46, Kit.NumberFont },
-		{ def.Tagline, 18, C.White, 82, 40, Kit.BodyFont },
-		{ `<b>{def.Alt.Name}:</b> {def.Alt.Text}`, 17, C.Muted, 124, 40, Kit.BodyFont },
-	}
 	for _, row in rows do
 		label({
 			Position = UDim2.fromOffset(206, row[4]),
@@ -206,7 +238,7 @@ local function weaponCard(id: string)
 			TextColor3 = row[3],
 			FontFace = row[6] or Kit.Font,
 			TextWrapped = true,
-			TextYAlignment = Enum.TextYAlignment.Top,
+			TextYAlignment = row[7] or Enum.TextYAlignment.Top,
 			Parent = card,
 		})
 	end
@@ -214,10 +246,25 @@ local function weaponCard(id: string)
 	fit.Scale = goal * 0.3
 	Kit.tween(fit, 0.45, { Scale = goal }, Enum.EasingStyle.Back)
 	Audio.play("Fiesta")
-	task.delay(4.6, function()
+	task.delay(seconds, function()
 		Kit.tween(fit, 0.25, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 		task.wait(0.25)
 		card:Destroy()
+	end)
+	return card
+end
+
+-- A la mano. El arma llega un instante después que el aviso.
+local function draw(id: string)
+	local slot = WeaponConfig.Weapons[id].Slot
+	task.spawn(function()
+		for _ = 1, 20 do
+			if Input.owns(slot) then
+				Input.selectSlot(slot)
+				return
+			end
+			task.wait(0.1)
+		end
 	end)
 end
 
@@ -237,18 +284,46 @@ function reward.Coins(amount: number, at: Vector3?)
 end
 
 function reward.Weapon(id: string)
-	weaponCard(id)
 	local def = WeaponConfig.Weapons[id]
-	-- El arma llega un instante después que el aviso.
-	task.spawn(function()
-		for _ = 1, 20 do
-			if Input.owns(def.Slot) then
-				Input.selectSlot(def.Slot)
-				return
-			end
-			task.wait(0.1)
+	weaponCard(id, screen, 4.6, {
+		{ "NUEVA ARMA", 14, C.Yellow, 16, 22 },
+		{ def.Name, 36, C.White, 34, 46, Kit.NumberFont },
+		{ def.Tagline, 18, C.White, 82, 40, Kit.BodyFont },
+		{ `<b>{def.Alt.Name}:</b> {def.Alt.Text}`, 17, C.Muted, 124, 40, Kit.BodyFont },
+	})
+	draw(id)
+end
+
+-- Regalo de quien creó el juego (server/Services/Gifts). Que no se pierda: van de uno en uno, por encima de los menús, y
+-- esperan a que se levante la cortina de viaje o termine la escena.
+local GIFT_TIME = 6
+local gifts: { { string } } = {}
+local unwrapping = false
+
+function reward.Gift(id: string, from: string, how: string)
+	draw(id)
+	table.insert(gifts, { id, from, how })
+	if unwrapping then
+		return
+	end
+	unwrapping = true
+	while gifts[1] do
+		while TravelUi.isUp() or CameraController.Scene > 0 do
+			task.wait(0.2)
 		end
-	end)
+		local gift = table.remove(gifts, 1) :: { string }
+		local words = GiftConfig.message(gift[2], WeaponConfig.Weapons[gift[1]].Name, gift[3])
+		local card = weaponCard(gift[1], front, GIFT_TIME, {
+			{ words[1], 20, C.White, 12, 44, Kit.BodyFont, Enum.TextYAlignment.Bottom },
+			{ words[2], 36, C.Yellow, 60, 44, Kit.NumberFont },
+			{ words[3], 21, C.White, 110, 52, Kit.BodyFont },
+		})
+		card.BackgroundTransparency = 0.04 -- debajo puede haber un menú
+		card.AnchorPoint, card.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.5, -16) -- justo encima de la mira
+		Icons.tint(Icons.create("Gift", 34, { Position = UDim2.fromOffset(30, 30), Parent = card }), C.Yellow)
+		task.wait(GIFT_TIME + 0.4)
+	end
+	unwrapping = false
 end
 
 function reward.Equip(slot: number)
@@ -273,6 +348,17 @@ function reward.Healed(amount: number, id: string?)
 	Audio.play("Curar", nil, 1, if regen then 0.8 else 1)
 end
 
+-- Corazón de jefe: más vida máxima lo que queda de viaje.
+function reward.Heart(amount: number, at: Vector3?)
+	local from = at or chest()
+	if from then
+		Fx.emit("Heart", from + Vector3.new(0, 4, 0), 18, nil, 2)
+		CombatText.show(from + Vector3.new(0, 7, 0), `+{amount} de vida máxima`, C.Green, 32, 2)
+	end
+	toast(`<b>¡Corazón de jefe!</b> +{amount} de vida máxima hasta el final del viaje`, "Good")
+	Audio.play("Curar", nil, 1.2, 0.8)
+end
+
 function reward.Item(id: string, at: Vector3?, count: number?)
 	local position = at or chest()
 	local item = ItemConfig.Items[id]
@@ -293,7 +379,7 @@ function reward.Ammo(weaponId: string, at: Vector3?)
 	Audio.play("Recarga", nil, 0.8, 1.3)
 end
 
--- Caído, a la deriva y final -------------------------------------------------------------------------
+-- Caído, a la deriva, atrapado y final ---------------------------------------------------------------
 
 local overlay: Frame
 local overlayTitle: TextLabel
@@ -331,7 +417,25 @@ local function stepOverlay(state: Instance)
 	local respawnAt = player:GetAttribute("RespawnAt")
 	local rescue = player:GetAttribute("Rescue")
 	local humanoid = Input.humanoid()
-	if type(respawnAt) == "number" then
+	local web = if humanoid and humanoid.Health > 0 then Actions.web() else 0
+	-- Pegado a una telaraña se puede disparar: el cartel sube para no tapar la mira, justo debajo de la barra de
+	-- la jefa.
+	overlay.AnchorPoint = Vector2.new(0.5, if web > 0 then 0 else 0.5)
+	overlay.Position = if web > 0 then UDim2.new(0.5, 0, 0, Hud.topEdge()) else UDim2.fromScale(0.5, 0.42)
+	overlayTitle.TextSize = if web > 0 then 38 else 58
+	overlayTitle.Size = UDim2.new(1, 0, 0, if web > 0 then 38 else 70)
+	overlayText.Position = UDim2.fromOffset(0, if web > 0 then 38 else 74)
+	if web > 0 then
+		local _, ready = Actions.dash()
+		overlay.Visible = true
+		overlayTitle.Text = "¡Telaraña!"
+		overlayTitle.TextColor3 = C.White
+		overlayText.Text = if not ready
+			then `Se rompe en {math.ceil(web)}...`
+			elseif Input.isTouch() then "Toca DASH para soltarte"
+			elseif Input.isGamepad() then "B: suéltate con el dash"
+			else "Q: suéltate con el dash"
+	elseif type(respawnAt) == "number" then
 		local left = math.max(respawnAt - Workspace:GetServerTimeNow(), 0)
 		overlay.Visible = true
 		overlayTitle.Text = "¡Al agua!"
@@ -352,102 +456,20 @@ local function stepOverlay(state: Instance)
 	end
 end
 
-local ending: Frame? = nil
-local veil: ScreenGui? = nil -- velo de niebla detrás de la tarjeta final
-
-local function finale(show: boolean)
-	if not show then
-		if veil then
-			veil:Destroy()
-			veil = nil
-		end
-		if ending then
-			ending:Destroy()
-			ending = nil
-			Input.setMenu("Final", false)
-		end
-	elseif not ending and player:GetAttribute("InVoyage") == true then
-		if not veil then
-			local cover = Kit.screen("Velo", 5, true)
-			local fog = make("Frame", {
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = Color3.fromRGB(196, 206, 216),
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				Parent = cover,
-			})
-			Kit.tween(fog, 5, { BackgroundTransparency = 0.25 })
-			veil = cover
-		end
-		task.delay(3.5, function()
-			local state = ReplicatedStorage:FindFirstChild("State")
-			if ending or not state or state:GetAttribute("Phase") ~= "End" then
-				return
-			end
-			local card = Kit.panel({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(640, 330),
-				Parent = screen,
-			})
-			ending = card
-			local fit = Kit.scaled(card)
-			local rows: { { any } } = {
-				{ "CONTINUARÁ...", 64, C.White, 34, 80, Kit.NumberFont },
-				{ "Más allá de la niebla no hay mapas.", 22, C.White, 126, 60 },
-				{
-					"El Tragamares sigue ahí abajo, con la luz del faro en la panza.",
-					20,
-					C.Muted,
-					190,
-					50,
-					Kit.BodyFont,
-				},
-			}
-			for _, row in rows do
-				label({
-					Position = UDim2.fromOffset(30, row[4]),
-					Size = UDim2.new(1, -60, 0, row[5]),
-					Text = row[1],
-					TextSize = row[2],
-					TextColor3 = row[3],
-					FontFace = row[6] or Kit.Font,
-					TextWrapped = true,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					Outline = 2,
-					Parent = card,
-				})
-			end
-			local back = Kit.button({
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.new(0.5, 0, 1, -22),
-				Size = UDim2.fromOffset(280, 54),
-				Text = "Volver al puerto",
-				Parent = card,
-			}, function()
-				Net.event("VoyageAction"):FireServer("Leave")
-			end)
-			local goal = Kit.baseScale(fit)
-			fit.Scale = goal * 0.3
-			Kit.tween(fit, 0.5, { Scale = goal }, Enum.EasingStyle.Back)
-			Input.setMenu("Final", true)
-			Kit.focus(back)
-			Audio.play("Fiesta")
-		end)
-	end
-end
-
 function Notices.show(text: string, style: string?)
 	toast(text, style or "Info")
 end
 
 function Notices.start()
 	screen = Kit.screen("Avisos", 20)
+	front = Kit.screen("Regalo", 45, true)
 	build()
 	buildOverlay()
 	Net.event("Notice").OnClientEvent:Connect(function(text: string, style: string, subtitle: string?)
 		if style == "Title" then
 			title(text, subtitle)
+		elseif style == "Tip" then
+			tip(text)
 		else
 			toast(text, style)
 		end
@@ -459,18 +481,27 @@ function Notices.start()
 		end
 	end)
 	local state = ReplicatedStorage:WaitForChild("State")
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		stepOverlay(state)
-		toasts.Position = UDim2.new(0.5, 0, 0, Hud.topEdge())
-	end)
-	local function phase()
-		finale(state:GetAttribute("Phase") == "End")
-	end
-	state:GetAttributeChangedSignal("Phase"):Connect(phase)
-	player:GetAttributeChangedSignal("InVoyage"):Connect(function()
-		if player:GetAttribute("InVoyage") ~= true then
-			finale(false)
+		local top = Hud.topEdge()
+		local free = top
+		if titleHolder.Visible then
+			free =
+				math.max(top, titleHolder.AbsolutePosition.Y + titleHolder.AbsoluteSize.Y - screen.AbsolutePosition.Y)
+			if titleHolder.Position.Y.Scale == 0 then
+				top = free -- pegado arriba, en pantallas pequeñas
+			end
 		end
+		-- El consejo, por debajo del título y de la barra del jefe; los avisos, por debajo del consejo. Si ya se ven, se
+		-- apartan poco a poco.
+		local glide = 1 - math.exp(-14 * dt)
+		local tipTop = math.max(free, screen.AbsoluteSize.Y * 0.15)
+		tipAt += (tipTop - tipAt) * (if tipText.Visible then glide else 1)
+		tipText.Position = UDim2.new(0.5, 0, 0, tipAt)
+		local toastsTop = if tipText.Visible then tipTop + tipText.AbsoluteSize.Y + 4 else free
+		toastsAt += (toastsTop - toastsAt) * (if toasts:FindFirstChildOfClass("Frame") then glide else 1)
+		toasts.Position = UDim2.new(0.5, 0, 0, toastsAt)
+		CombatText.Top = screen.AbsolutePosition.Y + top
 	end)
 end
 

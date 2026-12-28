@@ -3,12 +3,16 @@
 -- mundo: bloques y cuñas con textura (caparazones de pizarra, pelo de tela, piel de cuero) y colores apagados.
 --
 -- Para usar un modelo de verdad: pon un Model en Assets/Monstruos con el Id de la especie como
--- nombre (cangrejo, planta, coquero, tiburon, piranha, medusa, minijefe, reycangrejo, muneco), con su
--- PrimaryPart y mirando hacia -Z. El origen del modelo (pivote) debe quedar a ras de suelo.
+-- nombre (cangrejo, planta, coquero, tiburon, piranha, medusa, arana, aranita, minijefe, viuda, tela,
+-- reycangrejo, piojito, muneco), con su PrimaryPart y mirando hacia -Z. El origen del modelo (pivote) debe quedar a
+-- ras de suelo.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
+local Pose = require(ReplicatedStorage.Shared.Config.PoseConfig)
+local Bosses = require(script.Parent.Bosses)
 local Make = require(script.Parent.Make)
+local Sculpt = require(script.Parent.Sculpt)
 
 local rgb = Color3.fromRGB
 local at, turn = CFrame.new, CFrame.Angles
@@ -16,99 +20,20 @@ local v3 = Vector3.new
 local M = Enum.Material
 local EIGHTH, HALF, TAU = math.pi / 4, math.pi, math.pi * 2
 
-local ROCK = { Material = M.Slate, Shadow = true } :: Make.Look
-local STONE = { Material = M.Slate } :: Make.Look
-local FUR = { Material = M.Fabric, Shadow = true } :: Make.Look
-local CLOTH = { Material = M.Fabric } :: Make.Look
-local HIDE = { Material = M.Leather, Shadow = true } :: Make.Look
-local SKIN = { Material = M.Leather } :: Make.Look
-local METAL = { Material = M.Metal } :: Make.Look
-local RUST = { Material = M.CorrodedMetal } :: Make.Look
-local WOOD = { Material = M.Wood } :: Make.Look
--- La cuña de Roblox: alta por detrás y en filo por delante, abajo.
-local WEDGE = { Shape = Enum.PartType.Wedge } :: Make.Look
-local HIDE_WEDGE = { Material = M.Leather, Shape = Enum.PartType.Wedge } :: Make.Look
-local ROCK_WEDGE = { Material = M.Slate, Shape = Enum.PartType.Wedge } :: Make.Look
--- El Neon sale mucho más claro de lo que dice su color: por eso las brasas son oscuras.
-local NEON = { Material = M.Neon } :: Make.Look
-local EMBER = rgb(196, 78, 22)
-local IVORY, INK = rgb(226, 220, 202), rgb(28, 27, 32)
-local TIMBER = rgb(116, 84, 62)
+local ROCK, STONE, FUR, CLOTH, HIDE, SKIN =
+	Sculpt.ROCK, Sculpt.STONE, Sculpt.FUR, Sculpt.CLOTH, Sculpt.HIDE, Sculpt.SKIN
+local METAL, RUST, WOOD, NEON, GLASS = Sculpt.METAL, Sculpt.RUST, Sculpt.WOOD, Sculpt.NEON, Sculpt.GLASS
+local WEDGE, HIDE_WEDGE, ROCK_WEDGE = Sculpt.WEDGE, Sculpt.HIDE_WEDGE, Sculpt.ROCK_WEDGE
+local DISC, PORTHOLE = Sculpt.DISC, Sculpt.PORTHOLE
+local EMBER, IVORY, INK, TIMBER = Sculpt.EMBER, Sculpt.IVORY, Sculpt.INK, Sculpt.TIMBER
+local dark, octagon, eyes = Sculpt.dark, Sculpt.octagon, Sculpt.eyes
 
-export type Bone = { Pivot: CFrame, Pose: CFrame }
-export type Piece = { Part: BasePart, Bone: Bone, Offset: CFrame, Color: Color3 }
-export type Puppet = {
-	Model: Model,
-	Pieces: { Piece },
-	Parts: { BasePart },
-	Bones: { [string]: Bone },
-	Weak: { Offset: Vector3, Radius: number }?, -- punto débil: disparos con premio
-	Height: number, -- hasta dónde llega (para el cartel de vida)
-}
+type Kit = Sculpt.Kit
+type Bone = Sculpt.Bone
+type Piece = Sculpt.Piece
+export type Puppet = Sculpt.Puppet
 
 local MonsterModels = {}
-
-type Kit = {
-	Puppet: Puppet,
-	Scale: number,
-	Bone: (name: string, pivot: CFrame) -> Bone,
-	Add: (bone: Bone, size: Vector3, cframe: CFrame, color: Color3, look: Make.Look?) -> Part,
-}
-
-local function kit(scale: number): Kit
-	local model = Instance.new("Model")
-	model.Name = "Bicho"
-	local puppet: Puppet = { Model = model, Pieces = {}, Parts = {}, Bones = {}, Weak = nil, Height = 6 }
-	return {
-		Puppet = puppet,
-		Scale = scale,
-		Bone = function(name, pivot)
-			local bone: Bone = { Pivot = pivot.Rotation + pivot.Position * scale, Pose = CFrame.identity }
-			puppet.Bones[name] = bone
-			return bone
-		end,
-		Add = function(bone, size, cframe, color, look)
-			local part = Make.part(model, size * scale, CFrame.identity, color, look)
-			table.insert(puppet.Pieces, {
-				Part = part,
-				Bone = bone,
-				Offset = cframe.Rotation + cframe.Position * scale,
-				Color = color,
-			})
-			table.insert(puppet.Parts, part)
-			return part
-		end,
-	}
-end
-
-local function dark(color: Color3, amount: number): Color3
-	return color:Lerp(INK, amount)
-end
-
--- Bloque de ocho lados visto desde arriba (o de frente, con `face`): dos cajas cruzadas a 45 grados.
-local function octagon(k: Kit, bone: Bone, size: Vector3, spot: CFrame, color: Color3, look: Make.Look?, face: boolean?)
-	local spin = if face then turn(0, 0, EIGHTH) else turn(0, EIGHTH, 0)
-	k.Add(bone, size, spot, color, look)
-	k.Add(bone, size, spot * spin, dark(color, 0.07), look)
-end
-
--- Dos ojos cuadrados que miran al frente. Con ceño, enfadados.
-local function eyes(k: Kit, bone: Bone, spot: Vector3, gap: number, size: number, brow: Color3?)
-	for _, side in { -1, 1 } do
-		local center = spot + v3(side * gap, 0, 0)
-		k.Add(bone, v3(size, size * 0.86, size * 0.5), at(center), IVORY)
-		k.Add(bone, v3(size * 0.4, size * 0.58, size * 0.1), at(center + v3(side * size * -0.1, 0, size * -0.27)), INK)
-		if brow then
-			k.Add(
-				bone,
-				v3(size * 1.4, size * 0.36, size * 0.8),
-				at(center + v3(0, size * 0.46, size * -0.08)) * turn(0, 0, side * 0.42),
-				brow,
-				STONE
-			)
-		end
-	end
-end
 
 type Builder = (Kit, MonsterConfig.Variant, number) -> ()
 local builders: { [string]: Builder } = {}
@@ -183,7 +108,7 @@ local function crab(k: Kit, variant: MonsterConfig.Variant, king: boolean)
 		k.Add(body, v3(0.6, 0.6, 0.3), at(0, 2.1, -0.76) * turn(0, 0, EIGHTH), rgb(150, 40, 48), { Material = M.Glass })
 		k.Add(body, v3(3.6, 0.3, 2.8), at(0, 0.6, 2.4) * turn(-0.7, 0, 0), rgb(112, 34, 48), CLOTH)
 	end
-	k.Puppet.Weak = { Offset = v3(0, 4.55, -1.25) * k.Scale, Radius = 1.35 * k.Scale }
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 4.55, -1.25) * k.Scale, Radius = 1.35 * k.Scale })
 	k.Puppet.Height = (if king then 6 else 5.2) * k.Scale
 end
 
@@ -193,6 +118,54 @@ end
 
 function builders.reycangrejo(k, variant)
 	crab(k, variant, true)
+end
+
+-- Un piojito de la corte de Su Piojeza: todo ojos, con su corona de latón y el hilo del que tiran de él.
+function builders.piojito(k, variant)
+	local main, gold = variant.Body, variant.Accent
+	local shade, belly = dark(main, 0.34), main:Lerp(IVORY, 0.4)
+	local body = k.Bone("Body", at(0, 1.9, 0))
+	k.Add(body, v3(3.6, 2.2, 4.6), at(0, 0.2, 1.1), main, HIDE)
+	k.Add(body, v3(4.4, 1.6, 3.4), at(0, 0.1, 1.2), dark(main, 0.1), HIDE)
+	k.Add(body, v3(2.8, 1, 3.4), at(0, 1.2, 1.3), shade, HIDE)
+	k.Add(body, v3(3, 1, 3.6), at(0, -0.9, 0.9), belly, SKIN)
+	k.Add(body, v3(2.6, 0.24, 0.5), at(0, 1.76, 0.7), belly, CLOTH)
+	k.Add(body, v3(2.4, 0.24, 0.5), at(0, 1.76, 1.9), belly, CLOTH)
+	-- Cabezota
+	k.Add(body, v3(3, 2.4, 2.2), at(0, 0.5, -1.9), main, HIDE)
+	k.Add(body, v3(2.2, 0.5, 0.4), at(0, -0.3, -3), INK, SKIN)
+	for _, side in { -1, 1 } do
+		k.Add(body, v3(0.34, 0.6, 0.3), at(side * 0.5, -0.24, -3.1), IVORY)
+	end
+	eyes(k, body, v3(0, 1.1, -3), 0.95, 1.5, shade)
+	-- Corona torcida y su hilo
+	octagon(k, body, v3(1.9, 0.6, 1.9), at(0.3, 2, -1.7) * turn(0, 0, -0.16), gold, METAL)
+	for index = 0, 2 do
+		local angle = index / 3 * TAU + 0.5
+		k.Add(
+			body,
+			v3(0.4, 0.8, 0.4),
+			at(0.35 + math.cos(angle) * 0.7, 2.6, -1.7 + math.sin(angle) * 0.7) * turn(0, 0, -0.16),
+			gold,
+			METAL
+		)
+	end
+	k.Add(body, v3(0.14, 9, 0.14), at(0, 6, 1.4) * turn(0.12, 0, 0), rgb(150, 100, 26), NEON)
+	for _, side in { -1, 1 } do
+		-- Pinzas de garrapata
+		local claw = k.Bone(if side < 0 then "ClawL" else "ClawR", at(side * 1.5, 1.7, -2.2))
+		k.Add(claw, v3(0.7, 0.7, 2), at(side * 0.5, 0, -0.8) * turn(0, side * -0.4, 0), shade, HIDE)
+		k.Add(claw, v3(0.5, 1, 1.4), at(side * 0.7, 0.1, -2.2) * turn(-0.3, side * 0.5, 0), IVORY, ROCK_WEDGE)
+	end
+	for index = 1, 3 do
+		for _, side in { -1, 1 } do
+			local leg =
+				k.Bone("Leg" .. index .. (if side < 0 then "L" else "R"), at(side * 1.6, 1.6, -1.2 + index * 1.05))
+			k.Add(leg, v3(1.7, 0.46, 0.5), at(side * 0.7, 0.24, 0) * turn(0, 0, side * 0.5), shade, HIDE)
+			k.Add(leg, v3(0.36, 1.9, 0.36), at(side * 1.5, -0.5, 0) * turn(0, 0, side * 0.2), dark(shade, 0.2), HIDE)
+		end
+	end
+	k.Puppet.Height = 5.4 * k.Scale
 end
 
 function builders.planta(k, variant)
@@ -230,7 +203,7 @@ function builders.planta(k, variant)
 		k.Add(head, v3(0.8, 0.8, 0.1), at(0, -0.5, -2.7) * turn(0, 0, EIGHTH), EMBER, NEON)
 		k.Add(stem, v3(2.6, 0.14, 0.24), at(0, 0.96, 0) * turn(0, 0.7, 0), EMBER, NEON)
 	end
-	k.Puppet.Weak = { Offset = v3(0, 5, -0.6) * k.Scale, Radius = 1.9 * k.Scale }
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 5, -0.6) * k.Scale, Radius = 1.9 * k.Scale })
 	k.Puppet.Height = 8 * k.Scale
 end
 
@@ -277,7 +250,7 @@ function builders.coquero(k, variant)
 			CLOTH
 		)
 	end
-	k.Puppet.Weak = { Offset = v3(0, 4.3, -0.3) * k.Scale, Radius = 1.35 * k.Scale }
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 4.3, -0.3) * k.Scale, Radius = 1.35 * k.Scale })
 	k.Puppet.Height = 6.4 * k.Scale
 end
 
@@ -328,7 +301,7 @@ function builders.tiburon(k, variant, tier)
 			k.Add(body, v3(5.2, 1.4, 1.8), plate * at(0, -0.9, 0), rgb(110, 68, 50), RUST)
 		end
 	end
-	k.Puppet.Weak = { Offset = v3(0, 2.4, 0.5) * k.Scale, Radius = 2.2 * k.Scale }
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 2.4, 0.5) * k.Scale, Radius = 2.2 * k.Scale })
 	k.Puppet.Height = 6 * k.Scale
 end
 
@@ -413,8 +386,149 @@ function builders.minijefe(k, variant)
 	mark.TextColor3 = rgb(62, 66, 78)
 	mark.Parent = gui
 	gui.Parent = plate
-	k.Puppet.Weak = { Offset = v3(0, 8.4, -1.6) * k.Scale, Radius = 2.1 * k.Scale }
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 8.4, -1.6) * k.Scale, Radius = 2.1 * k.Scale })
 	k.Puppet.Height = 13 * k.Scale
+end
+
+-- Las ocho patas de una araña, de delante a atrás: Leg1L, Leg1R, Leg2L... Cada una sube hasta la rodilla y baja
+-- en punta hasta el suelo. `hip` = dónde se enganchan (X hacia el lado, Y de alto); `reach` = lo que se abren.
+local LEG_AIMS = { 0.92, 0.32, -0.3, -0.86 }
+local function spiderLegs(k: Kit, hip: Vector3, reach: number, thick: number, color: Color3, knee: Color3?)
+	for index, aim in LEG_AIMS do
+		for _, side in { -1, 1 } do
+			local spot = at(side * hip.X, hip.Y, hip.Z + (index - 2.5) * 0.7) * turn(0, side * aim, 0)
+			local leg = k.Bone("Leg" .. index .. (if side < 0 then "L" else "R"), spot)
+			local up, out = hip.Y * 0.78, reach * 0.48
+			local thigh, shin = math.sqrt(up * up + out * out), v3(reach - out, hip.Y + up, 0)
+			k.Add(
+				leg,
+				v3(thigh + thick * 0.6, thick, thick * 1.1),
+				at(side * out / 2, up / 2, 0) * turn(0, 0, side * math.atan2(up, out)),
+				color,
+				ROCK
+			)
+			k.Add(
+				leg,
+				v3(thick * 0.8, shin.Magnitude, thick * 0.86),
+				at(side * (out + shin.X / 2), up - shin.Y / 2, 0) * turn(0, 0, side * math.atan2(shin.X, shin.Y)),
+				dark(color, 0.3),
+				STONE
+			)
+			if knee then
+				k.Add(
+					leg,
+					v3(thick * 1.16, thick * 1.16, thick * 1.3),
+					at(side * out, up, 0) * turn(0, 0, EIGHTH),
+					knee,
+					STONE
+				)
+			end
+		end
+	end
+end
+
+local function spider(k: Kit, variant: MonsterConfig.Variant)
+	local main, mark = variant.Body, variant.Accent
+	local shade = dark(main, 0.28)
+	local body = k.Bone("Body", at(0, 2, 0))
+	k.Add(body, v3(2.3, 1.2, 2.5), at(0, 0, -0.5), main, FUR)
+	k.Add(body, v3(1.8, 1.2, 1.3), at(0, 0.05, -2.1), shade, FUR)
+	eyes(k, body, v3(0, 0.3, -2.8), 0.5, 0.66, shade)
+	for _, side in { -1, 1 } do
+		k.Add(body, v3(0.3, 0.3, 0.12), at(side * 0.28, 0.8, -2.74), mark)
+		k.Add(body, v3(0.4, 0.95, 0.4), at(side * 0.42, -0.72, -2.65) * turn(-0.25, 0, side * -0.12), IVORY, STONE)
+	end
+	local belly = k.Bone("Belly", at(0, 2.2, 0.8))
+	octagon(k, belly, v3(3, 2.4, 3.2), at(0, 0.5, 1.6) * turn(0.16, 0, 0), main, FUR)
+	k.Add(belly, v3(1.9, 0.5, 2), at(0, 1.8, 1.5) * turn(0.16, 0, 0), shade, FUR)
+	k.Add(belly, v3(1.1, 0.24, 1.1), at(0, 2.12, 0.95) * turn(0.16, EIGHTH, 0), mark, CLOTH)
+	k.Add(belly, v3(0.8, 0.24, 0.8), at(0, 1.96, 2.05) * turn(0.16, EIGHTH, 0), mark, CLOTH)
+	spiderLegs(k, v3(0.95, 2, -0.3), 3.6, 0.46, main)
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 2.3, -2.4) * k.Scale, Radius = 1.15 * k.Scale })
+	k.Puppet.Height = 5.4 * k.Scale
+end
+
+function builders.arana(k, variant)
+	spider(k, variant)
+end
+
+function builders.aranita(k, variant)
+	spider(k, variant)
+end
+
+-- La Viuda Coronada. El casco (bronce, coral y aletas) le tapa la cabeza; su visor se enciende antes del láser.
+-- El punto débil es la barriga, con su reloj de arena rojo: solo queda a la vista cuando se alza a descansar.
+function builders.viuda(k, variant)
+	local main, blood = variant.Body, variant.Accent
+	local shade = dark(main, 0.35)
+	local bronze, patina = rgb(148, 112, 66), rgb(70, 104, 100)
+	local coral, gold = rgb(172, 88, 80), rgb(196, 152, 64)
+
+	local body = k.Bone("Body", at(0, 2.7, 0))
+	octagon(k, body, v3(2.9, 1.7, 3), at(0, 0, -0.5), main, HIDE)
+	k.Add(body, v3(1.5, 0.5, 1.9), at(0, 1, -0.4), shade, SKIN)
+
+	local belly = k.Bone("Belly", at(0, 2.9, 0.9))
+	octagon(k, belly, v3(4, 3.2, 4), at(0, 0.6, 2.2), main, HIDE)
+	k.Add(belly, v3(2.8, 0.7, 2.9), at(0, 2.4, 2.1), shade, HIDE)
+	k.Add(belly, v3(3, 0.6, 3), at(0, -1.2, 2.2), shade, SKIN)
+	k.Add(belly, v3(1, 1, 0.8), at(0, 0.3, 4.4), shade, SKIN)
+	-- Reloj de arena, a escalones, por debajo
+	for index, wide in { 2, 1.25, 0.6, 1.25, 2 } do
+		k.Add(belly, v3(wide, 0.24, 0.56), at(0, -1.56, 1.1 + index * 0.52 - 0.46), rgb(218, 52, 46), CLOTH)
+	end
+
+	local head = k.Bone("Head", at(0, 2.9, -2.1))
+	octagon(k, head, v3(2.7, 2.7, 2.4), at(0, 0.3, -0.5), bronze, METAL, true)
+	k.Add(head, v3(0.6, 2.9, 2.9), at(0, 0.2, -1.8) * turn(0, HALF / 2, 0), patina, DISC)
+	k.Add(head, v3(0.3, 2.2, 2.2), at(0, 0.2, -2.05) * turn(0, HALF / 2, 0), INK, PORTHOLE)
+	table.insert(k.Puppet.Lamps, k.Puppet.Pieces[#k.Puppet.Pieces])
+	for _, side in { -1, 1 } do
+		-- Ojos tras el visor, quijadas, coral y aletas
+		k.Add(head, v3(0.7, 0.3, 0.1), at(side * 0.46, 0.3, -2.2) * turn(0, 0, side * 0.42), blood)
+		k.Add(head, v3(0.6, 1.1, 0.6), at(side * 0.55, -1.3, -1.25) * turn(-0.2, 0, side * -0.1), shade, SKIN)
+		k.Add(head, v3(0.34, 0.9, 0.34), at(side * 0.48, -2.05, -1.35) * turn(-0.1, 0, side * -0.2), IVORY, STONE)
+		k.Add(head, v3(0.56, 2.1, 0.56), at(side * 1.75, 1.35, -0.4) * turn(0, 0, side * -0.7), coral, STONE)
+		k.Add(head, v3(0.46, 1.7, 0.46), at(side * 2.45, 2.6, -0.4) * turn(0, 0, side * 0.1), coral, STONE)
+		k.Add(head, v3(0.38, 1.1, 0.38), at(side * 1.75, 2.45, -0.4) * turn(0, 0, side * 0.35), coral, STONE)
+		k.Add(head, v3(0.22, 2, 2.2), at(side * 1.7, 0, 0.6) * turn(0, side * 0.55, 0), patina, CLOTH)
+	end
+	-- Corona: cinco puntas, más altas hacia el centro
+	for index = -2, 2 do
+		local tall = 2 - math.abs(index) * 0.42
+		k.Add(
+			head,
+			v3(0.44, tall, 0.44),
+			at(index * 0.56, 1.5 + tall / 2 - math.abs(index) * 0.16, -0.7) * turn(-0.12, EIGHTH, index * -0.14),
+			gold,
+			METAL
+		)
+	end
+	k.Add(head, v3(0.6, 0.6, 0.3), at(0, 1.75, -1.55) * turn(0, 0, EIGHTH), blood, GLASS)
+
+	spiderLegs(k, v3(1.25, 2.7, -0.4), 5.2, 0.62, main, blood)
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 2.3, -0.7) * k.Scale, Radius = 2.2 * k.Scale, Poses = { Pose.Rest } })
+	k.Puppet.Height = 7.6 * k.Scale
+end
+
+-- Telaraña alrededor de alguien: seis hilos hasta el suelo y dos vueltas que los cosen.
+function builders.tela(k, variant)
+	local body = k.Bone("Body", CFrame.identity)
+	local silk, thin = variant.Body, 0.2
+	local top = v3(0, 6.6, 0)
+	local function strand(from: Vector3, to: Vector3)
+		k.Add(body, v3(thin, thin, (to - from).Magnitude), CFrame.lookAt((from + to) / 2, to), silk)
+	end
+	local function around(index: number, share: number): Vector3
+		local angle = index / 6 * TAU
+		return top:Lerp(v3(math.cos(angle) * 3.6, 0.2, math.sin(angle) * 3.6), share)
+	end
+	for index = 1, 6 do
+		strand(top, around(index, 1))
+		strand(around(index, 0.42), around(index + 1, 0.42))
+		strand(around(index, 0.72), around(index + 1, 0.72))
+	end
+	k.Puppet.Height = 7
 end
 
 function builders.muneco(k, variant)
@@ -447,20 +561,18 @@ function builders.muneco(k, variant)
 	k.Add(head, v3(1, 0.1, 0.08), at(0, -0.38, -0.88), INK)
 	octagon(k, head, v3(2.6, 0.2, 2.6), at(0, 0.9, 0), rgb(178, 150, 100), CLOTH)
 	k.Add(head, v3(1.5, 0.9, 1.5), at(0, 1.35, 0), rgb(168, 140, 92), CLOTH)
-	k.Puppet.Weak = { Offset = v3(0, 5.6, 0), Radius = 1.15 }
+	table.insert(k.Puppet.Weak, { Offset = v3(0, 5.6, 0), Radius = 1.15 })
 	k.Puppet.Height = 7.6
 end
 
 local function custom(species: string, scale: number): Puppet?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local folder = assets and assets:FindFirstChild("Monstruos")
-	local found = folder and folder:FindFirstChild(species)
-	if not found or not found:IsA("Model") or not found.PrimaryPart then
+	local found = Make.asset("Monstruos", species)
+	if not found then
 		return nil
 	end
 	local model = found:Clone()
 	model:ScaleTo(model:GetScale() * scale)
-	local bone: Bone = { Pivot = CFrame.identity, Pose = CFrame.identity }
+	local bone: Bone = { Pivot = CFrame.identity, Pose = CFrame.identity, World = nil }
 	local pivot = model:GetPivot()
 	local pieces: { Piece }, parts: { BasePart } = {}, {}
 	for _, part in model:GetDescendants() do
@@ -477,7 +589,17 @@ local function custom(species: string, scale: number): Puppet?
 		end
 	end
 	local size = model:GetExtentsSize()
-	return { Model = model, Pieces = pieces, Parts = parts, Bones = { Body = bone }, Weak = nil, Height = size.Y + 1 }
+	return {
+		Model = model,
+		Pieces = pieces,
+		Parts = parts,
+		Bones = { Body = bone },
+		Weak = {},
+		Body = {},
+		Span = nil,
+		Lamps = {},
+		Height = size.Y + 1,
+	}
 end
 
 function MonsterModels.create(species: string, tier: number, scale: number): Puppet
@@ -487,8 +609,9 @@ function MonsterModels.create(species: string, tier: number, scale: number): Pup
 	if puppet then
 		return puppet
 	end
-	local k = kit(scale)
-	builders[species](k, variant, tier)
+	local k = Sculpt.kit(scale)
+	local build = builders[species] or Bosses.Build[species]
+	build(k, variant, tier)
 	return k.Puppet
 end
 

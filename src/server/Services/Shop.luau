@@ -13,7 +13,8 @@ local State = require(script.Parent.State)
 type Item = ShopConfig.Item
 
 local Shop = {}
-local counters: { [string]: BasePart } = {}
+-- Los mostradores de cada tienda: uno por ciudad.
+local counters: { [string]: { BasePart } } = {}
 local REACH = 30
 
 local function crew(): { Player }
@@ -153,14 +154,22 @@ local function contribute(player: Player, item: Item, wanted: number)
 	complete(item)
 end
 
+local function atCounter(shopId: string, position: Vector3): boolean
+	for _, counter in counters[shopId] or {} do
+		if (counter.Position - position).Magnitude <= REACH then
+			return true
+		end
+	end
+	return false
+end
+
 local function onBuy(player: Player, itemId: any, amount: any)
 	local entry = if type(itemId) == "string" then ShopConfig.ItemsById[itemId] else nil
 	local root = Profiles.root(player)
 	if not entry or not root or not Profiles.isAlive(player) or not player:GetAttribute("InVoyage") then
 		return
 	end
-	local counter = counters[entry.Shop]
-	if not counter or (counter.Position - root.Position).Magnitude > REACH then
+	if not atCounter(entry.Shop, root.Position) then
 		reply(player, false, "Acércate al mostrador")
 		return
 	end
@@ -187,7 +196,8 @@ local function onBuy(player: Player, itemId: any, amount: any)
 end
 
 function Shop.register(shopId: string, counter: BasePart)
-	counters[shopId] = counter
+	counters[shopId] = counters[shopId] or {}
+	table.insert(counters[shopId], counter)
 	local prompt = counter:FindFirstChild("AbrirTienda") :: ProximityPrompt?
 	if prompt then
 		prompt.Triggered:Connect(function(player)

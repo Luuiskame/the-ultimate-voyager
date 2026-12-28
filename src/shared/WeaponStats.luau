@@ -44,8 +44,10 @@ local function apply(stats: any, modifier: UpgradeConfig.Modifier)
 			for _, step in stats.Combo do
 				step.Damage *= factor
 			end
-			if stats.Chain then
-				stats.Chain.Damage *= factor
+			for _, extra in { "Chain", "Burn", "Burst" } do
+				if stats[extra] then
+					stats[extra].Damage *= factor
+				end
 			end
 		end
 	end

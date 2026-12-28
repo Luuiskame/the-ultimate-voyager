@@ -32,8 +32,8 @@ local function prepare(player: Player, character: Model)
 	end
 
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	humanoid.MaxHealth = GameConfig.Health.Max
-	humanoid.Health = GameConfig.Health.Max
+	humanoid.MaxHealth = GameConfig.Health.Max + (player:GetAttribute("Hearts") :: number? or 0)
+	humanoid.Health = humanoid.MaxHealth
 	humanoid.BreakJointsOnDeath = false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	Profiles.equipCharacter(player, humanoid, player:GetAttribute("LastSlot") :: number? or 1)
@@ -105,7 +105,7 @@ function Spawner.move(player: Player, frame: CFrame)
 		Spawner.at(player, frame)
 		return
 	end
-	for _, name in { "Slam", "GrapUntil", "BurstUntil", "DashUntil", "Boost" } do
+	for _, name in { "Slam", "GrapUntil", "BurstUntil", "DashUntil", "WebUntil", "PullUntil", "Boost" } do
 		root:SetAttribute(name, 0)
 	end
 	root:SetAttribute("SlideOn", false)

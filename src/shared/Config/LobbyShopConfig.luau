@@ -1,5 +1,6 @@
 --!strict
--- Tienda del lobby: todas las armas menos la pistola con la que se empieza, todas al mismo precio en Robux.
+-- Tienda del lobby: todas las armas menos la pistola con la que se empieza y las que solo da un cofre (Prize),
+-- todas al mismo precio en Robux.
 -- Cada una es un pase de juego (Game Pass): se paga una vez y se lleva desde el comienzo de cada partida.
 -- Sin pagar, las mismas armas se compran con monedas en los puertos (WeaponConfig).
 --
@@ -51,7 +52,7 @@ for _, id in FIRST do
 	add(id)
 end
 for _, id in WeaponConfig.Order do
-	if id ~= WeaponConfig.Starter and not table.find(FIRST, id) then
+	if id ~= WeaponConfig.Starter and not WeaponConfig.Weapons[id].Prize and not table.find(FIRST, id) then
 		add(id)
 	end
 end

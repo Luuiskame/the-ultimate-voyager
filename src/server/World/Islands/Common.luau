@@ -19,6 +19,12 @@ export type Refs = {
 	Plaza: Vector3?, -- donde aparecen los cangrejos del comienzo
 	Shops: { { Id: string, Counter: BasePart, Position: Vector3 } },
 	Loot: { { Vector3 } }, -- sitios con botín, agrupados por casa (server/Services/Loot)
+	-- Solo en la última parada (FaroViejo)
+	Fangs: { Instance }?, -- los colmillos de la batalla en el mar, y la carpeta donde van
+	Reef: Folder?,
+	Supplies: Vector3?, -- donde aparecen las curaciones
+	Threads: Model?, -- los hilos que se sueltan al vencer a Su Piojeza
+	Chest: Vector3?, -- dónde está el cofre, para señalarlo
 }
 
 -- Cada isla: hasta qué altura llega su terreno, su relieve y su decorado.
@@ -85,6 +91,45 @@ function Common.ramp(
 	return T.mix(height, T.mix(low, high, t), mask), mask > 0.5
 end
 
+-- Guarida de un jefe: un suelo llano y redondo dentro de un anillo de roca. Las distancias son a su centro: hasta dónde
+-- llega el suelo (Bowl), el borde de arriba (In y Out) y el pie por fuera (Cone).
+export type Lair = { At: Vector2, Floor: number, Rim: number, Bowl: number, In: number, Out: number, Cone: number }
+
+-- El segundo valor es la distancia al centro (para elegir el material).
+function Common.lair(height: number, x: number, z: number, lair: Lair, bumps: number): (number, number)
+	local dx, dz = x - lair.At.X, z - lair.At.Y
+	local distance = math.sqrt(dx * dx + dz * dz) + math.noise(x * 0.05, z * 0.05, 3) * 4
+	height = T.mix(height, lair.Rim + bumps, T.smooth((lair.Cone - distance) / (lair.Cone - lair.Out)))
+	height = T.mix(height, lair.Floor, T.smooth((lair.In - distance) / (lair.In - lair.Bowl)))
+	return height, distance
+end
+
+-- Punto a cierta distancia de su centro.
+function Common.ring(lair: Lair, angle: number, distance: number): Vector2
+	return lair.At + Vector2.new(math.cos(angle), math.sin(angle)) * distance
+end
+
+-- Camino de plataformas hasta el borde. Cada paso = { ángulo, distancia, altura }, y `place` pone la plataforma: recibe el
+-- centro de arriba, cuánto hay hasta el suelo y qué número hace.
+function Common.climb(
+	stop: Stop,
+	parent: Instance,
+	lair: Lair,
+	steps: { { number } },
+	avoid: { Kit.Zone },
+	place: (CFrame, number, number) -> ()
+)
+	for index, step in steps do
+		local point = Common.ring(lair, step[1], step[2])
+		local ground = Common.spot(stop, point.X, point.Y)
+		place(CFrame.new(ground.X, step[3], ground.Z) * CFrame.Angles(0, -step[1], 0), step[3] - ground.Y, index)
+		table.insert(avoid, { X = point.X, Z = point.Y, R = 18 })
+	end
+	-- Una luz al empezar, para encontrarlo
+	local first = Common.ring(lair, steps[1][1] + 0.14, steps[1][2] + 12)
+	Kit.lamp(parent, Common.spot(stop, first.X, first.Y))
+end
+
 -- Aplana la entrada del muelle para que las tablas queden justo encima de la arena.
 function Common.pierGround(stop: Stop, x: number, z: number, height: number): number
 	local toward = (stop.PierTo - stop.PierFrom).Unit
@@ -145,8 +190,23 @@ function Common.busy(stop: Stop, extra: { Kit.Zone }): { Kit.Zone }
 	return zones
 end
 
--- Peso de cada planta (se reparten hasta 1).
-export type Plants = { Palm: number, Tree: number, Bush: number, Rock: Color3? }
+-- Dos árboles secos con una telaraña en medio, para pasar por debajo o rodearla (25 piezas). `turn` = giro:
+-- con 0, los árboles quedan a los lados de quien camina hacia Z. Devuelve la zona que ocupa.
+function Common.webTrees(stop: Stop, parent: Instance, x: number, z: number, turn: number, gap: number): Kit.Zone
+	local rng = Random.new(math.floor(x * 7 + z * 13))
+	local side = Vector2.new(math.cos(turn), -math.sin(turn)) * gap / 2
+	local scale = rng:NextNumber(1.25, 1.5)
+	local left = Common.spot(stop, x - side.X, z - side.Y)
+	local right = Common.spot(stop, x + side.X, z + side.Y)
+	Kit.deadTree(parent, left, rng, scale)
+	Kit.deadTree(parent, right, rng, scale)
+	local middle = (left + right) / 2 + UP * (gap * 0.5 + 2.5)
+	Kit.web(parent, CFrame.new(middle) * CFrame.Angles(0, turn, 0.3), gap * 0.52)
+	return { X = x, Z = z, R = gap * 0.5 + 6 }
+end
+
+-- Peso de cada planta (se reparten hasta 1). Dead = árboles secos, solo donde hagan falta.
+export type Plants = { Palm: number, Tree: number, Bush: number, Dead: number?, Rock: Color3? }
 
 -- Siembra `count` cosas. En la playa solo salen palmeras y peñascos.
 function Common.plant(
@@ -161,6 +221,7 @@ function Common.plant(
 	local folder = Instance.new("Folder")
 	folder.Name = "Plantas"
 	folder.Parent = parent
+	local dead = plants.Dead or 0
 	Kit.scatter(stop.Center, stop.Radius - 14, seed, count, gap, avoid, function(spot, rng)
 		local roll = rng:NextNumber()
 		if spot.Y < 4.6 then
@@ -175,6 +236,8 @@ function Common.plant(
 			Kit.tree(folder, spot, rng)
 		elseif roll < plants.Palm + plants.Tree + plants.Bush then
 			Kit.bush(folder, spot, rng)
+		elseif roll < plants.Palm + plants.Tree + plants.Bush + dead then
+			Kit.deadTree(folder, spot, rng)
 		else
 			Kit.rock(folder, spot, rng, rng:NextNumber(6, 13), plants.Rock)
 		end

@@ -89,6 +89,47 @@ function MovementSim.burst(frame: Frame, velocity: Vector3, duration: number)
 	set(frame.Root, "SlideOn", false)
 end
 
+-- Hay alguna carga: cada dash suma su recarga y no se puede deber más de una.
+local function dashReady(root: BasePart, now: number): boolean
+	return number(root, "DashTat", 0) - now <= DASH.Recharge * (DASH.Charges - 1) + 0.001
+end
+
+-- Pegado a una telaraña: quieto y sin empujones, hasta soltarse con el dash o hasta que se rompa sola.
+-- Si lo pilló en el aire, cae.
+local function heldByWeb(frame: Frame): boolean
+	local root = frame.Root
+	local untilTime = number(root, "WebUntil", 0)
+	if untilTime <= 0 then
+		return false
+	end
+	set(root, "Kick", Vector3.zero)
+	if frame.Now >= untilTime or bit32.btest(frame.Pressed, Bits.Dash) and dashReady(root, frame.Now) then
+		set(root, "WebUntil", 0)
+		return false
+	end
+	for _, name in { "GrapUntil", "DashUntil", "BurstUntil", "Slam", "Boost" } do
+		set(root, name, 0)
+	end
+	set(root, "SlideOn", false)
+	set(root, "Fling", false)
+	set(root, "Air", frame.Airborne)
+	frame.Caught = true
+	local fall = root.AssemblyLinearVelocity.Y
+	drive(frame, Vector3.zero, if frame.Airborne then fall else math.min(fall, 0))
+	return true
+end
+
+-- Algo lo chupa hacia un punto (la boca de El Farolero, un hilo de Su Piojeza): velocidad que se suma a la suya. Se puede
+-- correr en contra y el dash lo ignora.
+local function pullOf(frame: Frame): Vector3
+	local root = frame.Root
+	if frame.Now >= number(root, "PullUntil", 0) then
+		return Vector3.zero
+	end
+	local offset = flat(vectorOf(root, "PullTo") - root.Position)
+	return if offset.Magnitude > 3 then offset.Unit * number(root, "PullSpeed", 0) else Vector3.zero
+end
+
 local function insideBoat(boatRoot: BasePart, position: Vector3, already: boolean): boolean
 	local point = boatRoot.CFrame:PointToObjectSpace(position)
 	local margin = if already then 14 else 2
@@ -241,6 +282,10 @@ function MovementSim.step(frame: Frame, dt: number)
 	local holdingJump = bit32.btest(frame.Held, Bits.Jump)
 	local pressedJump = bit32.btest(frame.Pressed, Bits.Jump)
 
+	if heldByWeb(frame) then
+		return
+	end
+
 	-- Empujón que manda el servidor (golpes de bichos, explosiones...)
 	local kick = vectorOf(root, "Kick")
 	if kick ~= Vector3.zero then
@@ -282,17 +327,14 @@ function MovementSim.step(frame: Frame, dt: number)
 	end
 
 	-- Dash: 2 cargas que se recuperan solas.
-	if bit32.btest(frame.Pressed, Bits.Dash) then
-		local tat = math.max(number(root, "DashTat", 0), now)
-		if tat - now <= DASH.Recharge * (DASH.Charges - 1) + 0.001 then
-			set(root, "DashTat", tat + DASH.Recharge)
-			set(root, "DashDir", if move.Magnitude > 0.1 then move.Unit else lookFlat)
-			set(root, "DashUntil", now + DASH.Time)
-			set(root, "Invuln", now + DASH.Invulnerable)
-			set(root, "BurstUntil", 0)
-			set(root, "SlideOn", false)
-			bump(root, "DashSeq")
-		end
+	if bit32.btest(frame.Pressed, Bits.Dash) and dashReady(root, now) then
+		set(root, "DashTat", math.max(number(root, "DashTat", 0), now) + DASH.Recharge)
+		set(root, "DashDir", if move.Magnitude > 0.1 then move.Unit else lookFlat)
+		set(root, "DashUntil", now + DASH.Time)
+		set(root, "Invuln", now + DASH.Invulnerable)
+		set(root, "BurstUntil", 0)
+		set(root, "SlideOn", false)
+		bump(root, "DashSeq")
 	end
 	local dashUntil = number(root, "DashUntil", 0)
 	if dashUntil > 0 then
@@ -423,8 +465,10 @@ function MovementSim.step(frame: Frame, dt: number)
 		end
 	end
 
+	local pull = pullOf(frame)
 	if frame.Airborne then
 		-- Aire: se conserva el impulso y se puede dirigir.
+		relative += pull * dt * 1.8
 		local before = relative.Magnitude
 		if move.Magnitude > 0.1 then
 			relative += limit(move * wishSpeed - relative, MovementConfig.AirAccel * dt)
@@ -453,6 +497,9 @@ function MovementSim.step(frame: Frame, dt: number)
 		boost = if move.Magnitude > 0.1 and boost > 0.5 then boost * math.exp(-MovementConfig.MomentumDecay * dt) else 0
 		set(root, "Boost", boost)
 		humanoid.WalkSpeed = wishSpeed + boost
+		if pull ~= Vector3.zero then
+			drive(frame, move * (wishSpeed + boost) + pull, math.min(velocity.Y, frame.Platform.Y))
+		end
 	else
 		humanoid.WalkSpeed = wishSpeed
 	end
@@ -468,6 +515,8 @@ end
 	DashTat     recarga del dash             DashUntil / DashDir               Invuln  intocable hasta
 	SlideOn / SlideVel / SlideNext           BurstUntil / BurstVel             Kick    empujón del servidor
 	GrapUntil / GrapPos / GrapBoat / GrapSpeed                                 Slam    1 subiendo, 2 cayendo
+	WebUntil    pegado a una telaraña hasta (lo pone el servidor; se suelta con el dash)
+	PullUntil / PullTo / PullSpeed          algo lo chupa hacia un punto (también lo pone el servidor)
 	JumpSeq AirJumpSeq DashSeq SlideSeq BounceSeq LeapSeq LandSeq: contadores para efectos
 ]]
 

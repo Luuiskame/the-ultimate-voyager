@@ -2,6 +2,9 @@
 -- Las armas. Se zarpa solo con Chispa: las demás se compran con monedas en los puertos (Checkpoint y Price)
 -- o para siempre con Robux en la tienda del lobby (LobbyShopConfig), todas al mismo precio.
 --
+-- Cada puerto vende algo mejor que el anterior, y a su precio: no llega quien se salta islas o pelea poco. Al tocar
+-- el daño o los precios, comprueba las cuentas de docs/GDD.md (secciones 6 y 9): la mejor no pega el doble que Chispa.
+--
 -- Estos son los valores BASE. Nadie los usa directamente: todo pasa por WeaponStats.resolve(),
 -- que les suma el nivel y los accesorios (ver UpgradeConfig).
 --
@@ -18,12 +21,13 @@ export type ComboStep = {
 }
 
 export type AltFire = {
-	Kind: string, -- "Fan" | "Blast" | "Duck" | "Grapple" | "Bash" | "Pierce" | "DashSlash" | "Slam" | "Whirl" | "Wave"
+	-- "Fan" | "Blast" | "Duck" | "Grapple" | "Bash" | "Pierce" | "DashSlash" | "Slam" | "Whirl" | "Wave" | "Phoenix"
+	Kind: string,
 	Name: string,
 	Text: string,
 	Cooldown: number,
 	Damage: number,
-	Radius: number, -- alcance del golpe, media anchura ("Wave", "Pierce") o grados ("Fan", "Blast", "Bash")
+	Radius: number, -- alcance del golpe, media anchura ("Wave", "Phoenix", "Pierce") o grados ("Fan", "Blast", "Bash")
 	Range: number,
 	Speed: number,
 	Knockback: number,
@@ -35,6 +39,13 @@ export type AltFire = {
 -- Descarga: al dar el golpe `Step` del combo, salta a los bichos cercanos.
 export type Chain = { Step: number, Count: number, Radius: number, Damage: number }
 
+-- Quemadura: lo que tocan los golpes pierde `Damage` cada `Interval` segundos, `Ticks` veces. Cada golpe vuelve
+-- a empezar la cuenta, no la suma.
+export type Burn = { Damage: number, Ticks: number, Interval: number }
+
+-- Estallido: al dar el golpe `Step` del combo, revienta alrededor del primero al que le dio.
+export type Burst = { Step: number, Radius: number, Damage: number, Knockback: number }
+
 export type WeaponDef = {
 	Id: string,
 	Slot: number, -- su posición en Order
@@ -44,6 +55,7 @@ export type WeaponDef = {
 	Tagline: string,
 	Price: number,
 	Checkpoint: number, -- desde qué ciudad se vende: 1 (tras la isla 3), 2 (tras la 6), 3 (tras la 9). 0 = no se vende
+	Prize: boolean?, -- solo la da un cofre (RouteConfig): ni se vende ni se presta en el lobby
 
 	Auto: boolean,
 	FireDelay: number,
@@ -75,6 +87,8 @@ export type WeaponDef = {
 
 	Combo: { ComboStep },
 	Chain: Chain?,
+	Burn: Burn?,
+	Burst: Burst?,
 	Alt: AltFire,
 }
 
@@ -159,7 +173,7 @@ local Weapons: { [string]: any } = {
 	pistola = {
 		Name = "Pistola mejorada",
 		Tagline = "Más rápida y con más balas. Tampoco se queda sin munición.",
-		Price = 350,
+		Price = 500,
 		Checkpoint = 1,
 		FireDelay = 0.19,
 		EquipTime = 0.16,
@@ -192,7 +206,7 @@ local Weapons: { [string]: any } = {
 	trabuco = {
 		Name = "Rompeolas",
 		Tagline = "Trabuco de dos cañones. De cerca no perdona.",
-		Price = 450,
+		Price = 600,
 		Checkpoint = 1,
 		FireDelay = 0.42,
 		Mag = 2,
@@ -228,7 +242,7 @@ local Weapons: { [string]: any } = {
 	r15 = {
 		Name = "R15",
 		Tagline = "Rifle ligero: preciso y fácil de controlar.",
-		Price = 600,
+		Price = 750,
 		Checkpoint = 1,
 		FireDelay = 0.125,
 		Mag = 30,
@@ -267,7 +281,7 @@ local Weapons: { [string]: any } = {
 	metralleta = {
 		Name = "Gaviota",
 		Tagline = "Metralleta parlanchina. Hacia abajo, te hace flotar.",
-		Price = 750,
+		Price = 1200,
 		Checkpoint = 2,
 		FireDelay = 0.072,
 		EquipTime = 0.24,
@@ -278,7 +292,7 @@ local Weapons: { [string]: any } = {
 		AmmoPack = 96,
 		AmmoPrice = 25,
 		AmmoName = "Balas de Gaviota",
-		Damage = 11,
+		Damage = 13,
 		CritMultiplier = 1.6,
 		Spread = 1.7,
 		Range = 220,
@@ -293,7 +307,7 @@ local Weapons: { [string]: any } = {
 			Name = "Pato bomba",
 			Text = "Lanza un patito de hule que rebota... y explota",
 			Cooldown = 6,
-			Damage = 85,
+			Damage = 105,
 			Radius = 15,
 			Range = 220,
 			Speed = 88,
@@ -304,7 +318,7 @@ local Weapons: { [string]: any } = {
 	ak47 = {
 		Name = "AK-47",
 		Tagline = "Pega más fuerte que el R15... y patea más.",
-		Price = 950,
+		Price = 1400,
 		Checkpoint = 2,
 		FireDelay = 0.14,
 		EquipTime = 0.24,
@@ -315,7 +329,7 @@ local Weapons: { [string]: any } = {
 		AmmoPack = 60,
 		AmmoPrice = 30,
 		AmmoName = "Balas de AK-47",
-		Damage = 24,
+		Damage = 28,
 		CritMultiplier = 1.5,
 		Spread = 1.9,
 		Range = 240,
@@ -329,7 +343,7 @@ local Weapons: { [string]: any } = {
 			Name = "Culatazo",
 			Text = "Aparta de un golpe a todo lo que tengas encima",
 			Cooldown = 3.5,
-			Damage = 45,
+			Damage = 60,
 			Radius = 150,
 			Range = 11,
 			Speed = 46, -- impulso hacia delante
@@ -340,7 +354,7 @@ local Weapons: { [string]: any } = {
 	rifle = {
 		Name = "Rifle",
 		Tagline = "Lento y de largo alcance. En el punto débil duele el doble.",
-		Price = 1000,
+		Price = 1500,
 		Checkpoint = 2,
 		FireDelay = 0.8,
 		EquipTime = 0.28,
@@ -351,7 +365,7 @@ local Weapons: { [string]: any } = {
 		AmmoPack = 15,
 		AmmoPrice = 30,
 		AmmoName = "Balas de rifle",
-		Damage = 90,
+		Damage = 115,
 		CritMultiplier = 2.2,
 		Spread = 0,
 		Range = 420,
@@ -365,7 +379,7 @@ local Weapons: { [string]: any } = {
 			Name = "Tiro perforante",
 			Text = "Una bala que atraviesa a todos los que pille en fila",
 			Cooldown = 6,
-			Damage = 130,
+			Damage = 165,
 			Radius = 1.6,
 			Range = 420,
 			Speed = 0,
@@ -376,24 +390,24 @@ local Weapons: { [string]: any } = {
 	ancla = {
 		Name = "Rompemareas",
 		Tagline = "Un ancla enorme. Pesa mucho, pega muchísimo.",
-		Price = 850,
+		Price = 1300,
 		Checkpoint = 2,
 		FireDelay = 0.6,
 		EquipTime = 0.3,
-		Damage = 70,
+		Damage = 86,
 		Range = 15,
 		Knockback = 60,
 		Kick = 2,
 		Combo = {
-			{ Damage = 62, Delay = 0.55, Reach = 15, Arc = 360, Lunge = 34, Knockback = 62, Swing = "giro" },
-			{ Damage = 78, Delay = 0.7, Reach = 16, Arc = 150, Lunge = 40, Knockback = 80, Swing = "arriba" },
+			{ Damage = 76, Delay = 0.55, Reach = 15, Arc = 360, Lunge = 34, Knockback = 62, Swing = "giro" },
+			{ Damage = 96, Delay = 0.7, Reach = 16, Arc = 150, Lunge = 40, Knockback = 80, Swing = "arriba" },
 		},
 		Alt = {
 			Kind = "Slam",
 			Name = "Anclazo",
 			Text = "Saltas y caes como un meteorito. En el aire, cae directo",
 			Cooldown = 4.5,
-			Damage = 95,
+			Damage = 120,
 			Radius = 20,
 			Range = 24,
 			Speed = 78, -- impulso del salto
@@ -407,7 +421,7 @@ local Weapons: { [string]: any } = {
 		Name = "Ballenera",
 		Kind = "Projectile",
 		Tagline = "Arpones explosivos y un gancho para volar.",
-		Price = 1400,
+		Price = 2000,
 		Checkpoint = 3,
 		FireDelay = 0.3,
 		EquipTime = 0.26,
@@ -418,7 +432,7 @@ local Weapons: { [string]: any } = {
 		AmmoPack = 8,
 		AmmoPrice = 35,
 		AmmoName = "Arpones",
-		Damage = 120,
+		Damage = 130,
 		CritMultiplier = 1.5,
 		Spread = 0,
 		Range = 340,
@@ -445,25 +459,25 @@ local Weapons: { [string]: any } = {
 	sable = {
 		Name = "Viento",
 		Tagline = "Sable veloz. Cada tajo te empuja hacia la pelea.",
-		Price = 1250,
+		Price = 1900,
 		Checkpoint = 3,
 		FireDelay = 0.26,
 		EquipTime = 0.14,
-		Damage = 32,
+		Damage = 39,
 		Range = 12,
 		Knockback = 16,
 		Kick = 0.6,
 		Combo = {
-			{ Damage = 31, Delay = 0.25, Reach = 12, Arc = 130, Lunge = 50, Knockback = 12, Swing = "derecha" },
-			{ Damage = 31, Delay = 0.25, Reach = 12, Arc = 130, Lunge = 50, Knockback = 12, Swing = "izquierda" },
-			{ Damage = 52, Delay = 0.4, Reach = 14, Arc = 110, Lunge = 66, Knockback = 40, Swing = "arriba" },
+			{ Damage = 38, Delay = 0.25, Reach = 12, Arc = 130, Lunge = 50, Knockback = 12, Swing = "derecha" },
+			{ Damage = 38, Delay = 0.25, Reach = 12, Arc = 130, Lunge = 50, Knockback = 12, Swing = "izquierda" },
+			{ Damage = 64, Delay = 0.4, Reach = 14, Arc = 110, Lunge = 66, Knockback = 40, Swing = "arriba" },
 		},
 		Alt = {
 			Kind = "DashSlash",
 			Name = "Tajo relámpago",
 			Text = "Atraviesas a todos. Si derrotas a uno, puedes repetirlo al instante",
 			Cooldown = 3.5,
-			Damage = 66,
+			Damage = 82,
 			Radius = 9,
 			Range = 30,
 			Speed = 135,
@@ -474,25 +488,25 @@ local Weapons: { [string]: any } = {
 	hacha = {
 		Name = "Hacha",
 		Tagline = "Acero sobrio, cuero y un brillo de agua.",
-		Price = 1200,
+		Price = 1800,
 		Checkpoint = 3,
 		FireDelay = 0.32,
 		EquipTime = 0.18,
-		Damage = 34,
+		Damage = 44,
 		Range = 12,
 		Knockback = 18,
 		Kick = 0.8,
 		Combo = {
-			{ Damage = 34, Delay = 0.31, Reach = 12, Arc = 130, Lunge = 46, Knockback = 16, Swing = "derecha" },
-			{ Damage = 34, Delay = 0.31, Reach = 12, Arc = 130, Lunge = 46, Knockback = 16, Swing = "izquierda" },
-			{ Damage = 54, Delay = 0.46, Reach = 13, Arc = 110, Lunge = 56, Knockback = 44, Swing = "arriba" },
+			{ Damage = 44, Delay = 0.31, Reach = 12, Arc = 130, Lunge = 46, Knockback = 16, Swing = "derecha" },
+			{ Damage = 44, Delay = 0.31, Reach = 12, Arc = 130, Lunge = 46, Knockback = 16, Swing = "izquierda" },
+			{ Damage = 72, Delay = 0.46, Reach = 13, Arc = 110, Lunge = 56, Knockback = 44, Swing = "arriba" },
 		},
 		Alt = {
 			Kind = "Whirl",
 			Name = "Trompo",
 			Text = "Giras sin parar golpeando a tu alrededor. Puedes moverte mientras giras",
 			Cooldown = 5,
-			Damage = 24,
+			Damage = 31,
 			Radius = 11,
 			Range = 0,
 			Speed = 0,
@@ -506,31 +520,68 @@ local Weapons: { [string]: any } = {
 	espada = {
 		Name = "Espada morada",
 		Tagline = "Acero violeta que chisporrotea. Su último golpe salta de bicho en bicho.",
-		Price = 1600,
+		Price = 2200,
 		Checkpoint = 3,
 		FireDelay = 0.25,
 		EquipTime = 0.18,
-		Damage = 34,
+		Damage = 45,
 		Range = 13,
 		Knockback = 16,
 		Kick = 0.7,
 		Combo = {
-			{ Damage = 30, Delay = 0.24, Reach = 13, Arc = 130, Lunge = 50, Knockback = 12, Swing = "cruz" },
-			{ Damage = 30, Delay = 0.24, Reach = 13, Arc = 130, Lunge = 50, Knockback = 12, Swing = "reves" },
-			{ Damage = 34, Delay = 0.32, Reach = 13, Arc = 360, Lunge = 38, Knockback = 20, Swing = "giro" },
-			{ Damage = 58, Delay = 0.44, Reach = 15, Arc = 120, Lunge = 68, Knockback = 46, Swing = "arriba" },
+			{ Damage = 40, Delay = 0.24, Reach = 13, Arc = 130, Lunge = 50, Knockback = 12, Swing = "cruz" },
+			{ Damage = 40, Delay = 0.24, Reach = 13, Arc = 130, Lunge = 50, Knockback = 12, Swing = "reves" },
+			{ Damage = 46, Delay = 0.32, Reach = 13, Arc = 360, Lunge = 38, Knockback = 20, Swing = "giro" },
+			{ Damage = 78, Delay = 0.44, Reach = 15, Arc = 120, Lunge = 68, Knockback = 46, Swing = "arriba" },
 		},
-		Chain = { Step = 4, Count = 3, Radius = 20, Damage = 24 },
+		Chain = { Step = 4, Count = 3, Radius = 20, Damage = 32 },
 		Alt = {
 			Kind = "Wave",
 			Name = "Luna violeta",
 			Text = "Un tajo que sale volando y atraviesa a todos los que encuentra",
 			Cooldown = 5,
-			Damage = 80,
+			Damage = 105,
 			Radius = 8,
 			Range = 75,
 			Speed = 150,
 			Knockback = 46,
+		},
+	},
+
+	-- Premio ----------------------------------------------------------------------------------------
+
+	-- La que forjaba el último jefe de isla: sale de su cofre, justo antes de la batalla final. Todo lo que toca
+	-- arde, el último golpe del combo revienta y su poder va y vuelve.
+	espadafuego = {
+		Name = "Espada de fuego",
+		Tagline = "Recién salida de la forja. Lo que corta sigue ardiendo.",
+		Price = 0,
+		Checkpoint = 0,
+		Prize = true,
+		FireDelay = 0.25,
+		EquipTime = 0.18,
+		Damage = 44,
+		Range = 14,
+		Knockback = 16,
+		Kick = 0.8,
+		Combo = {
+			{ Damage = 38, Delay = 0.24, Reach = 14, Arc = 130, Lunge = 52, Knockback = 12, Swing = "cruz" },
+			{ Damage = 38, Delay = 0.24, Reach = 14, Arc = 130, Lunge = 52, Knockback = 12, Swing = "reves" },
+			{ Damage = 44, Delay = 0.32, Reach = 14, Arc = 360, Lunge = 38, Knockback = 20, Swing = "giro" },
+			{ Damage = 72, Delay = 0.46, Reach = 16, Arc = 120, Lunge = 70, Knockback = 46, Swing = "arriba" },
+		},
+		Burn = { Damage = 8, Ticks = 3, Interval = 0.5 },
+		Burst = { Step = 4, Radius = 14, Damage = 22, Knockback = 40 },
+		Alt = {
+			Kind = "Phoenix",
+			Name = "Fénix",
+			Text = "Un ave de fuego que atraviesa a todos, da la vuelta y regresa a tu mano",
+			Cooldown = 7,
+			Damage = 85,
+			Radius = 8,
+			Range = 115,
+			Speed = 125,
+			Knockback = 30,
 		},
 	},
 }
@@ -550,6 +601,7 @@ local Order = {
 	"sable",
 	"hacha",
 	"espada",
+	"espadafuego",
 }
 
 for slot, id in Order do

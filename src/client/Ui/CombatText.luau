@@ -14,9 +14,11 @@ type Entry = {
 	Size: number,
 	Key: any,
 	Amount: number,
+	Banner: boolean,
 }
 
 local CombatText = {}
+CombatText.Top = 0 -- hasta dónde llega lo que hay arriba en la pantalla, como AbsolutePosition (lo pone Notices)
 local entries: { Entry } = {}
 local spare: { TextLabel } = {}
 local screen = Kit.screen("Textos", 5, true)
@@ -59,6 +61,7 @@ local function add(
 		Size = size,
 		Key = key,
 		Amount = amount,
+		Banner = false,
 	}
 	table.insert(entries, entry)
 	return entry
@@ -66,6 +69,12 @@ end
 
 function CombatText.show(position: Vector3, text: string, color: Color3, size: number?, life: number?)
 	add(position, text, color, size or 26, life or 0.9, nil, 0)
+end
+
+-- Aviso sobre un jefe. En un móvil, con el jefe cerca, quedaría detrás de su barra de vida o lo taparía a él: por
+-- eso no sube más allá de lo que hay arriba y encoge con la pantalla.
+function CombatText.banner(position: Vector3, text: string, color: Color3, size: number, life: number)
+	add(position, text, color, size, life, nil, 0).Banner = true
 end
 
 -- Los golpes seguidos al mismo bicho se suman en un solo número que crece.
@@ -120,8 +129,12 @@ function CombatText.start()
 					then 0.6 + entry.Age / 0.08 * 0.75
 					else 1.35 - math.min((entry.Age - 0.08) / 0.1, 1) * 0.35
 				local near = math.clamp(70 / math.max(point.Z, 1), 0.55, 1.25)
-				entry.Label.TextSize = math.max(entry.Size * pop * near, 8)
-				entry.Label.Position = UDim2.fromOffset(point.X - origin.X, point.Y - origin.Y)
+				local fit = if entry.Banner then Kit.fit(0.55, 1) else 1
+				entry.Label.TextSize = math.max(entry.Size * pop * near * fit, 8)
+				local highest = if entry.Banner
+					then CombatText.Top - origin.Y + entry.Label.TextSize / 2
+					else -math.huge
+				entry.Label.Position = UDim2.fromOffset(point.X - origin.X, math.max(point.Y - origin.Y, highest))
 				local fade = math.clamp((t - 0.65) / 0.35, 0, 1)
 				entry.Label.TextTransparency = fade
 				local outline = entry.Label:FindFirstChildOfClass("UIStroke")

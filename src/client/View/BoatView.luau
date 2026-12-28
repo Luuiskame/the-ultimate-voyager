@@ -1,6 +1,6 @@
 --!strict
 -- Lo vistoso del barco: estela, humo, timón y hélices que giran, aguja del combustible, fuego de la
--- caldera, chimenea que se aparta cuando conduces, torretas y motor. El casco lo mueve la simulación.
+-- caldera, chimenea que se aparta cuando conduces, torretas, cañones y motor. El casco lo mueve la simulación.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -10,6 +10,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
+local Cannons = require(script.Parent.Cannons)
 local Fx = require(script.Parent.Fx)
 local Make = require(script.Parent.Make)
 local MonsterView = require(script.Parent.MonsterView)
@@ -40,6 +41,7 @@ type View = {
 	Engine: AudioPlayer?,
 	Wake: { Holder: Part, Trails: { Trail } },
 	Turrets: { Turret },
+	Guns: Cannons.Battery?,
 	Foam: number,
 }
 
@@ -197,6 +199,7 @@ local function create(model: Model, root: BasePart): View
 		Engine = Audio.loop("Motor", root),
 		Wake = buildWake(folder),
 		Turrets = {},
+		Guns = nil,
 		Foam = 0,
 	}
 end
@@ -312,8 +315,25 @@ local function step(v: View, dt: number)
 		local recoil = math.max(1 - (now - turret.FiredAt) / 0.12, 0)
 		push(turret.Head, head * CFrame.new(0, 0, recoil * 0.55))
 	end
+	if number(root, "Cannons") > 0 then
+		local guns = v.Guns or Cannons.create(v.Folder)
+		v.Guns = guns
+		Cannons.step(guns, frame, now, dt, push)
+	end
 
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Dispara un cañón: `flight` = lo que tarda su bala en llegar al bicho `id`.
+function BoatView.cannon(slot: number, id: number, flight: number)
+	if view and view.Guns then
+		Cannons.fire(view.Guns, view.Root.CFrame, slot, id, flight)
+	end
+end
+
+-- Le tocaba disparar, pero está atascado. Devuelve dónde está el cañón.
+function BoatView.jam(slot: number): Vector3?
+	return if view and view.Guns then Cannons.jam(view.Guns, view.Root.CFrame, slot) else nil
 end
 
 function BoatView.start()

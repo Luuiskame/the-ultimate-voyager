@@ -2,6 +2,7 @@
 -- Lo que lleva cada jugador: monedas, armas, munición, chaleco.
 -- De momento vive solo durante la sesión. Cuando toque guardar, este es el único sitio que cambiar
 -- (clave recomendada para DataStore: "User_" .. player.UserId).
+local GroupService = game:GetService("GroupService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -38,22 +39,32 @@ function Profiles.isAlive(player: Player): boolean
 	return humanoid ~= nil and humanoid.Health > 0 and Profiles.root(player) ~= nil
 end
 
--- ¿Es quien publicó el juego? (o quien manda en el grupo que lo publicó)
+-- ¿Es quien creó el juego? (o quien manda en el grupo que lo publicó)
 local function ownsGame(player: Player): boolean
 	if game.CreatorId <= 0 then
 		return RunService:IsStudio() -- archivo sin publicar: quien lo prueba es quien lo hace
 	elseif game.CreatorType == Enum.CreatorType.User then
 		return player.UserId == game.CreatorId
 	end
-	local ok, rank = pcall(function()
-		return player:GetRankInGroupAsync(game.CreatorId)
+	local ok, membership: any = pcall(function()
+		return GroupService:GetRolesInGroupAsync(player.UserId, game.CreatorId)
 	end)
-	return ok and rank == 255
+	for _, role in if ok then membership.Roles else {} do
+		if role.Rank == 255 then
+			return true
+		end
+	end
+	return false
 end
 
 -- Quien es dueño del juego lo tiene todo gratis y desde el principio.
 function Profiles.isOwner(player: Player): boolean
 	return player:GetAttribute("Owner") == true
+end
+
+-- Puede regalar armas (Gifts). Aparte del modo dueño, que en Studio se apaga para probar.
+function Profiles.isCreator(player: Player): boolean
+	return player:GetAttribute("Admin") == true
 end
 
 -- Activar o quitar el modo dueño (en Studio, para probar el juego como lo juega todo el mundo).
@@ -76,7 +87,9 @@ function Profiles.setup(player: Player)
 	player:SetAttribute("InVoyage", false)
 	player:SetAttribute("FreeAmmo", false)
 	player:SetAttribute("CrewId", 0)
-	player:SetAttribute("Owner", if ownsGame(player) then true else nil) -- lo último: puede tardar
+	local creator = if ownsGame(player) then true else nil -- lo último: puede tardar
+	player:SetAttribute("Admin", creator)
+	player:SetAttribute("Owner", creator)
 end
 
 function Profiles.remove(player: Player)
@@ -228,22 +241,40 @@ function Profiles.setArmor(player: Player, amount: number)
 	player:SetAttribute("ArmorMax", amount)
 end
 
--- Armas de la tienda del lobby (LobbyShopConfig): quien las pagó las lleva desde el comienzo de cada partida.
--- Las marca con Paid: si el pase deja de ser suyo se le quitan esas, y no las que compró con monedas.
+local passes: { [string]: string } = {} -- de cada arma que se vende en el lobby, el atributo de quien la pagó
+for _, entry in LobbyShopConfig.Items do
+	passes[entry.Weapon] = "Owns_" .. entry.Id
+end
+
+-- Armas que se llevan desde el comienzo de cada partida: las pagadas en la tienda del lobby (LobbyShop) y las que
+-- regala quien creó el juego (Gifts).
+-- Las marca con Paid: si dejan de ser suyas se le quitan esas, y no las que compró o ganó en el viaje.
 function Profiles.syncPaid(player: Player)
 	if not saved[player] then
 		return
 	end
-	for _, entry in LobbyShopConfig.Items do
-		local item = Profiles.loadout(player):FindFirstChild(entry.Weapon)
-		if Profiles.isOwner(player) or player:GetAttribute("Owns_" .. entry.Id) == true then
-			if Profiles.giveWeapon(player, entry.Weapon) then
-				(Profiles.loadout(player):FindFirstChild(entry.Weapon) :: Instance):SetAttribute("Paid", true)
+	for _, id in WeaponConfig.Order do
+		local pass = passes[id]
+		local paid = pass ~= nil and (Profiles.isOwner(player) or player:GetAttribute(pass) == true)
+		local item = Profiles.loadout(player):FindFirstChild(id)
+		if paid or player:GetAttribute("Gift_" .. id) ~= nil then
+			if Profiles.giveWeapon(player, id) then
+				(Profiles.loadout(player):FindFirstChild(id) :: Instance):SetAttribute("Paid", true)
 			end
 		elseif item and item:GetAttribute("Paid") == true then
-			Profiles.removeWeapon(player, entry.Weapon)
+			Profiles.removeWeapon(player, id)
 		end
 	end
+end
+
+-- La que sale de un cofre es suya hasta acabar el viaje, aunque ya la llevara por un regalo que se acaba antes.
+-- Devuelve false si ya la tenía.
+function Profiles.earnWeapon(player: Player, id: string): boolean
+	if Profiles.giveWeapon(player, id) then
+		return true
+	end
+	(Profiles.loadout(player):FindFirstChild(id) :: Instance):SetAttribute("Paid", nil)
+	return false
 end
 
 local function bestVest(): number
@@ -254,23 +285,56 @@ local function bestVest(): number
 	return best
 end
 
--- Comienzo de un viaje: la pistola, lo que haya pagado y los bolsillos casi vacíos.
+-- Corazón de jefe: más vida máxima hasta que acabe el viaje, y también la llena. Uno por isla: tras un naufragio los cofres
+-- vuelven a llenarse, pero ese ya no se repite. Devuelve si se lo ha llevado.
+local hearts: { [Player]: { [string]: boolean } } = {}
+function Profiles.addHeart(player: Player, amount: number, stopId: string): boolean
+	local had = hearts[player] or {}
+	if had[stopId] then
+		return false
+	end
+	had[stopId] = true
+	hearts[player] = had
+	player:SetAttribute("Hearts", (player:GetAttribute("Hearts") :: number? or 0) + amount)
+	local humanoid = Profiles.humanoid(player)
+	if humanoid then
+		humanoid.MaxHealth += amount
+		if humanoid.Health > 0 then
+			humanoid.Health += amount
+		end
+	end
+	return true
+end
+
+-- Comienzo de un viaje: la pistola, lo que haya pagado o le hayan regalado y los bolsillos casi vacíos.
 function Profiles.beginVoyage(player: Player)
 	local owner = Profiles.isOwner(player)
 	player:SetAttribute("InVoyage", true)
+	player:SetAttribute("Hearts", 0)
+	hearts[player] = nil
 	player:SetAttribute("Coins", GameConfig.StartingCoins)
 	Profiles.setArmor(player, if owner then bestVest() else 0)
 	Profiles.setWeapons(player, { WeaponConfig.Starter }, owner)
 	Profiles.syncPaid(player)
 end
 
--- Lobby: todas las armas, prestadas y con balas infinitas, para probarlas antes de comprarlas.
+-- Lobby: todas las armas que se venden, prestadas y con balas infinitas, para probarlas antes de comprarlas.
+-- Los premios de los cofres (Prize) no se enseñan: que sean una sorpresa.
+local lent: { string } = {}
+for _, id in WeaponConfig.Order do
+	if not WeaponConfig.Weapons[id].Prize then
+		table.insert(lent, id)
+	end
+end
+
 function Profiles.enterLobby(player: Player)
 	player:SetAttribute("InVoyage", false)
 	player:SetAttribute("CrewId", 0)
 	player:SetAttribute("Coins", 0)
+	player:SetAttribute("Hearts", 0)
 	Profiles.setArmor(player, 0)
-	Profiles.setWeapons(player, WeaponConfig.Order, true)
+	Profiles.setWeapons(player, lent, true)
+	Profiles.syncPaid(player) -- un premio regalado sí se lleva aquí
 end
 
 return Profiles

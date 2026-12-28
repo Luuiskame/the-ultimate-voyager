@@ -27,7 +27,8 @@ type Drop = {
 	OnBoat: boolean,
 	By: Player?, -- quien lo soltó: hasta que se aparte no lo recoge otra vez
 	Since: number,
-	Keep: boolean, -- ni caduca ni hace sitio a lo demás: los barriles
+	Keep: boolean, -- ni caduca ni hace sitio a lo demás: los barriles y el botiquín
+	Ration: { [Player]: boolean }?, -- del botiquín: quién se llevó ya su parte de esta fila
 	Stop: string?, -- isla a la que pertenece
 }
 
@@ -164,7 +165,7 @@ local function makeRoom()
 end
 
 -- Pone algo en el suelo, o en cubierta si `onBoat` (entonces `at` es local al barco).
-function Items.place(id: string, count: number, at: Vector3, onBoat: boolean, by: Player?, stopId: string?)
+local function put(id: string, count: number, at: Vector3, onBoat: boolean, by: Player?, stopId: string?): Drop
 	makeRoom()
 	nextDrop += 1
 	local holder = Instance.new("Configuration")
@@ -174,7 +175,7 @@ function Items.place(id: string, count: number, at: Vector3, onBoat: boolean, by
 	holder:SetAttribute("At", at)
 	holder:SetAttribute("OnBoat", onBoat)
 	holder.Parent = State.Drops
-	table.insert(drops, {
+	local item: Drop = {
 		Holder = holder,
 		Id = id,
 		Count = count,
@@ -183,8 +184,15 @@ function Items.place(id: string, count: number, at: Vector3, onBoat: boolean, by
 		By = by,
 		Since = os.clock(),
 		Keep = ItemConfig.Items[id].Manual == true,
+		Ration = nil,
 		Stop = stopId,
-	})
+	}
+	table.insert(drops, item)
+	return item
+end
+
+function Items.place(id: string, count: number, at: Vector3, onBoat: boolean, by: Player?, stopId: string?)
+	put(id, count, at, onBoat, by, stopId)
 end
 
 -- Dónde caería algo soltado desde `from`: nil si ahí solo hay agua.
@@ -205,6 +213,23 @@ function Items.spill(id: string, position: Vector3)
 	local at, onBoat = landing(position)
 	if at then
 		Items.place(id, 1, at, onBoat, nil)
+	end
+end
+
+-- Una tanda del botiquín: de cada cosa, una por persona, en filas hacia `ahead`. Durante un rato (ItemConfig.RationTime) nadie
+-- puede llevarse la parte de otra persona.
+function Items.supply(ids: { string }, from: Vector3, ahead: Vector3, people: number, stopId: string)
+	local along = ahead:Cross(Vector3.yAxis)
+	for row, id in ids do
+		local ration: { [Player]: boolean } = {}
+		for index = 1, people do
+			local spot = from + along * (index - (people + 1) / 2) * 5 + ahead * (row - 1) * 5
+			local at = landing(spot + Vector3.yAxis * 8)
+			if at then
+				local item = put(id, 1, at, false, nil, stopId)
+				item.Keep, item.Ration = true, ration
+			end
+		end
 	end
 end
 
@@ -276,6 +301,10 @@ local function step()
 			if not root or not player:GetAttribute("InVoyage") or not Profiles.isAlive(player) then
 				continue
 			end
+			local ration = item.Ration
+			if ration and ration[player] and os.clock() - item.Since < ItemConfig.RationTime then
+				continue
+			end
 			local distance = (feet(root) - position).Magnitude
 			if item.By == player then
 				-- Quien lo soltó primero tiene que apartarse.
@@ -285,6 +314,9 @@ local function step()
 				continue
 			end
 			if distance < ItemConfig.PickupRadius and pick(player, item) then
+				if ration then
+					ration[player] = true
+				end
 				removeDrop(index)
 				break
 			end
@@ -297,6 +329,9 @@ local function grab(player: Player, name: string)
 	local root = Profiles.root(player)
 	for index, item in drops do
 		if item.Holder.Name == name and root then
+			if not ItemConfig.Items[item.Id].Manual then
+				return
+			end
 			local near = (feet(root) - worldPosition(item)).Magnitude < ItemConfig.ReachRadius
 			if near and pick(player, item) then
 				removeDrop(index)

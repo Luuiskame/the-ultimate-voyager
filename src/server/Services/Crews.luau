@@ -36,7 +36,7 @@ local function launch(members: { Player }, size: number)
 		end
 		-- Studio no dejó cambiar de servidor: desde aquí, los viajes corren en este mismo.
 		Travel.setRole("Both")
-		task.spawn(World.route)
+		task.spawn(World.route, nil)
 	end
 	if Voyage.Active then
 		State.noticeAll(

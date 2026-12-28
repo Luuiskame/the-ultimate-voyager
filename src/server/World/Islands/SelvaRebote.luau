@@ -35,7 +35,7 @@ local GIANTS = {
 	{ At = at(214, -56), Size = 1, Color = C.Red },
 }
 
-local Island = {}
+local Island: Common.Island = {} :: any
 
 Island.Top = 74
 

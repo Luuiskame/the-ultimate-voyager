@@ -39,6 +39,19 @@ function Health.isProtected(player: Player): boolean
 	return player:GetAttribute("Safe") == true or player:GetAttribute("God") == true
 end
 
+-- ¿Lo esquiva? Intocable (en pleno dash) o a salvo.
+function Health.dodges(player: Player, from: Vector3?): boolean
+	local root = Profiles.root(player)
+	if not root or Health.isProtected(player) then
+		return true
+	end
+	if time() < (root:GetAttribute("Invuln") :: number? or 0) then
+		Net.event("Hurt"):FireClient(player, 0, from, "Dodge")
+		return true
+	end
+	return false
+end
+
 -- Devuelve true si el golpe entró.
 function Health.damage(player: Player, amount: number, source: Source?): boolean
 	local humanoid, root = Profiles.humanoid(player), Profiles.root(player)
@@ -47,8 +60,7 @@ function Health.damage(player: Player, amount: number, source: Source?): boolean
 	end
 	local info: Source = source or {}
 	local continuous = info.Kind == "Burn"
-	if not continuous and time() < (root:GetAttribute("Invuln") :: number? or 0) then
-		Net.event("Hurt"):FireClient(player, 0, info.From, "Dodge")
+	if not continuous and Health.dodges(player, info.From) then
 		return false
 	end
 	local armor = player:GetAttribute("Armor") :: number? or 0
@@ -116,7 +128,7 @@ function Health.start()
 				local humanoid = Profiles.humanoid(player)
 				local dose = soothing[player]
 				if dose then
-					if os.clock() > dose.Until or dose.Humanoid ~= humanoid or humanoid.Health <= 0 then
+					if not humanoid or dose.Humanoid ~= humanoid or humanoid.Health <= 0 or os.clock() > dose.Until then
 						soothing[player] = nil
 						player:SetAttribute("Soothed", nil)
 					else

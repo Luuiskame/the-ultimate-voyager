@@ -63,7 +63,7 @@ local function arms(): { Item }
 			})
 		end
 	end
-	table.sort(weapons, function(a, b)
+	table.sort(weapons, function(a: Item, b: Item)
 		local first, second = a.Checkpoint or 0, b.Checkpoint or 0
 		return if first == second then a.Price < b.Price else first < second
 	end)

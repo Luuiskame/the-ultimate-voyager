@@ -4,11 +4,12 @@
 -- izquierda, las armas, los chalecos y el ancla dorada.
 --
 -- Vale de molde para las demás ciudades: canal, malecón, tiendas de frente al agua y, detrás, terrazas de
--- bloques con casas.
+-- bloques con casas. Puerto 2 sale de aquí tal cual: lo que se cambie se cambia en las dos.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
+local upper = require(ReplicatedStorage.Shared.Upper)
 local Build = require(script.Parent.Parent.Build)
 local Common = require(script.Parent.Common)
 local Kit = require(script.Parent.Parent.Kit)
@@ -56,7 +57,7 @@ local HOUSES = {
 	{ X = -190, Z = 40, Floors = 2 },
 }
 
-local Island = {}
+local Island: Common.Island = {} :: any
 
 Island.Top = 12
 Island.OwnPier = true
@@ -100,7 +101,7 @@ local function walls(parent: Instance, center: Vector3)
 end
 
 -- Dos torres de bloques unidas por un puente: la puerta de la ciudad. Se sube por el lado de tierra.
-local function gate(parent: Instance, relief: Instance, center: Vector3)
+local function gate(parent: Instance, relief: Instance, center: Vector3, name: string)
 	for _, side in { -1, 1 } do
 		local x = side * 80
 		local function at(y: number, z: number): Vector3
@@ -120,7 +121,7 @@ local function gate(parent: Instance, relief: Instance, center: Vector3)
 	local sign = CFrame.new(center + Vector3.new(0, BRIDGE_Y + 5, BRIDGE_Z + 7.6)) * CFrame.Angles(0, math.pi, 0)
 	Build.part(parent, Vector3.new(62, 11, 0.9), sign, C.Wood, { Material = M.Wood, CanCollide = false })
 	local panel = Build.part(parent, Vector3.new(60, 9, 1.3), sign, C.Panel, { CanCollide = false })
-	Build.label(panel, Enum.NormalId.Front, "PUERTO ALEGRE", C.White)
+	Build.label(panel, Enum.NormalId.Front, upper(name), C.White)
 	Build.label(panel, Enum.NormalId.Back, "¡BUEN VIAJE!", C.White)
 end
 
@@ -151,7 +152,7 @@ function Island.decorate(stop: Stop, folder: Folder, refs: Common.Refs)
 		)
 	end
 	walls(folder, center)
-	gate(folder, relief, center)
+	gate(folder, relief, center, stop.Name)
 	Build.solidGround(relief)
 
 	-- Malecón de tablas, donde amarra el barco. En la otra orilla, una rampa para salir del agua

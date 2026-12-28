@@ -89,4 +89,5 @@ return table.freeze({
 	ReachRadius = 14, -- hasta dónde se alcanza lo que hay que recoger pulsando
 	Lifetime = 120,
 	MaxDropped = 24,
+	RationTime = 25, -- botiquín: durante este rato, nadie se lleva la parte de otra persona
 })

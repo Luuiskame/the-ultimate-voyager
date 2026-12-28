@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__Roblox_Studio__start_stop_play",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/tools/check.js", "--hook"],
+            "timeout": 60,
+            "statusMessage": "Buscando errores antes de dar a Play"
+          }
+        ]
+      }
+    ]
+  }
+}

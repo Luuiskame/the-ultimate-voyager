@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local StoryConfig = require(ReplicatedStorage.Shared.Config.StoryConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
+local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Touch = require(script.Parent.Parent.Controllers.Touch)
 local NpcView = require(script.Parent.Parent.View.NpcView)
@@ -45,11 +46,13 @@ local function speak(line: Line)
 	local villain = line.Who == StoryConfig.Villain
 	if villain then
 		Audio.play("Tragamares", nil, 0.35, 1.25)
+	elseif line.Who == StoryConfig.Queen then
+		Audio.play("Piojeza", nil, 0.5, 1.2)
 	end
 	NpcView.talk(line.Who, total * 0.017 + 0.6)
-	local shown, beat = 0, 0
+	local shown, beat, began = 0, 0, os.clock()
 	while shown < total do
-		shown = math.min(shown + 2, total)
+		shown = math.min(math.floor((os.clock() - began) * 59) + 2, total) -- por tiempo: a pocos cuadros por segundo tarda lo mismo
 		text.MaxVisibleGraphemes = shown
 		beat += 1
 		if beat % 2 == 0 and not villain then
@@ -72,7 +75,10 @@ local function run()
 	fit.Scale = 0.5
 	Kit.tween(fit, 0.3, { Scale = goal }, Enum.EasingStyle.Back)
 	while #queue > 0 do
-		speak(table.remove(queue, 1) :: Line)
+		local ok, problem = pcall(speak, table.remove(queue, 1) :: Line)
+		if not ok then
+			warn(`[Diálogo] {problem}`)
+		end
 	end
 	Kit.tween(fit, 0.2, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 	task.wait(0.2)
@@ -81,6 +87,11 @@ local function run()
 	if #queue > 0 then
 		task.spawn(run)
 	end
+end
+
+-- ¿Queda algo por decir?
+function DialogueUi.busy(): boolean
+	return running or #queue > 0
 end
 
 function DialogueUi.start()
@@ -131,11 +142,14 @@ function DialogueUi.start()
 			shape(wanted)
 		end
 		holder.Size = UDim2.fromOffset(width, wanted.Height)
+		-- En una escena no hay vida ni armas debajo: baja del todo, para no tapar a quien habla.
+		local lift = math.max(if touch then 8 else BOTTOM, Hud.bottomEdge() + 10)
+		lift += (12 - lift) * CameraController.Scene
 		holder.Position = UDim2.new(
 			0,
 			math.clamp(screen.AbsoluteSize.X / 2, left + width * scale / 2, right - width * scale / 2),
 			1,
-			-math.max(if touch then 8 else BOTTOM, Hud.bottomEdge() + 10)
+			-lift
 		)
 	end)
 	Net.event("Dialogue").OnClientEvent:Connect(function(lines: { Line })

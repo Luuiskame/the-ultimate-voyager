@@ -35,6 +35,7 @@ for _, module in
 		View.BoatView,
 		View.BossView,
 		View.WorldView,
+		View.SkyView,
 		View.FarView,
 		View.SeaView,
 		-- Interfaz
@@ -49,7 +50,10 @@ for _, module in
 		Ui.ShopUi,
 		Ui.LobbyShopUi,
 		Ui.BagUi,
+		Ui.GiftUi,
 		Ui.HelpUi,
+		Ui.EndingUi,
+		Ui.CineUi,
 		Controllers.Touch,
 	}
 do

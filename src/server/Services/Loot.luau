@@ -27,8 +27,15 @@ local rgb = Color3.fromRGB
 local RULES = GameConfig.Pickups
 local HOUSES = GameConfig.HouseLoot
 
--- Guard = grupo del mini jefe que lo vigila.
-type Chest = { Model: Model, Prompt: ProximityPrompt, Stop: string, Opened: boolean, Guard: string? }
+-- Guard = grupo del jefe que lo vigila; Keeper = cómo se llama.
+type Chest = {
+	Model: Model,
+	Prompt: ProximityPrompt,
+	Stop: string,
+	Opened: boolean,
+	Guard: string?,
+	Keeper: string?,
+}
 -- Lo que espera dentro de una casa. Kind = "Coins", "Chest", "Ammo" o el id de una curación (ItemConfig).
 -- Los barriles no están aquí: son cosas del suelo (Items).
 type Find = { Model: Model, Position: Vector3, Stop: string, Kind: string }
@@ -65,8 +72,8 @@ local function warn(player: Player, text: string)
 end
 
 -- Columna de luz para verlo desde lejos.
-local function beacon(parent: Instance, position: Vector3, color: Color3, height: number)
-	Build.post(parent, 0.8, height, CFrame.new(position), color, {
+local function beacon(parent: Instance, position: Vector3, color: Color3, height: number): BasePart
+	return Build.post(parent, 0.8, height, CFrame.new(position), color, {
 		Material = Enum.Material.Neon,
 		Transparency = 0.8,
 		CanCollide = false,
@@ -129,16 +136,23 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 		return
 	end
 	if chest.Guard and Monsters.countGroup(chest.Guard) > 0 then
-		State.notice(player, "Está cerrado: lo vigila el mini jefe", "Error")
+		State.notice(player, `Está cerrado: lo vigila {chest.Keeper}`, "Error")
 		return
 	end
 	chest.Opened = true
 	chest.Prompt.Enabled = false
 	liftLid(chest.Model)
+	local column = chest.Model:FindFirstChild("Columna")
+	if column then
+		column:Destroy()
+	end
 	local position = chest.Model:GetPivot().Position
 	Net.event("FxEvent"):FireAllClients("Chest", position)
 	for _, member in crew() do
 		Profiles.addCoins(member, info.Coins, position)
+		if info.Heart and Profiles.addHeart(member, info.Heart, stop.Id) then
+			Net.event("Reward"):FireClient(member, "Heart", info.Heart, position)
+		end
 		for _, gift in info.Items or {} do
 			for _ = Items.give(member, gift.Id, gift.Count) + 1, gift.Count do
 				Items.spill(gift.Id, position + Vector3.new(math.random(-6, 6), 2, math.random(4, 8)))
@@ -147,7 +161,7 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 		end
 		if info.Weapon then
 			local def = WeaponConfig.Weapons[info.Weapon]
-			if Profiles.giveWeapon(member, info.Weapon) then
+			if Profiles.earnWeapon(member, info.Weapon) then
 				Net.event("Reward"):FireClient(member, "Weapon", info.Weapon)
 			else
 				Profiles.addAmmo(member, info.Weapon, def.AmmoPack)
@@ -159,7 +173,7 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 	end
 end
 
--- Los mini jefes van en su propio grupo: vencerlos es opcional y abre el cofre.
+-- Los jefes van en su propio grupo: vencerlos es opcional y abre el cofre.
 function Loot.bossGroup(stopId: string): string
 	return stopId .. "_Jefe"
 end
@@ -167,12 +181,10 @@ end
 local function chest(stop: RouteConfig.Stop)
 	local info = stop.Chest :: any
 	local position = Build.onGround(stop.Center.X + info.At.X, stop.Center.Z + info.At.Y)
-	local cf = CFrame.lookAt(
-		position,
-		Vector3.new(stop.Center.X + stop.PierFrom.X, position.Y, stop.Center.Z + stop.PierFrom.Y)
-	)
+	local toward = info.Face or stop.PierFrom
+	local cf = CFrame.lookAt(position, Vector3.new(stop.Center.X + toward.X, position.Y, stop.Center.Z + toward.Y))
 	local model, base = buildChest(cf, 1)
-	beacon(model, position + Vector3.new(0, 3, 0), rgb(150, 100, 44), 70)
+	beacon(model, position + Vector3.new(0, 3, 0), rgb(150, 100, 44), 70).Name = "Columna"
 	Build.light(base, rgb(255, 208, 120), 20, 1)
 	local prompt = Build.prompt(base, "Abrir", "Cofre", 11)
 
@@ -182,10 +194,12 @@ local function chest(stop: RouteConfig.Stop)
 		Stop = stop.Id,
 		Opened = false,
 		Guard = nil,
+		Keeper = nil,
 	}
 	for _, group in stop.Monsters do
 		if group.Boss then
 			entry.Guard = Loot.bossGroup(stop.Id)
+			entry.Keeper = MonsterConfig.Species[group.Species].Variants[1].Name
 		end
 	end
 	prompt.Triggered:Connect(function(player)
@@ -386,11 +400,11 @@ local function randomItem(): string?
 end
 
 local function monsterDied(m: any, by: Player?)
-	if m.Def.Behavior == "Dummy" then
-		return
+	if m.Def.Coins <= 0 then
+		return -- muñecos, telarañas y las arañas pequeñas que manda la jefa
 	end
 	local center = Monsters.center(m)
-	local coins = m.Def.Coins * MonsterConfig.Tiers[m.Tier].Coins * (if m.Minion then 0.4 else 1)
+	local coins = m.Def.Coins * MonsterConfig.Tiers[m.Tier].Coins * m.Worth
 	for _, member in crew() do
 		Profiles.addCoins(member, math.max(1, coins), center)
 	end

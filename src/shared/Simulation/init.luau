@@ -128,6 +128,7 @@ local function step(dt: number)
 			Swimming = false,
 			Climbing = false,
 			AtHelm = false,
+			Caught = false,
 			Platform = Vector3.zero,
 			Driven = false,
 		}

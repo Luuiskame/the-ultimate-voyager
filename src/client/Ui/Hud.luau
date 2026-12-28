@@ -357,6 +357,7 @@ local function stepWeapon(humanoid: Humanoid?, dt: number)
 				view.Ammo.Text = ""
 			elseif def.InfiniteReserve or free then
 				view.Ammo.Text = "∞"
+				view.Ammo.TextColor3 = C.White
 			else
 				view.Ammo.Text = tostring(mag + reserve)
 				view.Ammo.TextColor3 = if mag + reserve == 0 then C.Red else C.White
@@ -478,6 +479,8 @@ local bossHolder: Frame
 local bossScale: UIScale
 local bossName: TextLabel
 local bossBar: Kit.Bar
+local bossMarks: { Frame } = {} -- rayas donde el jefe cambia de forma de pelear
+local markedBy = ""
 local raceText: TextLabel
 local hushUntil = 0
 local cramped = false -- móvil muy bajito: la vida del mini jefe ocupa el sitio del objetivo mientras dure la pelea
@@ -532,6 +535,35 @@ local function buildTop()
 	})
 end
 
+-- `marks` = en qué parte de la vida va cada raya, separadas por espacios ("0.66 0.33").
+local function markBar(marks: string)
+	if marks == markedBy then
+		return
+	end
+	markedBy = marks
+	for _, mark in bossMarks do
+		mark:Destroy()
+	end
+	table.clear(bossMarks)
+	for _, text in string.split(marks, " ") do
+		local ratio = tonumber(text)
+		if ratio and ratio > 0.01 and ratio < 0.99 then
+			table.insert(
+				bossMarks,
+				Kit.make("Frame", {
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.fromScale(ratio, 0),
+					Size = UDim2.new(0, 3, 1, 0),
+					BackgroundColor3 = C.Ink,
+					BorderSizePixel = 0,
+					ZIndex = 3,
+					Parent = bossBar.Frame,
+				})
+			)
+		end
+	end
+end
+
 -- Parte un texto en dos líneas por el espacio más cercano a la mitad.
 local function inTwo(text: string): string
 	local middle, best = #text / 2, 0
@@ -568,9 +600,13 @@ local function stepTop(state: Instance, voyage: boolean)
 			bossName.Text = species.Variants[math.clamp(attribute(monster, "Tier", 1), 1, #species.Variants)].Name
 			local value = attribute(monster, "Health", 0)
 			bossBar.Set(value / math.max(attribute(monster, "MaxHealth", 1), 1), tostring(math.ceil(value)))
+			local marks = monster:GetAttribute("Marks")
+			markBar(if type(marks) == "string" then marks else "")
 		end
 	end
-	objective.Visible = text ~= "" and os.clock() > hushUntil and not (cramped and bossHolder.Visible)
+	local quiet = os.clock() < hushUntil -- el título del jefe ocupa ese mismo sitio
+	objective.Visible = text ~= "" and not quiet and not (cramped and bossHolder.Visible)
+	bossHolder.Visible = bossHolder.Visible and not quiet
 	local began = player:GetAttribute("RaceStart")
 	raceText.Visible = type(began) == "number" and not voyage
 	if type(began) == "number" then
@@ -698,14 +734,16 @@ local function stepBoat(root: BasePart?, voyage: boolean, now: number, dt: numbe
 		return
 	end
 	local fuel, fuelMax = attribute(boat, "Fuel", 0), math.max(attribute(boat, "FuelMax", 100), 1)
-	local ratio = math.clamp(fuel / fuelMax, 0, 1)
+	-- En la batalla final la caldera no se gasta
+	local endless = boat:GetAttribute("Endless") == true
+	local ratio = if endless then 1 else math.clamp(fuel / fuelMax, 0, 1)
 	-- La aguja llega con un poco de inercia.
 	shownFuel += (ratio - shownFuel) * (1 - math.exp(-6 * dt))
 	needle:SetControlPoints({
 		Path2DControlPoint.new(dial(shownFuel, HOLE)),
 		Path2DControlPoint.new(dial(shownFuel, GAUGE * 0.42)),
 	})
-	fuelText.Text = `{math.ceil(fuel)} / {math.floor(fuelMax)}`
+	fuelText.Text = if endless then "∞" else `{math.ceil(fuel)} / {math.floor(fuelMax)}`
 	local low = ratio < BoatConfig.Fuel.LowWarning
 	Icons.tint(pump, if low and math.floor(now * 4) % 2 == 0 then C.Red else C.White)
 	fuelText.TextColor3 = if low then C.Red else C.Muted
@@ -714,8 +752,9 @@ local function stepBoat(root: BasePart?, voyage: boolean, now: number, dt: numbe
 	speedText.Text = `{math.round(knots)}<font size="17"> nudos</font>`
 	hint.Visible = helm and not Input.MenuOpen
 	if helm then
-		hintText.TextColor3 = if fuel <= 0 then rgb(236, 74, 64) else C.White
-		hintText.Text = if fuel <= 0
+		local empty = fuel <= 0 and not endless
+		hintText.TextColor3 = if empty then rgb(236, 74, 64) else C.White
+		hintText.Text = if empty
 			then "¡Sin combustible! Toca remar... busca barriles en las islas"
 			elseif Input.isGamepad() then "Palanca: conducir  ·  L3: turbo  ·  A: soltar el timón"
 			elseif Input.isTouch() then "Palanca: conducir  ·  Dash: turbo  ·  Saltar: soltar el timón"

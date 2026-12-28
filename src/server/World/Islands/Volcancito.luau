@@ -28,7 +28,7 @@ local STAIRS_FROM, STAIRS_TO = at(-182, 176), at(-130, 126)
 local RIVERS = { -0.62, 1.2 }
 local ROCK = rgb(84, 76, 88)
 
-local Island = {}
+local Island: Common.Island = {} :: any
 
 Island.Top = 88
 

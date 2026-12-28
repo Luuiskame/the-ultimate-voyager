@@ -6,8 +6,6 @@
 -- Attachments opcionales dentro del modelo: "Boca" (por donde dispara), "ManoIzquierda",
 -- "Filo0" y "Filo1" (estela de las armas cuerpo a cuerpo). Las piezas "Brillo" laten despacito.
 -- El hacha ya usa el suyo (assets/Armas/hacha.rbxmx); la de aquí es solo la de reserva.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
 local Make = require(script.Parent.Make)
 
 local rgb = Color3.fromRGB
@@ -457,19 +455,94 @@ function builders.espada(model, handle)
 	Make.attachment(handle, CFrame.new(0, 0, -4), "Boca")
 end
 
-local function custom(id: string): Model?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local folder = assets and assets:FindFirstChild("Armas")
-	local found = folder and folder:FindFirstChild(id)
-	if found and found:IsA("Model") and found.PrimaryPart then
-		return found:Clone()
+-- Recién salida de la forja: placas de hierro negro con el metal vivo asomando entre ellas, los filos al rojo y una
+-- guarda de alas que se abren hacia la hoja. Las llamas salen de la pieza "Llama" (AURAS, en WeaponView).
+function builders.espadafuego(model, handle)
+	local iron, soot, bronze = rgb(66, 54, 56), rgb(42, 34, 40), rgb(176, 108, 54)
+	local molten, edge = rgb(206, 78, 10), rgb(176, 46, 4)
+	local NEON = { Material = Enum.Material.Neon } :: Make.Look
+	local TONGUE = { Material = Enum.Material.Neon, Shape = Enum.PartType.Wedge } :: Make.Look
+	local EIGHTH = CFrame.Angles(math.pi / 4, 0, 0)
+	local function glow(size: Vector3, cframe: CFrame, color: Color3, look: Make.Look?)
+		block(model, size, cframe, color, look or NEON).Name = "Brillo"
 	end
-	return nil
+	-- Empuñadura de cuero con aros de bronce, y una garra que sujeta una brasa
+	block(
+		model,
+		Vector3.new(0.34, 0.36, 1.6),
+		CFrame.new(0, 0, 0.2),
+		rgb(58, 38, 34),
+		{ Material = Enum.Material.Leather }
+	)
+	for index = 0, 3 do
+		block(
+			model,
+			Vector3.new(0.41, 0.43, 0.12),
+			CFrame.new(0, 0, -0.32 + index * 0.36) * CFrame.Angles(0.4, 0, 0),
+			bronze,
+			METAL
+		)
+	end
+	block(model, Vector3.new(0.5, 0.5, 0.22), CFrame.new(0, 0, 1.06), bronze, METAL)
+	glow(Vector3.new(0.38, 0.4, 0.4), CFrame.new(0, 0, 1.4) * EIGHTH, molten)
+	-- Guarda: una brasa engastada y, a cada lado, un ala de tres plumas
+	block(model, Vector3.new(0.56, 0.84, 0.5), CFrame.new(0, 0, -0.7), bronze, METAL)
+	glow(Vector3.new(0.62, 0.36, 0.36), CFrame.new(0, 0, -0.7) * EIGHTH, molten)
+	for _, side in { -1, 1 } do
+		block(
+			model,
+			Vector3.new(0.18, 0.14, 0.7),
+			CFrame.new(0, side * 0.29, 1.34) * CFrame.Angles(side * 0.3, 0, 0),
+			bronze,
+			METAL
+		)
+		for feather = 0, 2 do
+			local root = CFrame.new(0, side * (0.36 + feather * 0.24), -0.56)
+				* CFrame.Angles(side * (1.25 - feather * 0.4), 0, 0)
+			block(
+				model,
+				Vector3.new(0.32 - feather * 0.05, 0.27, 1.5 - feather * 0.22),
+				root * CFrame.new(0, 0, -0.62),
+				if feather == 1 then soot else bronze,
+				METAL
+			)
+		end
+	end
+	-- Hoja: el metal vivo por dentro y, encima, placas que no llegan a tocarse. Cada una va un pelo torcida.
+	glow(Vector3.new(0.2, 0.6, 5), CFrame.new(0, 0, -3.5), molten)
+	for index, plate in { { -1.64, 1.14, 1.02 }, { -2.88, 1.14, 0.96 }, { -4.08, 1.08, 0.84 }, { -5.2, 0.98, 0.68 } } do
+		local z, length, height = plate[1], plate[2], plate[3]
+		local side = if index % 2 == 0 then -1 else 1
+		local at = CFrame.new(0, side * 0.05, z) * CFrame.Angles(side * 0.06, 0, 0)
+		block(model, Vector3.new(0.35 - index * 0.03, height, length), at, if side > 0 then iron else soot, METAL)
+		for _, rim in { -1, 1 } do
+			glow(Vector3.new(0.12, 0.14, length + 0.08), at * CFrame.new(0, rim * height / 2, 0), edge)
+		end
+	end
+	-- Punta, y tres lenguas de fuego en el lomo
+	for _, half in { 0, math.pi } do
+		glow(Vector3.new(0.16, 0.36, 1), CFrame.Angles(0, 0, half) * CFrame.new(0, 0.18, -6.2), molten, TONGUE)
+	end
+	for index = 0, 2 do
+		glow(
+			Vector3.new(0.15, 0.46 - index * 0.06, 0.62),
+			CFrame.new(0, 0.7 - index * 0.09, -1.5 - index * 1.24) * CFrame.Angles(0.25, 0, 0),
+			edge,
+			TONGUE
+		)
+	end
+	local fire = block(model, Vector3.new(0.3, 0.9, 5), CFrame.new(0, 0, -3.7), edge, { Transparency = 1 })
+	fire.Name = "Llama"
+	Make.light(fire, rgb(255, 126, 44), 13, 1.1)
+	Make.attachment(handle, CFrame.new(0, 0, -1.8), "Filo0")
+	Make.attachment(handle, CFrame.new(0, 0, -6.5), "Filo1")
+	Make.attachment(handle, CFrame.new(0, 0, -4), "Boca")
 end
 
 -- anchored = true para exhibirla; false para soldarla a una mano.
 function WeaponModels.create(id: string, anchored: boolean): Weapon
-	local model = custom(id)
+	local own = Make.asset("Armas", id)
+	local model = if own then own:Clone() else nil
 	local handle: BasePart
 	if model then
 		handle = model.PrimaryPart :: BasePart

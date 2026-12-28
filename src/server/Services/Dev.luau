@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
+local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Boat = require(script.Parent.Boat)
 local Items = require(script.Parent.Items)
@@ -23,7 +24,7 @@ function commands.Go(player, index)
 		Voyage.launch({ player }, 6)
 		task.wait(1.5)
 	end
-	Voyage.skipTo(math.clamp(math.floor(index), 2, 5))
+	Voyage.skipTo(math.clamp(math.floor(index), 2, #RouteConfig.Stops))
 end
 
 function commands.Coins(player)

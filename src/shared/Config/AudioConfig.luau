@@ -21,6 +21,17 @@ local Music: { [string]: { Id: number, Volume: number } } = {
 	Combate = { Id = 1847233991, Volume = 0.34 }, -- Surf Rock A
 	Ciudad = { Id = 1837464924, Volume = 0.34 }, -- Calypso Honey
 	Jefe = { Id = 1842925663, Volume = 0.36 }, -- Pirate Battle
+	-- Jefes con tema propio (BossConfig)
+	Inquilino = { Id = 1837500144, Volume = 1.25 }, -- Fishy Story
+	Manta = { Id = 1846428560, Volume = 0.42 }, -- Forces Of Nature B
+	Pulpini = { Id = 1837417404, Volume = 0.75 }, -- The Dark Magician
+	Farolero = { Id = 1840020935, Volume = 3.2 }, -- Pop Goes the Weasel (cajita de música)
+	Forjamares = { Id = 9038254050, Volume = 0.3 }, -- The Challenge of your Life
+	-- La batalla final
+	Tragamares = { Id = 1847569993, Volume = 0.53 }, -- Dramatic Sea Battle
+	TragamaresFinal = { Id = 1839476774, Volume = 0.5 }, -- Another Battle
+	Piojeza = { Id = 1839900537, Volume = 0.95 }, -- Flight of the Bumblebee
+	Victoria = { Id = 1836490503, Volume = 0.95 }, -- Victory Fanfare
 }
 
 local Sfx: { [string]: Sound } = {
@@ -57,6 +68,63 @@ local Sfx: { [string]: Sound } = {
 	Tragamares = { Id = 9120653862, Volume = 1.1, Start = 0.6, Speed = 0.7, Range = 1600 },
 	TragamaresRugido = { Id = 9113980319, Volume = 2.2, Start = 0.14, Speed = 0.6, Range = 1600 },
 	Chispazo = { Id = 9116275998, Volume = 0.6, Start = 0.08, Vary = 0.1, Range = 260 },
+
+	-- Jefes
+	Abismo = { Id = 9113985445, Volume = 1.25, Start = 0.45, Speed = 0.75, Range = 420 },
+	Fragua = { Id = 9116302309, Volume = 1, Start = 0.05, Speed = 0.8, Range = 420 },
+	Risa = { Id = 9116239118, Volume = 0.76, Start = 0.12, Range = 320 },
+	Astillas = { Id = 9126242477, Volume = 0.75, Start = 0.18, Vary = 0.08, Range = 360 },
+	Barril = { Id = 9116620884, Volume = 2.2, Start = 0.05, Range = 260 },
+	Canonazo = { Id = 9114725473, Volume = 0.4, Start = 0.74, Vary = 0.06, Range = 700 },
+	Cristal = { Id = 9114590297, Volume = 1.4, Start = 0.76, Range = 260 },
+	Derrumbe = { Id = 9113216700, Volume = 0.65, Start = 0.15, Range = 320 },
+	Desplome = { Id = 9125404769, Volume = 0.95, Range = 600 },
+	Mordisco = { Id = 9114574156, Volume = 1.5, Start = 0.17, Vary = 0.06, Range = 420 },
+	Aspirar = { Id = 9120768742, Volume = 1.5, Start = 1.2, Range = 600 },
+	Latigazo = { Id = 9126211237, Volume = 1, Start = 0.13, Vary = 0.06, Range = 420 },
+	Llamarada = { Id = 9114446277, Volume = 1.15, Start = 0.17, Vary = 0.08, Range = 260 },
+	LlamaGrande = { Id = 9114439212, Volume = 0.62, Start = 0.7, Stop = 2.4, Range = 360 },
+	Vapor = { Id = 9114887944, Volume = 1.15, Start = 0.1, Stop = 0.9, Vary = 0.06, Range = 220 },
+	Ola = { Id = 9120606857, Volume = 0.58, Start = 0.22, Vary = 0.08, Range = 420 },
+	Yunque = { Id = 9113445305, Volume = 1.15, Vary = 0.05, Range = 360 },
+	Rayo = { Id = 9126067628, Volume = 2.9, Start = 0.15, Vary = 0.06, Range = 420 },
+	Trueno = { Id = 9120016256, Volume = 1.65, Start = 0.12, Stop = 4, Range = 900 },
+	Zumbido = { Id = 9114237487, Volume = 2.2, Start = 0.58, Range = 260 },
+	Interruptor = { Id = 9120484518, Volume = 1.7, Start = 0.07, Range = 260 },
+	-- La batalla en el mar
+	OlaGrande = { Id = 9120611160, Volume = 2.6, Start = 0.12, Range = 900 },
+	RugidoLargo = { Id = 9113980507, Volume = 1.2, Start = 0.22, Range = 1600 },
+	Fondo = { Id = 9113987603, Volume = 0.65, Start = 0.6, Range = 900 },
+	Golpazo = { Id = 1844539433, Volume = 1.5, Start = 0.36 },
+	RocaRota = { Id = 9125392706, Volume = 1.4, Start = 0.58, Range = 700 },
+	ExplosionGrande = { Id = 9117876774, Volume = 0.82, Start = 0.17, Range = 1000 },
+	CanonGrave = { Id = 9125484367, Volume = 0.78, Range = 900 },
+	Ballena = { Id = 9113907064, Volume = 1.4, Start = 0.2, Range = 1200 },
+	Lluvia = { Id = 9112854469, Volume = 1 },
+	-- Su Piojeza y los suyos
+	Piojeza = { Id = 9117005157, Volume = 0.6, Start = 0.58, Stop = 1.4, Vary = 0.06, Range = 420 },
+	Piojito = { Id = 9117007098, Volume = 0.9, Stop = 0.45, Vary = 0.15, Range = 200 },
+	Cuerda = { Id = 9117323317, Volume = 0.65, Start = 0.1, Stop = 1.6, Vary = 0.06, Range = 260 },
+	Corte = { Id = 9119055727, Volume = 0.75, Vary = 0.08, Range = 260 },
+	Trago = { Id = 9114688489, Volume = 1.6, Start = 0.1, Range = 260 },
+	Destello = { Id = 9125635650, Volume = 0.57, Start = 0.22, Stop = 2.4, Range = 360 },
+	Carraca = { Id = 9120955606, Volume = 2.4, Start = 0.1, Stop = 0.8, Vary = 0.1, Range = 200 },
+	Redoble = { Id = 1842251033, Volume = 0.5, Start = 1.9, Stop = 3.4 },
+	-- El Gran Pulpini
+	Humo = { Id = 9125640290, Volume = 1.3, Start = 0.04, Vary = 0.08, Range = 260 },
+	Magia = { Id = 9116385056, Volume = 0.8, Start = 0.04, Vary = 0.05, Range = 260 },
+	Cartas = { Id = 9118104432, Volume = 5.8, Start = 0.06, Stop = 0.5, Vary = 0.12, Range = 200 },
+	Barajar = { Id = 9120956051, Volume = 1.3, Start = 0.1, Stop = 1.1, Speed = 1.4, Range = 260 },
+	Serrucho = { Id = 9114769979, Volume = 0.85, Start = 0.3, Stop = 0.95, Speed = 1.2, Range = 300 },
+	Tachan = { Id = 120301655619697, Volume = 0.62, Start = 0.2 },
+	-- La orquesta de Maestro Chasquido. Nota = la que se afina para tocar la melodía.
+	Nota = { Id = 9126161628, Volume = 2.2 },
+	Tac = { Id = 9120917438, Volume = 1.8, Range = 260 },
+	Bombo = { Id = 9113343286, Volume = 1.25, Start = 0.04 },
+	Caja = { Id = 9113137945, Volume = 2.8, Vary = 0.04 },
+	Platillo = { Id = 9113966184, Volume = 1.1 },
+	Chasquido = { Id = 9114428331, Volume = 2, Range = 420 },
+	Aplausos = { Id = 9113137529, Volume = 0.85, Start = 0.4, Stop = 4, Range = 300 },
 
 	-- Movimiento
 	Salto = { Id = 9126013382, Volume = 0.35, Start = 0.08, Speed = 1.25, Vary = 0.1, Range = 60 },
