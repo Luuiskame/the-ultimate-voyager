@@ -164,6 +164,7 @@ local function forge(b: Fight)
 	local rules = RULES.Forge
 	local anvil = b.Home + RULES.Anvil
 	local spot = b.Home + RULES.Anvil + Vector3.new(0, 0, 9)
+	b.Still = "Aside" -- los aprendices se apartan a mirar: aquí hay que poder dispararle a él
 	b:look(HAMMER)
 	b:say("Forja")
 	b:pose(Pose.Air)
@@ -193,6 +194,7 @@ local function forge(b: Fight)
 		end
 	end
 	b:own("Forge", false)
+	b.Still = nil
 	if dropped then
 		b:say("Caida")
 		b:own("Drop")

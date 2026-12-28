@@ -1,15 +1,18 @@
 --!strict
 -- Lo vistoso del barco: estela, humo, timón y hélices que giran, aguja del combustible, fuego de la
 -- caldera, chimenea que se aparta cuando conduces, torretas, cañones y motor. El casco lo mueve la simulación.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SimInput = require(ReplicatedStorage.Shared.Simulation.SimInput)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
+local Input = require(script.Parent.Parent.Controllers.Input)
 local Cannons = require(script.Parent.Cannons)
 local Fx = require(script.Parent.Fx)
 local Make = require(script.Parent.Make)
@@ -18,6 +21,7 @@ local MonsterView = require(script.Parent.MonsterView)
 local rgb = Color3.fromRGB
 local A = CFrame.Angles
 local METAL = { Material = Enum.Material.Metal } :: Make.Look
+local player = Players.LocalPlayer
 
 type Piece = { Part: BasePart, Offset: CFrame }
 type Turret = { Slot: CFrame, Fixed: { Piece }, Head: { Piece }, Look: Vector3, FiredAt: number, Side: number }
@@ -222,8 +226,9 @@ local function step(v: View, dt: number)
 	local throttle = math.abs(number(root, "Throttle"))
 	local boosting = root:GetAttribute("Boosting") == true
 
-	-- Timón
-	v.WheelAngle += (-number(root, "Steer") * 2.6 - v.WheelAngle) * (1 - math.exp(-7 * dt))
+	-- Timón: a quien lo lleva le contesta al momento, aunque el barco tarde un poco en obedecer.
+	local steer = if Input.atHelm() then SimInput.move(player).X else number(root, "Rudder")
+	v.WheelAngle += (-steer * 2.6 - v.WheelAngle) * (1 - math.exp(-9 * dt))
 	push(v.Wheel, frame * v.WheelPivot * A(0, 0, v.WheelAngle))
 
 	-- Hélices

@@ -5,11 +5,14 @@ local RunService = game:GetService("RunService")
 
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
+local TrophyConfig = require(ReplicatedStorage.Shared.Config.TrophyConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Boat = require(script.Parent.Boat)
+local Champions = require(script.Parent.Champions)
 local Items = require(script.Parent.Items)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
+local Trophies = require(script.Parent.Trophies)
 local Voyage = require(script.Parent.Voyage)
 
 local Dev = {}
@@ -53,8 +56,42 @@ function commands.Items(player)
 	end
 end
 
+-- Se la pone hasta que cambien las listas o gane otra vez.
 function commands.Crown(player, id)
-	player:SetAttribute("Crown", if type(id) == "string" then id else nil)
+	for _, trophy in TrophyConfig do
+		Trophies.set(player, trophy.Id, trophy.Id == id)
+	end
+end
+
+-- Una victoria, como si acabara de abrir el último cofre. "Bosses": habiendo vencido a todos los jefes.
+function commands.Win(player, kind)
+	Champions.win(player, DateTime.now().UnixTimestampMillis, kind == "Bosses")
+end
+
+-- Los monumentos del lobby con `count` personas de mentira. Los números negativos no son de nadie: salen sin retrato.
+local CAST = {
+	{ Id = 156, Name = "builderman" },
+	{ Id = 261, Name = "Shedletsky" },
+	{ Id = 1, Name = "Roblox" },
+	{ Id = -1, Name = "Marinera_de_Agua_Dulce" },
+	{ Id = 2, Name = "John Doe" },
+	{ Id = -2, Name = "Tito" },
+	{ Id = 3, Name = "Jane Doe" },
+	{ Id = -3, Name = "xX_CapitanPulpo_Xx" },
+	{ Id = -4, Name = "Lola" },
+	{ Id = -5, Name = "ElTerrorDeLosSieteMares" },
+}
+function commands.Hall(_player, count)
+	local rows = {}
+	for index = 1, if type(count) == "number" then math.clamp(count, 0, #CAST) else #CAST do
+		table.insert(rows, {
+			Id = CAST[index].Id,
+			Name = CAST[index].Name,
+			Wins = math.floor(30 / index ^ 1.4) + 1,
+			At = 1_798_000_000 + (index * 7 % 11) * 50_000,
+		})
+	end
+	Champions.rehearse(rows)
 end
 
 function commands.God(player)

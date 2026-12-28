@@ -39,7 +39,7 @@ Cómo leerlo:
 | R21 | Los mini jefes y sus nombres los elige quien dirige. Cada uno tiene un ataque especial y pelea distinto a los demás | Hecho con ocho. Falta el nombre y el aspecto del primero, y tu visto bueno sobre los de las islas 7 a 12, que son propuestas (R62) |
 | R22 | Las islas con enemigos y botín son más grandes, a la escala de las capturas. Algunas tienen 2 o 3 pisos | Hecho |
 | R23 | En las islas con jefe, el jefe está en un lugar especial, más difícil de alcanzar | Hecho: el cráter de Volcancito, la guarida de la isla 6 y las arenas de las islas 7 a 12 |
-| R24 | Corona por pasar el juego. Corona roja por vencer a todos los jefes, como logro | Hecho (sección 4). Para que se guarden hay que publicar el juego y crear las dos insignias |
+| R24 | Corona por pasar el juego. Corona roja por vencer a todos los jefes, como logro | Cambió con R71: la roja es ahora de las 10 personas con más victorias. A quien vence a todos los jefes le toca una dorada con rubíes (propuesta, pregunta 32) |
 | R25 | En el lobby, una tienda con 6 objetos | Cambió con R49: vende las 11 armas que no son la pistola |
 | R26 | El primer objeto es un hacha de una mano, sobre todo estética: muy bonita, sobria y elegante, al estilo de la de Kratos. Su poder es girar como un trompo. Cuesta 800 Robux y quien la compra la tiene desde el comienzo en cada partida | Boceto hecho. Falta el modelo definitivo y, para venderla, publicar el juego |
 | R27 | El juego tiene que ir bien en móvil. Es lo más importante | Medido en un móvil barato **simulado** (sección 11). Falta probarlo en uno de verdad |
@@ -85,6 +85,15 @@ Cómo leerlo:
 | R67 | El juego termina al recoger el botín | Hecho: al abrir el último cofre |
 | R68 | Un jefe da una espada de fuego antes del jefe final | Hecho: Forjamares, en la isla 12 (sección 6) |
 | R69 | Quien creó el juego le da armas a quien quiera, de manera permanente, temporal o solo por una partida, y a esa persona le llega un aviso | Hecho (sección 9). Falta probarlo con más gente y con el juego publicado |
+| R70 | Un Salón de la Fama con las primeras personas que pasaron el juego | Hecho (sección 4). Quienes lo pasaron antes de este cambio se apuntan a mano: falta su lista (pregunta 31) |
+| R71 | Una tabla con la gente que más veces ha pasado el juego. El top 10 lleva una corona roja, y la tabla lo enseña: con sus personajes o dibujándola | Hecho, de las dos maneras (sección 4). Falta verlo con el juego publicado |
+| R72 | El lobby cambia para darle sitio a esa tabla, con menos ruido y el cielo un poco más nublado | Hecho (secciones 3 y 4). Falta tu visto bueno |
+| R73 | Más munición y menos pociones | Hecho (secciones 3 y 4) |
+| R74 | Cuando alguien conduce el barco, los demás no sienten tirones | Hecho (sección 8). Falta probarlo con más gente y con el juego publicado |
+| R75 | Se puede nadar | Hecho (sección 5) |
+| R76 | En el teléfono, que no se cambie de arma ni se dispare sin querer al mover la cámara. Y que los botones estén lo mejor colocados posible | Hecho (sección 5). Falta probarlo en un teléfono de verdad |
+| R77 | Los jefes tienen secuaces, y más cuanta más gente juegue. Desde la 7.ª isla | Hecho (sección 7). Falta tu visto bueno sobre sus frases |
+| R78 | Los jefes tienen un 17 % más de vida | Hecho con todos (sección 7) |
 
 **Orden de pruebas:** lobby → movilidad y primeras 3 islas con la primera ciudad → conceptos de las armas.
 
@@ -144,26 +153,28 @@ La ruta va en línea hacia mar adentro. Entre paradas hay algo más de 20 segund
 | Parada | Nivel | Qué la hace distinta | Cofre |
 |---|---|---|---|
 | **Isla Brisa** (inicio) | 1 | Fiesta, faro y campana | |
-| **Cangrejal** | 1 | Plana, con el relieve en bloques: casas vacías con botín, puentes entre las cimas y el cofre en la más alta. La isla para aprender | 50 monedas + 2 pociones rojas |
-| **Selva Rebote** | 2 | Tres pisos a los que se sube con hongos que te lanzan por los aires | 80 monedas + 2 pociones verdes |
-| **Volcancito** | 3 | Tres pisos: playa, terraza con ríos de lava que quema y te hace rebotar, y cráter. En el cráter espera el mini jefe | 130 monedas + 1 poción dorada (hay que vencer al mini jefe) |
+| **Cangrejal** | 1 | Plana, con el relieve en bloques: casas vacías con botín, puentes entre las cimas y el cofre en la más alta. La isla para aprender | 50 monedas, munición y 1 poción roja |
+| **Selva Rebote** | 2 | Tres pisos a los que se sube con hongos que te lanzan por los aires | 80 monedas, munición y 1 poción verde |
+| **Volcancito** | 3 | Tres pisos: playa, terraza con ríos de lava que quema y te hace rebotar, y cráter. En el cráter espera el mini jefe | 130 monedas, munición y 1 poción dorada (hay que vencer al mini jefe) |
 | **Puerto Alegre** (ciudad) | | Zona segura partida en dos por un canal: tiendas y punto de reaparición | |
-| **Isla 4** (nombre por decidir) | 4 | Dos pisos: un bosque con una laguna en medio y dos mesetas unidas por un puente. Aquí empiezan las arañas | 90 monedas + 3 pociones rojas |
-| **Isla 5** (nombre por decidir) | 4 | Tres pisos: un cañón lleno de telarañas, que se cruza por dentro o por arriba, de cresta en cresta, y la cima | 110 monedas + 3 pociones verdes |
-| **Isla 6** (nombre por decidir) | 4 | Tres pisos: playa, dos terrazas y, en lo alto, la guarida de La Viuda Coronada | 260 monedas + 2 pociones doradas y 2 verdes (hay que vencer a la jefa) |
+| **Isla 4** (nombre por decidir) | 4 | Dos pisos: un bosque con una laguna en medio y dos mesetas unidas por un puente. Aquí empiezan las arañas | 90 monedas, munición y 1 poción roja |
+| **Isla 5** (nombre por decidir) | 4 | Tres pisos: un cañón lleno de telarañas, que se cruza por dentro o por arriba, de cresta en cresta, y la cima | 110 monedas, munición y 1 poción verde |
+| **Isla 6** (nombre por decidir) | 4 | Tres pisos: playa, dos terrazas y, en lo alto, la guarida de La Viuda Coronada | 260 monedas, munición, 1 poción dorada y 1 verde (hay que vencer a la jefa) |
 | **Puerto 2** (ciudad, nombre por decidir) | | Zona segura: una copia de Puerto Alegre, con armas mejores en su armería | |
-| **Bahía Chatarra** (isla 7) | 5 | Un cementerio de barcos. En la Cala de los Restos vive El Inquilino | 300 monedas + 3 pociones verdes, 1 dorada y 1 corazón |
-| **Isla Compás** (isla 8) | 5 | Un teatro al aire libre: por un teclado de piano se sube a El Tablado, un suelo de 25 losas donde dirige Maestro Chasquido | 340 monedas + 3 pociones verdes, 2 doradas y 1 corazón |
-| **Isla Calambre** (isla 9) | 5 | En lo más alto, un llano con cuatro mástiles donde duerme La Manta Eléctrica | 380 monedas + 4 pociones verdes, 2 doradas y 1 corazón |
+| **Bahía Chatarra** (isla 7) | 5 | Un cementerio de barcos. En la Cala de los Restos vive El Inquilino | 300 monedas, munición, 1 poción verde, 1 dorada y 1 corazón |
+| **Isla Compás** (isla 8) | 5 | Un teatro al aire libre: por un teclado de piano se sube a El Tablado, un suelo de 25 losas donde dirige Maestro Chasquido | 340 monedas, munición, 1 poción verde, 1 dorada y 1 corazón |
+| **Isla Calambre** (isla 9) | 5 | En lo más alto, un llano con cuatro mástiles donde duerme La Manta Eléctrica | 380 monedas, munición, 2 pociones verdes, 1 dorada y 1 corazón |
 | **Puerto 3** (ciudad, nombre por decidir) | | Otra copia. Aquí se venden las dos espadas | |
-| **Isla Chistera** (isla 10) | 6 | Un circo abandonado: una escalera de cartas gigantes lleva a La Carpa de El Gran Pulpini | 440 monedas + 4 pociones verdes, 2 doradas y 1 corazón |
-| **Isla Candil** (isla 11) | 6 | Un bosque muerto y La Sima, un pozo sin luz con un cofre en medio... que es El Farolero | 500 monedas + 4 pociones verdes, 3 doradas y 1 corazón |
-| **Isla Yunque** (isla 12) | 6 | Un volcán convertido en taller: por yunques gigantes se sube a La Fragua de Forjamares | 600 monedas + 5 pociones verdes, 3 doradas y **la espada de fuego** |
+| **Isla Chistera** (isla 10) | 6 | Un circo abandonado: una escalera de cartas gigantes lleva a La Carpa de El Gran Pulpini | 440 monedas, munición, 2 pociones verdes, 1 dorada y 1 corazón |
+| **Isla Candil** (isla 11) | 6 | Un bosque muerto y La Sima, un pozo sin luz con un cofre en medio... que es El Farolero | 500 monedas, munición, 2 pociones verdes, 1 dorada y 1 corazón |
+| **Isla Yunque** (isla 12) | 6 | Un volcán convertido en taller: por yunques gigantes se sube a La Fragua de Forjamares | 600 monedas, munición, 2 pociones verdes, 2 doradas y **la espada de fuego** |
 | **Puerto 4** (ciudad, nombre por decidir) | | La última copia: aquí preparan el barco para la batalla final | |
 | **La Dentadura** (alta mar) | 7 | Cinco colmillos de roca y el Tragamares. Se pelea desde el barco | |
 | **El Faro Viejo** (última isla) | 7 | Un faro torcido, atado con hilos, y a sus pies la plaza de Su Piojeza | 1000 monedas y la luz del faro. Al abrirlo termina el juego |
 
 Los cofres de las islas 7 a 12 piden vencer a su jefe. Cada **corazón** da 10 de vida máxima a toda la tripulación hasta el final del viaje (propuesta). Hay uno por isla: tras un naufragio no se repite.
+
+La **munición** de los cofres (R73) es para todas las armas de cada persona que la gasten: de media caja en la isla 1 a caja y media en la 12.
 
 **En mar abierto** salen pocos bichos (R36): tiburones, pirañas voladoras y medusas bomba, dos veces por tramo. Van a más a medida que avanzas: el tramo más duro es el último.
 
@@ -175,7 +186,7 @@ Los cofres de las islas 7 a 12 piden vencer a su jefe. Cada **corazón** da 10 d
 - Texturas en suelo, madera, piedra y tejados, con los materiales de Roblox: pesan poco en móvil (R27).
 - Pocas esferas, cilindros y contornos circulares. Rocas, islas y adornos angulosos e irregulares.
 - **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas.
-- **Cielo (R37):** azul suave con muchas nubes blancas y grises, y un horizonte que se funde en azul. Siempre claro al navegar de día. Solo hay noche un momento, en el final.
+- **Cielo (R37):** azul suave con muchas nubes blancas y grises, y un horizonte que se funde en azul. Siempre claro al navegar de día. En el lobby, con algunas nubes más (R72). Solo hay noche un momento, en el final.
 - **Mar:** verde azulado, con corrientes claras y pequeñas crestas blancas, como en la [captura del barco](referencias/barco-en-el-mar-visto-desde-atras.png).
 
 **Capturas de referencia** (de todas se toma **el estilo**, no sus modelos, iconos ni carteles):
@@ -230,7 +241,7 @@ Referencias: [plaza](referencias/lobby-escala-plaza.png) y [muelle](referencias/
 - A veces, un barril.
 - A veces, en lugar de monedas sueltas, un cofre con monedas.
 - Siguen las reglas de hoy: las monedas las recibe entera toda la tripulación, y tras un naufragio todo se rellena.
-- Cada casa da siempre monedas: 6 sueltas o, una de cada cinco veces, un cofre con 20. Aparte, una cosa más al azar en las de un piso y tres en las de dos.
+- Cada casa da siempre monedas: 6 sueltas o, una de cada cinco veces, un cofre con 20. Aparte, una cosa más al azar en las de un piso y tres en las de dos. De esas, una de cada tres es munición y una de cada nueve, una poción (R73).
 - También hay monedas en dos cimas sin casa, como premio por subir.
 - La munición es para quien la toca, y solo sale si alguien de la tripulación lleva un arma que la gaste. Si no, hay otra cosa en su lugar.
 
@@ -279,16 +290,29 @@ Para quien lo lleve a las demás islas:
 - **Tripulación:** en el lobby te subes a un muelle y ya eres del grupo. Quien llega primero es capitán, elige el tamaño (1 a 6) y da la orden de zarpar. Los bichos tienen un 35 % más de vida por cada tripulante extra.
 - **Cada tripulación, aparte (R29):** el lobby lo comparte todo el mundo. Al zarpar, el grupo pasa entero a un servidor propio, solo con el mar. Nadie de fuera puede entrar en ese viaje, y puede haber muchos a la vez. Al terminar, todos vuelven al lobby.
 - **Combustible (R43):** cada barril da 20 (el tanque es de 100). Se recoge pulsando, ocupa un hueco entero de la bolsa y se echa en la caldera del barco: una pulsación mete los que hagan falta. Sin combustible se rema muy despacio. Cada isla pide 2 barriles, pero se puede pasar de largo si te alcanza. Desde el puerto 4, la caldera ya no se apaga nunca (R64).
-- **Botín:** las monedas de cada bicho y de cada cofre las recibe entera toda la tripulación, así nadie compite. A veces quien derrota al bicho gana también una curación o munición.
+- **Botín:** las monedas de cada bicho y de cada cofre las recibe entera toda la tripulación, así nadie compite. Quien derrota al bicho gana a veces munición (una de cada tres, si lleva un arma que la gaste) o una curación (una de cada ocho). Los secuaces de los jefes no dan monedas, pero sueltan munición dos de cada tres veces.
 - **Vida:** 100, y 10 más por cada corazón que dan los cofres de las islas 7 a 11 (hasta 150, solo durante ese viaje). Sola se regenera hasta el 40 %; el resto se cura con objetos de la bolsa o en la ciudad. El chaleco absorbe el 70 % del daño hasta gastarse.
 - **Si caes y queda alguien en pie:** reapareces en el barco a los 7 segundos.
 - **Si caen todos:** un solo flotador los salva a todos (se zarpa con 2 y se recargan en la ciudad). Sin flotadores hay **naufragio**: vuelta al último puerto seguro con un 20 % menos de monedas. Armas y mejoras se conservan, y las islas se rellenan, cofres incluidos. El barco no se puede hundir (R15).
 - **Los barriles que llevas** se quedan en el suelo si caes, y cualquiera puede recogerlos. Si te vas de la partida o se te corta la conexión, aparecen en la cubierta del barco. En un naufragio se pierden.
-- **Hombre al agua:** si te quedas lejos en alta mar, una cuerda te devuelve a cubierta.
+- **Hombre al agua:** se nada con libertad, también lejos del barco (R75). La cuerda que devuelve a cubierta es solo para quien se queda atrás en alta mar: si el barco se le aleja, o a 260 studs aunque esté parado. Avisa 3 segundos antes.
 
 **En el lobby**, mientras se arma el grupo: campo de tiro con muñecos y las 12 armas que se venden, prestadas para probarlas; el Circuito del Delfín, una carrera contra reloj para practicar la movilidad, y la tienda (sección 9).
 
-**El lobby sigue las referencias (R17):** explanada de césped amplia, un camino de piedras que lleva a la zona de los grupos, muelle techado junto al mar con los barcos a la vista, un tablón gigante, farolas y adornos enormes como punto de referencia.
+**El lobby sigue las referencias (R17) y presume de quienes ganan (R70 a R72):** se aparece en un mirador, de cara a tres monumentos. En medio, un arco con las estatuas de las tres personas con más victorias; a la derecha, la tabla del top 10; a la izquierda, el Salón de la Fama. Pasado el arco siguen la explanada de césped, el camino de piedras que lleva a la zona de los grupos y el muelle techado junto al mar, con los barcos a la vista.
+
+- **Menos ruido (R72):** se fueron el pato gigante, los bloques, los árboles secos y casi todas las gaviotas. El tablón de tiempos es pequeño y está junto al circuito.
+- **Nada tapa los monumentos:** la vida solo sale en el lobby si te falta. Con teclado o mando, los controles se enseñan solos 14 segundos la primera vez y luego se apartan; en el móvil se ven con el botón `?`.
+- En el móvil, el panel del grupo tiene una `X` para salirse: ocupa el sitio de la palanca.
+
+**Victorias y Salón de la Fama (R70 y R71): hecho, falta verlo con el juego publicado**
+
+- **Una victoria** es abrir el último cofre. Cuenta una por viaje y por persona, y se guarda para siempre. A quien se le corta la conexión y vuelve también le cuenta, con los jefes que ya había ayudado a vencer.
+- **La tabla** enseña a las 10 personas con más victorias: su retrato con la corona roja, su nombre y su número. Debajo pone cuántas llevas tú y cuántas te faltan. Con las mismas victorias va delante quien llegó antes.
+- **Las estatuas** son los personajes de las tres primeras, en grande y con la corona roja puesta. Donde todavía no hay nadie, un muñeco de piedra.
+- **El Salón de la Fama** es para las 10 primeras personas que pasaron el juego, con su retrato y la fecha. Quien entra ya no sale.
+- Quienes lo pasaron antes de que se contara se apuntan a mano (pregunta 31).
+- Las listas se ponen al día cada 100 segundos en el lobby y cada 5 minutos en el mar.
 
 **Curaciones y bolsa (R14 y R16)**
 
@@ -301,7 +325,7 @@ Para quien lo lleve a las demás islas:
 | Poción dorada | Toda la vida | 2 |
 | Barril | Nada: es combustible | 1 |
 
-- Los sueltan los bichos y se encuentran en las casas y los cofres de las islas. Lo que más cura, sale menos. La enfermería no los vende, solo te cura en el momento (R38, pregunta 8).
+- Los sueltan los bichos y se encuentran en las casas y los cofres de las islas. Lo que más cura, sale menos, y las pociones salen poco: de los bichos caen sobre todo mangos y cocos (R73). La enfermería no los vende, solo te cura en el momento (R38, pregunta 8).
 - La bolsa tiene 6 huecos. Se zarpa con 2 mangos.
 - `F` (mando `Y`, botón en táctil) usa el **primer** objeto de la bolsa: por eso importa el orden.
 - `B` (mando, cruceta abajo; botón en táctil) abre la bolsa: ordenar, curarse o soltar.
@@ -314,11 +338,12 @@ El número de huecos y lo que cura cada cosa son una propuesta (pregunta 9).
 | Logro | Premio |
 |---|---|
 | Pasar el juego | Corona |
-| Vencer a todos los jefes | Corona roja |
+| Vencer a todos los jefes en un mismo viaje | Corona de rubíes: dorada, con piedras rojas (propuesta, pregunta 32) |
+| Estar entre las 10 personas con más victorias (R71) | Corona roja, en el lobby y en los viajes, mientras lo estés |
 
-- Se entregan al abrir el último cofre y salen en el "FIN".
-- La roja pide haber ayudado a vencer a los ocho jefes de las islas, además de los dos del final, en ese mismo viaje. Es de cada quien, así que en una tripulación puede haber de las dos (propuesta, pregunta 14). Cuenta haber peleado con el jefe, aunque estuvieras caído cuando lo vencieron.
-- Se conservan para siempre con las insignias de Roblox (badges), que se crean con el juego publicado.
+- Se entregan al abrir el último cofre y salen en el "FIN". Se lleva puesta la mejor que tengas.
+- La de rubíes pide haber ayudado a vencer a los ocho jefes de las islas, además de los dos del final, en ese mismo viaje. Es de cada quien, así que en una tripulación puede haber de las dos (propuesta, pregunta 14). Cuenta haber peleado con el jefe, aunque estuvieras caído cuando lo vencieron.
+- La dorada y la de rubíes son para siempre y se guardan solas. Las insignias de Roblox (badges) son opcionales: solo sirven para que salgan también en el perfil de quien juega.
 
 ---
 
@@ -332,20 +357,33 @@ La idea: moverse tiene que ser divertido aunque no haya enemigos, y todo se enca
 | Salto y doble salto | `ESPACIO` | `A` | flecha | Con margen de error a tu favor al saltar tarde o pronto |
 | Dash | `Q` | `B` | botón DASH | 2 cargas que vuelven cada 1,5 s. Esquiva golpes mientras dura |
 | Deslizarse | `C` / `CTRL` | `L1` | botón DESLIZAR | Acelera cuesta abajo |
-| Salto de delfín | saltar en el agua | `A` | flecha | Sales disparado, ideal para volver al barco |
+| Nadar | moverte; `ESPACIO` sube y `C` baja | palanca; `A` sube y `L1` baja | palanca; la flecha sube y BUCEAR baja | 31 studs/s, o 43 corriendo: casi como en tierra |
+| Salto de delfín | saltar a flor de agua | `A` | flecha | Sales disparado. Si delante hay un barco o un muelle, te subes de un solo salto |
 
 Las armas también mueven: el Rompeolas te lanza por los aires, la Gaviota te hace flotar, la Ballenera tiene gancho, y las de filo y el ancla te impulsan.
 
-**Primero, el móvil (R46): hecho, falta probarlo en un teléfono de verdad**
+**Nadar (R75): hecho**
+
+- Se nada hacia donde se mira, por arriba y por debajo del agua. A flor de agua, mirar un poco hacia abajo no hunde: hay que querer bucear.
+- Quieto bajo el agua se sube despacio. No hay que respirar: nadie se ahoga (propuesta, pregunta 33).
+- El dash también vale bajo el agua, en cualquier dirección, y se puede disparar nadando.
+- **Volver a bordo es un solo salto,** aunque estés pegado al casco o al muelle: te agarras a la borda y subes. Debajo de los muelles no se puede meter nadie.
+- El cuerpo nada de verdad, con su estela, sus salpicaduras y sus burbujas. Bajo el agua se ve azul y el sonido llega apagado.
+
+**Primero, el móvil (R46 y R76): hecho, falta probarlo en un teléfono de verdad**
 
 - Se juega con dos pulgares: el izquierdo mueve; el derecho apunta y tiene los botones.
-- **Dispara solo** cuando la mira toca un bicho.
+- **Un botón solo cuenta si el dedo empieza en él.** Pasar por encima mientras se gira la cámara no dispara ni cambia de arma: ese era el fallo.
+- **Los botones rodean al de saltar:** lo que se usa peleando, donde el pulgar llega sin mover la mano; recargar y curarse, un poco más lejos. Nadando, el de deslizarse pasa a ser BUCEAR. Al timón solo quedan el turbo y curarse.
+- **Las armas están abajo, en el centro**, lejos de la zona de la cámara, y se cambia tocando la que quieras. El botón de cambiar de arma desapareció. El combustible y la velocidad del barco pasaron arriba a la derecha.
+- **Dispara solo** cuando la mira se queda un momento sobre un bicho. Si solo pasa por encima mientras giras, no.
 - **Ayuda de puntería:** la mira se deja llevar un poco hacia el bicho que ya casi tienes delante. Si giras rápido, no estorba. También ayuda con mando, y no existe con ratón.
-- **Atacar y apuntar con el mismo dedo:** desde los botones de atacar y de poder se puede arrastrar sin soltarlos.
-- El botón de curarse enseña qué vas a gastar y cuántos te quedan, el de atacar enseña las balas, y otro cambia de arma sin subir el dedo hasta las casillas.
+- **Atacar y apuntar con el mismo dedo:** arrastrar desde cualquier botón gira la cámara, y desde el de atacar se sigue disparando.
+- **Dos ajustes, en la ayuda** (botón `?`): apagar el disparo automático y cambiar la velocidad de la cámara. Valen hasta que se cierra el juego (propuesta, pregunta 34).
+- El botón de curarse enseña cuántas curaciones te quedan, y el de atacar, las balas.
 - Diálogos, tiendas, bolsa y barras se recolocan según la pantalla, sin tapar los botones ni la mira. La flecha del objetivo se aparta de todos ellos, y sale en su sitio también en teléfonos con muesca.
 - Un bicho pegado a la cámara se vuelve transparente, para no jugar a ciegas.
-- Probado en un iPhone 16, un Galaxy A06 (barato y de pantalla baja) y un iPad A16, los tres **simulados** en Studio.
+- Probado en un iPhone 16, un iPhone 7, un Galaxy A06 (barato y de pantalla baja) y un iPad A16, los cuatro **simulados** en Studio, con varios dedos a la vez.
 
 ---
 
@@ -463,16 +501,18 @@ Cada nivel sube vida, daño y velocidad, y además algunos cambian de comportami
 
 | Mini jefe | Dónde | Obligatorio | Ataque especial | Dificultad |
 |---|---|---|---|---|
-| 1.º (nombre por decidir) | Isla 3 (Volcancito), en el cráter | No | Te tira agua que te manda por los aires | Baja: es el primero. Unos 790 de vida en solitario |
-| 2.º, La Viuda Coronada | Isla 6, en su guarida | No | Láser del casco y telarañas | Moderada. Unos 3600 de vida en solitario |
-| 3.º, El Inquilino | Isla 7, en la Cala de los Restos | No | Cambia de casa y, con ella, de forma de pelear | Moderada. Unos 4900 de vida en solitario |
-| 4.º, Maestro Chasquido | Isla 8, en El Tablado | No | Pelea al ritmo de su orquesta: avisa tres veces y golpea a la cuarta | Algo más que el anterior. Unos 5100 |
-| 5.º, La Manta Eléctrica | Isla 9, entre los mástiles | No | Vuela y te persigue con rayos, que se le pueden devolver | Algo más que el anterior. Unos 5600 |
-| 6.º, El Gran Pulpini | Isla 10, en La Carpa | No | Trucos de magia: cambia de sitio contigo y se esconde en una chistera | Alta. Unos 6000 |
-| 7.º, El Farolero | Isla 11, en La Sima | No | Luz roja, luz verde, a oscuras | Alta. Unos 6600 |
-| 8.º, Forjamares | Isla 12, en La Fragua | No | Forja una espada de fuego y la usa contra ti | La más alta de las islas. Unos 7100 |
-| Final, 1.ª parte: el Tragamares | En el mar, en La Dentadura | Sí | Todo a lo grande: salta por encima del barco, lo muerde, lo embiste y se traga el mar | Muy alta. Unos 20 200, y los cañones hacen casi la mitad del trabajo |
-| Final, 2.ª parte: Su Piojeza | El Faro Viejo | Sí | Superrápida. Teje hilos, tira de ti con ellos y maneja marionetas de los otros jefes | Muy alta. Unos 5300, pero cuesta apuntarle |
+| 1.º (nombre por decidir) | Isla 3 (Volcancito), en el cráter | No | Te tira agua que te manda por los aires | Baja: es el primero. Unos 930 de vida en solitario |
+| 2.º, La Viuda Coronada | Isla 6, en su guarida | No | Láser del casco y telarañas | Moderada. Unos 4300 de vida en solitario |
+| 3.º, El Inquilino | Isla 7, en la Cala de los Restos | No | Cambia de casa y, con ella, de forma de pelear | Moderada. Unos 5700 de vida en solitario |
+| 4.º, Maestro Chasquido | Isla 8, en El Tablado | No | Pelea al ritmo de su orquesta: avisa tres veces y golpea a la cuarta | Algo más que el anterior. Unos 6000 |
+| 5.º, La Manta Eléctrica | Isla 9, entre los mástiles | No | Vuela y te persigue con rayos, que se le pueden devolver | Algo más que el anterior. Unos 6600 |
+| 6.º, El Gran Pulpini | Isla 10, en La Carpa | No | Trucos de magia: cambia de sitio contigo y se esconde en una chistera | Alta. Unos 7000 |
+| 7.º, El Farolero | Isla 11, en La Sima | No | Luz roja, luz verde, a oscuras | Alta. Unos 7700 |
+| 8.º, Forjamares | Isla 12, en La Fragua | No | Forja una espada de fuego y la usa contra ti | La más alta de las islas. Unos 8300 |
+| Final, 1.ª parte: el Tragamares | En el mar, en La Dentadura | Sí | Todo a lo grande: salta por encima del barco, lo muerde, lo embiste y se traga el mar | Muy alta. Unos 23 700, y los cañones hacen casi la mitad del trabajo |
+| Final, 2.ª parte: Su Piojeza | El Faro Viejo | Sí | Superrápida. Teje hilos, tira de ti con ellos y maneja marionetas de los otros jefes | Muy alta. Unos 6200, pero cuesta apuntarle |
+
+Esa vida ya cuenta el 17 % de más (R78): se cambia para todos a la vez con `BossHealth`, en `MonsterConfig`.
 
 El primero ya se puede jugar. Hasta que elijas cómo es, se ve como un muñeco gris con un signo de interrogación y el rótulo "MINI JEFE".
 
@@ -488,12 +528,25 @@ El primero ya se puede jugar. Hasta que elijas cómo es, se ve como un muñeco g
 - **Cómo te sueltas de la tela:** con un dash, o un compañero la rompe a golpes. Si no pasa ninguna de las dos, se rompe sola a los 3 segundos. Mientras tanto se puede disparar.
 - **Salto (propuesta):** se agacha, un círculo marca dónde va a caer y salta ahí.
 - **Con menos de media vida,** un láser y una telaraña más por tanda.
-- **Dificultad: moderada.** Se midió con el robot de pruebas (`node tools/robot.js viuda`), que pelea solo, con la Chispa, sin chaleco y sin curarse (la vida de quien juega es 100). La pelea dura alrededor de un minuto: de 50 a 80 segundos. Un robot de habilidad media pierde de 52 a 70 de vida; uno bueno, de 18 a 34; uno torpe, de 158 a 195, así que necesita las pociones de los cofres de las islas 4 y 5, que curan 360. Falta probarla con gente. Para ajustarla: `MonsterConfig.Widow`.
-- **Vida:** unos 3600 en solitario. Sube un 35 % por cada tripulante extra, como la de todos los bichos (R58).
+- **Dificultad: moderada.** Se midió con el robot de pruebas (`node tools/robot.js viuda`), que pelea solo, con la Chispa, sin chaleco y sin curarse (la vida de quien juega es 100). La pelea dura algo más de un minuto: unos 75 segundos a solas. Un robot de habilidad media pierde unos 130 de vida; uno bueno, unos 35; uno torpe, unos 160, así que le hacen falta las pociones de los cofres de las islas 4 y 5, que desde R73 curan 120 en vez de 360. Falta probarla con gente. Para ajustarla: `MonsterConfig.Widow`.
+- **Vida:** unos 4300 en solitario. Sube un 35 % por cada tripulante extra, como la de todos los bichos (R58).
 
 **Jefes de las islas 7 a 12 (R62 y R63), hechos: falta que los pruebes**
 
 Todos pelean en tres tramos, cada vez con más ataques, y todos tienen un momento en el que se quedan quietos y les duele más: es el rato de apuntar, pensando en el móvil. Cada uno habla, tiene su música y su propia luz.
+
+**Secuaces (R77): hechos.** Desde la isla 7, cada jefe llama a bichos de su isla para que lo ayuden:
+
+| Personas en la pelea | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Secuaces a la vez | 2 | 3 | 4 | 5 | 6 | 7 |
+
+- Con más gente salen más, pero no más fuertes: aguantan de 70 a 85 y quitan 9 o 10 (propuesta).
+- **Quiénes son:** cangrejos con El Inquilino y Maestro Chasquido, arañas con La Manta Eléctrica y El Farolero, monos con El Gran Pulpini, y cangrejos y monos con Forjamares. Son pequeños, para que no tapen al jefe.
+- **Cuándo salen:** a los 7 u 8 segundos de empezar cada tramo, y otra tanda entre 24 y 32 segundos después de que falte alguno, según el jefe. Antes, el suelo se agrieta donde van a salir y el jefe los llama. Nunca, mientras enseña el punto débil: ese rato es para apuntarle.
+- **No estorban a las ideas de cada jefe:** se apartan cuando El Gran Pulpini baraja las chisteras y se quedan quietos con la luz roja de El Farolero. Entre todos pegan de uno en uno.
+- No dan monedas, pero sueltan munición a menudo y, como cualquier bicho, alguna curación: una pelea larga se alimenta sola.
+- El Tragamares y Su Piojeza ya tenían los suyos, los piojitos y las marionetas: ahora también salen más cuanta más gente haya.
 
 **3.º El Inquilino**, un cangrejo ermitaño. *"¡Ocupado!"*
 
@@ -532,7 +585,7 @@ Todos pelean en tres tramos, cada vez con más ataques, y todos tienen un moment
 
 - **Mover el barco es pelear.** En el puerto 4 le montan seis cañones, tres por banda, que disparan solos cuando el monstruo queda de costado. La caldera no se apaga: se puede ir a toda máquina toda la pelea. Con las armas también se le hace daño: más o menos, la mitad de cada cosa.
 - **Tramo 1:** *salto* (una sombra enorme marca dónde va a caer: hay que virar), *escupitajo* (anclas, barriles y media casa caen por donde va el barco), *mordisco* (se echa sobre media cubierta y se queda ahí un rato: es cuando se le puede dar con espadas) y *coletazo*.
-- **Tramo 2:** se añaden *muros de agua* con un solo hueco por el que pasar, y *la embestida*: si la esquivas junto a un colmillo de roca, se estrella y ve las estrellas. Suelta piojitos con corona que se suben a los cañones y los atascan hasta que alguien los echa.
+- **Tramo 2:** se añaden *muros de agua* con un solo hueco por el que pasar, y *la embestida*: si la esquivas junto a un colmillo de roca, se estrella y ve las estrellas. Suelta piojitos con corona que se suben a los cañones y los atascan hasta que alguien los echa. Son 3 o 4, y uno más por cada persona de más (R77).
 - **Tramo 3:** cae la tormenta, con rayos sobre la cubierta. *El remolino* intenta tragarse el barco, y *la luz del faro* sale de su boca y barre el mar: hay que correr por delante o esconderse tras un colmillo.
 - **En solitario** se puede: quien va solo al timón tiene más margen en los mordiscos, y los saltos que solo se esquivan saltando no le dan.
 - Las torretas le hacen muy poco (el 9 %): si no, lo ganarían ellas solas. A Su Piojeza, en la isla, ni le disparan.
@@ -543,7 +596,7 @@ Todos pelean en tres tramos, cada vez con más ataques, y todos tienen un moment
 - **Embestidas relámpago:** de 3 a 5 seguidas. Si la última acaba contra una de las cinco muelas de piedra, se clava por la corona: es el mejor momento para darle.
 - **Hilos** tensos de muela a muela, **agujas**, **salto de pulga** y **tirón**: te engancha con un hilo y te arrastra. Se corta poniendo una muela en medio, o con la espada de fuego.
 - **El telar** (tramo 2): hilos que barren la plaza de lado a lado. Todos se saltan.
-- **El teatro** (tramos 2 y 3): se cuelga de sus hilos y saca marionetas de los otros seis jefes, tres cada vez, cada una con su ataque. Cuando caen todas, cae ella.
+- **El teatro** (tramos 2 y 3): se cuelga de sus hilos y saca marionetas de los otros seis jefes, cada una con su ataque: tres si vas a solas y una más por cada compañero, hasta siete (R77). Cuando caen todas, cae ella.
 - **La luz robada** (tramo 3): se la come, brilla y deja un rastro que quema.
 - **El botiquín (R66):** a la entrada hay curaciones para cada persona de la tripulación, y se rellena al empezar el segundo y el tercer tramo. En total, por cabeza: 2 cocos, 2 pociones rojas y 1 verde, que curan 260.
 - **Si caes solo:** espera 14 segundos antes de curarse, igual que el Tragamares. Da tiempo a reaparecer y seguir.
@@ -552,16 +605,18 @@ Todos pelean en tres tramos, cada vez con más ataques, y todos tienen un moment
 
 | Jefe | Dura | Vida que pierde el robot | Veces que cae |
 |---|---|---|---|
-| El Inquilino | 42 s | 109 | 0,5 |
-| Maestro Chasquido | 55 s | 145 | 1 |
-| La Manta Eléctrica | 50 s | 150 | 1 |
-| El Gran Pulpini | 92 s | 195 | 1 |
-| El Farolero | 76 s | 211 | 1,5 |
-| Forjamares | 72 s | 293 | 2 |
-| El Tragamares | 156 s | 290 | 2 |
-| Su Piojeza | 126 s | 329 | 3 |
+| El Inquilino | 57 s | 199 | 1,7 |
+| Maestro Chasquido | 84 s | 227 | 1,7 |
+| La Manta Eléctrica | 64 s | 216 | 1,7 |
+| El Gran Pulpini | 122 s | 264 | 2 |
+| El Farolero | 91 s | 180 | 1 |
+| Forjamares | 102 s | 375 | 3,3 |
+| El Tragamares | 186 s | 330 | 2,7 |
+| Su Piojeza | 184 s | 425 | 3,3 |
 
-- Son medias de dos o tres peleas, y varían mucho: contra el Tragamares, de 88 a 491 de vida perdida.
+- Son medias de tres peleas del 2026-12-28, ya con los secuaces y el 17 % más de vida (R77 y R78). Varían mucho: contra el Tragamares, de 206 a 471 de vida perdida.
+- Antes de esos dos cambios, y también a solas, las peleas duraban de media una cuarta parte menos y quitaban casi una cuarta parte menos de vida. Los secuaces apenas le pegan al robot: lo que cuesta es el rato que se gasta en ellos.
+- El Farolero le quita menos que El Gran Pulpini porque el robot nunca se equivoca de luz. A una persona le costará más.
 - El robot timonea mejor que una persona. A la gente, el Tragamares le costará más de lo que dice la tabla.
 - Para ajustarlos: `BossConfig`, y la vida y el daño, en `MonsterConfig`. Después, `node tools/robot.js jefes` los vuelve a medir todos.
 - La vida de estos jefes sube un 55 % por cada tripulante extra, y no un 35 % como la de los demás: aguantan más porque se les puede disparar entre todos a la vez (propuesta). Si alguien se va del juego a media pelea, baja.
@@ -591,6 +646,13 @@ El turbo (`SHIFT`, `L3` o el botón TURBO) gasta 2,6 veces más combustible. El 
 | Motor turbo | +18 % de velocidad | 260 / 400 |
 | Tanque grande | +50 de combustible máximo | 150 / 240 |
 
+**Fluido para toda la tripulación (R74): hecho**
+
+- Antes, los demás veían el barco dar tirones cuando otra persona llevaba el timón: cada teléfono adivinaba por su cuenta hacia dónde iba a girar, y fallaba. Ahora el servidor manda el rumbo un instante antes de aplicarlo y todos giran a la vez.
+- Con alguien más a bordo, el barco obedece al timón 0,2 segundos después. A solas responde al momento, como siempre.
+- El resto de la tripulación se ve de pie sobre la cubierta, moviéndose con el barco, sin saltos.
+- Medido en Studio con una red de móvil simulada, primero con un piloto de mentira y luego con dos personas: los tirones de rumbo pasaron de unos 13 grados a menos de medio. En la batalla contra el Tragamares solo quedan los empujones de sus golpes. Falta sentirlo en teléfonos de verdad.
+
 **Para la batalla final (R64), gratis en el puerto 4:** seis cañones que disparan solos hacia el costado y una caldera que no se apaga.
 
 Las mejoras las paga la tripulación entre todos: cada quien aporta lo que quiera.
@@ -612,7 +674,7 @@ Estos precios son para una persona. Cada tripulante que zarpa los sube un 60 % (
 
 - Se gana mucho menos que antes y casi todo cuesta también menos, así que cada moneda se nota: un cangrejo da 4 y curarse cuesta 15.
 - Se empieza con 0 monedas.
-- Los cofres ya no regalan armas: dan monedas y pociones. Las armas son lo que se compra.
+- Los cofres ya no regalan armas: dan monedas, munición y pociones. Las armas son lo que se compra.
 
 **Pensada para 12 islas (R52).** Cuentas hechas con los números del código para una persona que lo registra todo. No están contrastadas con partidas reales.
 
@@ -707,20 +769,21 @@ Mientras tanto, en Studio se pueden probar gratis.
 **Límites conocidos**
 
 - El viaje en servidor propio (R29) solo funciona con el juego publicado: Roblox no deja viajar entre servidores desde el archivo local. Ahí el mar está en el mismo mundo que el lobby y sale un grupo cada vez.
-- Tampoco se pueden probar en local la compra de armas con Robux, las coronas guardadas ni que un regalo (R69) siga ahí otro día. Lo de los regalos se ensayó con un almacén de datos de mentira.
+- Tampoco se pueden probar en local la compra de armas con Robux, ni que las victorias, las coronas (R70 y R71) y los regalos (R69) sigan ahí otro día. Se ensayó con un almacén de datos de mentira.
 - Si a alguien se le corta la conexión en pleno viaje, pierde sus monedas y sus armas compradas aunque consiga volver con su tripulación.
 - No se guarda el progreso: monedas, armas y mejoras duran lo que dura el viaje.
 - Personajes, bichos, armas y jefes son modelos hechos con piezas simples y animados por código. El del primer mini jefe es solo un muñeco gris (R21).
 - El viaje completo es largo: 12 islas, 4 puertos y el final. Como no se guarda el progreso, hay que hacerlo de una sentada.
 - No hay cinemáticas ni voces: solo tres escenas cortas en el final, en las que la cámara se mueve sola.
 - Dificultad y precios sin equilibrar con jugadores reales. La de los jefes se midió con un robot de pruebas (sección 7). El mando físico está sin probar.
-- Con dos personas a la vez se probó en Studio antes de los cambios R42 a R53; con lo nuevo (todos los jefes, desde La Viuda Coronada hasta el final, y los regalos de armas), y con tres o más, todavía no. Que un compañero rompa la tela se probó con un muñeco en lugar de la otra persona. Los jefes de la isla 7 en adelante, con cinco tripulantes de mentira que corren y saltan: ninguno falla, pero falta verlo con gente.
+- Con dos personas a la vez se probó en Studio el 2026-12-28: la tabla y las coronas, zarpar en grupo, el barco, nadar, el rescate, los secuaces de la isla 7 y un rato de la batalla del mar. Los demás jefes y los regalos de armas, y todo con tres o más, todavía no. Que un compañero rompa la tela se probó con un muñeco en lugar de la otra persona. Los jefes de la isla 7 en adelante, con cinco tripulantes de mentira que corren y saltan: ninguno falla, pero falta verlo con gente.
 
-**Rendimiento (R27).** Medido el 2026-12-27 en Studio, girando la cámara en cada sitio y anotando lo peor. La columna del móvil ya incluye los cambios R42 a R53; la del PC es de justo antes. El móvil es un Galaxy A06 **simulado**, con 2 GB de memoria: Studio imita su pantalla, su calidad gráfica y su memoria, pero no lo rápido que es. Falta la prueba en un teléfono de verdad.
+**Rendimiento (R27).** Medido el 2026-12-27 en Studio (el lobby, el 28 y con la tabla llena), girando la cámara en cada sitio y anotando lo peor. La columna del móvil ya incluye los cambios R42 a R53; la del PC es de justo antes. El móvil es un Galaxy A06 **simulado**, con 2 GB de memoria: Studio imita su pantalla, su calidad gráfica y su memoria, pero no lo rápido que es. Falta la prueba en un teléfono de verdad.
 
 | Dónde | Móvil barato simulado | PC, 1920 × 1080, calidad automática |
 |---|---|---|
-| Lobby | 164 000 triángulos, 283 dibujos | 435 000 y 842 |
+| Lobby, al llegar | 151 000 triángulos, 298 dibujos | 326 000 y 709 (ventana de 1310 × 764) |
+| Lobby, en el muelle | 234 000 y 371 | 542 000 y 958 |
 | Isla Brisa | 165 000 y 270 | 369 000 y 705 |
 | En el barco, junto a Cangrejal | 183 000 y 271 | 412 000 y 708 |
 | Cangrejal, a pie | 197 000 y 294 | 385 000 y 698 |
@@ -744,7 +807,7 @@ Mientras tanto, en Studio se pueden probar gratis.
 | La Dentadura, en el último tramo de la batalla | 207 000 y 326 | 611 000 y 1192 |
 | El Faro Viejo, con Su Piojeza | 176 000 y 288 | |
 
-Como referencia, lo que se busca es no pasar de unos 800 000 triángulos y 600 dibujos por cuadro. En móvil se cumple con margen. En PC se pasan los dibujos: casi todos son del mar y el suelo de terreno (763 de los 842 del lobby). En medio de Cangrejal, con sus 20 bichos, nuestros scripts gastan 1,4 milésimas de segundo por cuadro en este PC.
+Como referencia, lo que se busca es no pasar de unos 800 000 triángulos y 600 dibujos por cuadro. En móvil se cumple con margen. En PC se pasan los dibujos: casi todos son del mar y el suelo de terreno (916 de los 958 del muelle del lobby). En medio de Cangrejal, con sus 20 bichos, nuestros scripts gastan 1,4 milésimas de segundo por cuadro en este PC.
 
 Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (menos, si le falta memoria). Más allá se ven siluetas y un mar pintado, y los bichos lejanos se animan menos veces por segundo.
 
@@ -815,7 +878,7 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 | 2026-12-27 | Cada bicho de mar suelta más monedas; precios sin tocar | Propuesta: salen menos (R36) y se ganaba mucho menos |
 | 2026-12-27 | Tras un naufragio solo vuelven los encuentros que quedan por delante del puerto | Propuesta: antes volvían también los ya pasados |
 | 2026-12-27 | La munición espera en la casa hasta que la toque alguien con un arma que la use | Propuesta. Cambiada el mismo día: ver más abajo |
-| 2026-12-27 | En táctil se oculta la lista de jugadores de Roblox | Propuesta: tapaba las armas y se quedaba con los toques |
+| 2026-12-27 | En táctil se oculta la lista de jugadores de Roblox | Propuesta: se queda con los toques de su esquina, y con ellos se gira la cámara |
 | 2026-12-27 | Personajes, monedas y botín con el aspecto del mundo nuevo (R42) | Pedido por quien dirige |
 | 2026-12-27 | Los barriles van a la bolsa y se echan a mano en el barco (R43) | Pedido por quien dirige |
 | 2026-12-27 | Se tira cualquier botín, pero no las armas (R44) | Pedido por quien dirige |
@@ -868,6 +931,19 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 | 2026-12-28 | Un regalo temporal dura 1 hora, 1 día, 1 semana o 1 mes | Propuesta al programar: no se dijo cuánto |
 | 2026-12-28 | Los regalos se pueden quitar | Propuesta al programar: para corregir una equivocación |
 | 2026-12-28 | Solo se regala a quien está en el mismo servidor | Propuesta al programar: así el aviso le llega en el momento (pregunta 30) |
+| 2026-12-28 | Salón de la Fama, tabla de las 10 personas con más victorias, corona roja para ellas y un lobby con menos ruido (R70 a R72) | Pedido por quien dirige |
+| 2026-12-28 | Más munición y menos pociones (R73) | Pedido por quien dirige |
+| 2026-12-28 | El barco va fluido para toda la tripulación, se puede nadar y los botones del móvil se rehacen (R74 a R76) | Pedido por quien dirige |
+| 2026-12-28 | En el lobby, la vida solo sale si te falta, y los controles se apartan solos a los 14 segundos | Propuesta al programar: tapaban el Salón de la Fama y la tabla |
+| 2026-12-28 | Los jefes tienen secuaces desde la isla 7, más cuanta más gente, y un 17 % más de vida (R77 y R78) | Pedido por quien dirige |
+| 2026-12-28 | La corona roja es solo del top 10, y solo mientras lo sea. Quien vence a todos los jefes recibe una dorada con rubíes | Propuesta al programar (pregunta 32): la roja no puede significar dos cosas |
+| 2026-12-28 | Con las mismas victorias va delante quien llegó antes, y cada viaje cuenta una sola vez por persona | Propuesta al programar: que la tabla no cambie sola |
+| 2026-12-28 | Con más gente salen más secuaces, pero no más fuertes | Propuesta al programar: es lo que se pidió, que suba su número |
+| 2026-12-28 | Los secuaces no dan monedas, pero sí munición y alguna curación | Propuesta al programar: así no conviene alargar la pelea, y nadie se queda sin balas en ella |
+| 2026-12-28 | Con alguien más a bordo, el barco obedece al timón 0,2 segundos después | Propuesta al programar: es lo que hace que toda la tripulación lo vea girar a la vez. A solas, al momento |
+| 2026-12-28 | Nadie se ahoga, y la cuerda que devuelve a cubierta es solo para quien se queda atrás | Propuesta al programar (pregunta 33) |
+| 2026-12-28 | En móvil, las armas bajan al centro y desaparece el botón de cambiarlas | Propuesta al programar: era lo que se pulsaba al mover la cámara |
+| 2026-12-28 | El disparo automático espera a que la mira se quede en el bicho, y se puede apagar | Propuesta al programar (pregunta 34): antes disparaba al pasar por encima |
 
 ---
 
@@ -886,7 +962,7 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 11. Sin ver al Tragamares, ¿cómo se nota que sigue siendo el superdepredador que vamos persiguiendo? *Hoy: por lo que cuentan por radio, hasta la batalla final.*
 12. ¿Cómo se llaman el hacha y la espada morada? *Hoy: "Hacha" y "Espada morada".*
 13. *Respondida: la tienda del lobby vende todas las armas menos la pistola (R49).*
-14. Corona roja: ¿hay que vencer a todos los jefes en una sola partida o vale juntarlos en varias? ¿La recibe toda la tripulación? *Hoy: en un solo viaje, y la recibe quien haya ayudado contra todos, también contra los dos del final.*
+14. La corona por vencer a todos los jefes, ¿se gana en una sola partida o vale juntarlos en varias? ¿La recibe toda la tripulación? *Hoy: en un solo viaje, y la recibe quien haya ayudado contra todos, también contra los dos del final.*
 15. ¿Al escondite del jefe se tiene que poder llegar solo con los movimientos básicos, sin armas compradas? *Hoy: sí.*
 16. ¿Se quedan los hongos que te lanzan (Selva Rebote) y la lava (Volcancito)? *Hoy: sí, esas islas no se han rehecho.*
 17. *Resuelta: la munición solo sale si alguien lleva un arma que la gaste.*
@@ -903,3 +979,8 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 28. ¿Cómo se llaman los puertos 3 y 4? *Hoy: "Puerto 3" y "Puerto 4".*
 29. Con el viaje entero hecho, ¿se guarda por dónde va cada tripulación, para seguir otro día? *Hoy: no.*
 30. ¿Quieres regalar armas también a quien no está conectado, escribiendo su nombre? *Hoy: no, solo a quien está en tu mismo servidor.*
+31. ¿Quiénes pasaron el juego antes de que se contaran las victorias, y qué día? *Hoy: nadie apuntado. Roblox no lo guardó, así que hay que escribirlos a mano en `HallConfig.luau`.*
+32. La corona roja es ahora del top 10 (R71). ¿Qué recibe quien vence a todos los jefes, que antes se la llevaba? *Hoy: una corona dorada con rubíes.*
+33. Nadar: ¿debería haber algo bajo el agua (botín, bichos) o hacer falta salir a respirar? *Hoy: no. Es para moverse y para volver al barco.*
+34. Disparo automático en móvil: ¿encendido de fábrica? *Hoy: sí, y se apaga en la ayuda. Ese ajuste y el de la cámara no se guardan para otro día.*
+35. ¿Te gusta lo que dicen los jefes al llamar a sus secuaces? *Dos frases cada uno, por ejemplo "¡Vecinos, a mí!" o "¡Que entre el coro!". Están en `Secuaces`, en `BossConfig.luau`.*

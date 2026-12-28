@@ -12,6 +12,7 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local World = require(script.Parent.Parent.World)
 local Profiles = require(script.Parent.Profiles)
+local Spawner = require(script.Parent.Spawner)
 local State = require(script.Parent.State)
 local Travel = require(script.Parent.Travel)
 local Voyage = require(script.Parent.Voyage)
@@ -98,6 +99,9 @@ local function remove(crew: Crew, player: Player)
 	local index = table.find(crew.Members, player)
 	if index then
 		table.remove(crew.Members, index)
+		if index == 1 then
+			crew.Countdown = nil -- se va quien dio la orden: que nadie zarpe sin querer
+		end
 		if player.Parent then
 			player:SetAttribute("CrewId", 0)
 		end
@@ -167,6 +171,10 @@ local function onAction(player: Player, action: any, value: any)
 		crew.Countdown = os.clock() + GameConfig.LaunchCountdown
 	elseif action == "Cancel" and captain then
 		crew.Countdown = nil
+	elseif action == "Leave" then
+		-- Fuera del aro, de cara al lobby
+		remove(crew, player)
+		Spawner.move(player, CFrame.lookAlong(crew.Pad.Position + Vector3.zAxis * (crew.Pad.Radius + 8), Vector3.zAxis))
 	end
 	publish(crew)
 end

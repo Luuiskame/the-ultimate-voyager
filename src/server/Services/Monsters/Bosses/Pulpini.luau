@@ -258,6 +258,7 @@ local function cups(b: Fight)
 	local rules = RULES.Cups
 	local count = rules.Count[b.Chapter]
 	b:dismiss("doble")
+	b.Still = "Aside" -- sus monos, al borde: si no, no habría manera de seguir la chistera con la vista
 	b:say("Vasos")
 	b:pose(Pose.Cast)
 	local hats: { Hat } = {}
@@ -281,6 +282,8 @@ local function cups(b: Fight)
 		end
 	end
 	if #hats < 2 then
+		b:dismiss("chistera")
+		b.Still = nil
 		return
 	end
 	local mine = hats[math.random(#hats)]
@@ -336,6 +339,7 @@ local function cups(b: Fight)
 		end
 	end
 	b:dismiss("chistera")
+	b.Still = nil
 	b:own("Poof", m.Position)
 	if found then
 		b:say("Pillado")
@@ -350,6 +354,12 @@ local function cups(b: Fight)
 		b:wait(1)
 		cards(b)
 	end
+end
+
+-- Si el tramo cambia en pleno truco, sus dobles y sus chisteras se quedarían por ahí.
+local function clean(b: Fight)
+	b:dismiss("doble")
+	b:dismiss("chistera")
 end
 
 -- La función --------------------------------------------------------------------------------------------------
@@ -373,7 +383,7 @@ return {
 		{
 			Until = 0.33,
 			Enter = function(b: Fight)
-				b:dismiss() -- si el tramo cambia en pleno truco, sus chisteras se quedarían por ahí
+				clean(b)
 				b:pose(Pose.Laugh)
 				b:say("Segundo")
 				b:watch(nil, 1.2, 6)
@@ -384,7 +394,7 @@ return {
 		{
 			Until = 0,
 			Enter = function(b: Fight)
-				b:dismiss()
+				clean(b)
 				b:pose(Pose.Roar)
 				b:event("Roar", b.Boss.Id)
 				b:say("Final")

@@ -8,11 +8,11 @@ local StoryConfig = require(ReplicatedStorage.Shared.Config.StoryConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
-local Touch = require(script.Parent.Parent.Controllers.Touch)
 local NpcView = require(script.Parent.Parent.View.NpcView)
 local Hud = require(script.Parent.Hud)
 local Kit = require(script.Parent.Kit)
 local Portrait = require(script.Parent.Portrait)
+local Thumbs = require(script.Parent.Thumbs)
 
 type Line = StoryConfig.Line
 
@@ -133,8 +133,8 @@ function DialogueUi.start()
 		end
 		local scale = holderScale.Scale
 		local touch = Input.isTouch()
-		local left = if touch then Touch.stick() else 0
-		local right = screen.AbsoluteSize.X - Touch.edge()
+		local left = if touch then Thumbs.left() else 0
+		local right = screen.AbsoluteSize.X - (if touch then Thumbs.right() else 0)
 		local width = math.min(WIDTH, (right - left - 8) / scale)
 		local wanted = if width < 560 then NARROW else WIDE
 		if wanted ~= shaped then

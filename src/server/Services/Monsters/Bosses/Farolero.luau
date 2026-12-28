@@ -6,6 +6,7 @@
 --   aspirar     lo chupa todo y muerde; detrás de una roca no llega
 --   emboscada   se entierra y sale justo debajo
 -- Con menos vida va de farol: a veces enseña una luz naranja que no cuenta.
+-- Sus arañas también juegan: con luz roja y mientras aspira no atacan, porque esquivarlas costaría un latigazo o la roca.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -24,6 +25,7 @@ local RULES = BossConfig.farolero
 -- Qué luz lleva encendida (atributo Look); 0 = disfrazado de cofre.
 local CHEST, GREEN, RED, ORANGE, DARK = 0, 1, 2, 3, 4
 local flat, unit = Moves.flat, Moves.unit
+local POUNCE = 1.1 -- lo que tarda en caer una araña que se acaba de agachar
 
 local function between(range: { number }): number
 	return range[1] + math.random() * (range[2] - range[1])
@@ -59,7 +61,7 @@ local function red(b: Fight, seconds: number)
 	b:own("Light", RED, seconds)
 	b:tip("¡QUIETO!")
 	b:pose(Pose.Gape)
-	b.Open = true
+	b.Open, b.Still = true, "Freeze"
 	local grace = rules.Grace[b.Chapter]
 	local lashed: { [Player]: boolean } = {}
 	local since: { [Player]: number } = {}
@@ -82,7 +84,7 @@ local function red(b: Fight, seconds: number)
 		end
 		return nil
 	end)
-	b.Open = false
+	b.Open, b.Still = false, nil
 end
 
 local function green(b: Fight, seconds: number)
@@ -104,6 +106,9 @@ local function green(b: Fight, seconds: number)
 				local at = b:inside(b:ahead(victim, math.random() * 0.5))
 				b:circle(at, rules.Radius, rules.Warn, rules.Blow, "Shock")
 			end
+		end
+		if passed > seconds - POUNCE then
+			b.Still = "Freeze" -- lo mismo para sus arañas
 		end
 		if bluff then
 			if passed > bluff + rules.BluffTime then
@@ -147,6 +152,7 @@ end
 local function inhale(b: Fight)
 	local m = b.Boss
 	local rules = RULES.Inhale
+	b.Still = "Freeze"
 	b:say("Hambre")
 	b:look(ORANGE)
 	b:run(b.Home, 1.6, m.Speed * 1.6)
@@ -177,7 +183,7 @@ local function inhale(b: Fight)
 		end
 		return nil
 	end)
-	b.Open = false
+	b.Open, b.Still = false, nil
 	b:pose(Pose.Attack)
 	b:event("Quake", m.Position, 0.5)
 	b:wait(0.3)

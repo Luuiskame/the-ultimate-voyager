@@ -109,6 +109,7 @@ function Spawner.move(player: Player, frame: CFrame)
 		root:SetAttribute(name, 0)
 	end
 	root:SetAttribute("SlideOn", false)
+	root:SetAttribute("Vault", Vector3.zero)
 	root.AssemblyLinearVelocity = Vector3.zero
 	character:PivotTo(frame + Vector3.new(0, 4, 0))
 	Net.event("LookAt"):FireClient(player, frame.LookVector)

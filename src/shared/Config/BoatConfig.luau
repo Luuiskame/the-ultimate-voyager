@@ -77,8 +77,17 @@ return table.freeze({
 		RowSpeed = 15, -- sin combustible: a remar
 		Accel = 30,
 		Brake = 24,
-		TurnRate = 0.6,
+		TurnRate = 0.65,
+		RudderRate = 4, -- la pala tarda 1/4 de segundo en ir del centro a un lado
 		SideGrip = 2.6,
+	},
+
+	-- La cola de timonazos (Shared/Simulation/BoatSim explica por qué existe).
+	Helmsman = {
+		Rate = 30, -- apuntes por segundo
+		Size = 9, -- cuántos se guardan
+		-- Con cuántos apuntes de retraso se obedece si va alguien más a bordo: 6 son 0,2 segundos. A solas, ninguno.
+		CrewDelay = 6,
 	},
 
 	Fuel = {

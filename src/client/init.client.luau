@@ -27,6 +27,7 @@ for _, module in
 		View.Mates,
 		View.Rigs,
 		View.BodyView,
+		View.SwimView,
 		View.MonsterView,
 		View.WeaponView,
 		View.CrownView,
@@ -35,6 +36,7 @@ for _, module in
 		View.BoatView,
 		View.BossView,
 		View.WorldView,
+		View.HallView,
 		View.SkyView,
 		View.FarView,
 		View.SeaView,
@@ -98,7 +100,8 @@ for _, kind in { Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGu
 	task.spawn(showCore, kind, false)
 end
 
--- En táctil las armas van arriba a la derecha, justo donde Roblox pone la lista de jugadores.
+-- La lista de jugadores de Roblox se queda con los toques de la esquina de arriba a la derecha aunque no se vea nada, y con el
+-- dedo ahí se gira la cámara: en táctil, fuera.
 local function playerList()
 	showCore(Enum.CoreGuiType.PlayerList, UserInputService.PreferredInput ~= Enum.PreferredInput.Touch)
 end

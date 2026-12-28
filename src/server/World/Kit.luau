@@ -245,9 +245,13 @@ end
 
 -- Madera: muelles, pisos, escaleras y puentes ---------------------------------------------------------
 
+local UNDER = 14 -- hasta dónde baja el tope de debajo de los muelles: por debajo del agua, también en el del lobby, que es más alto
+
 -- Tablas largas, oscuras y separadas. `frame` = centro de la superficie; las tablas corren a lo largo de
 -- su Z. Lo que se pisa es una placa invisible justo debajo: así nada se cuela por las rendijas (ni los
--- pies, ni los rayos de los bichos). Cuesta 1 pieza cada 4 studs de ancho, más la placa.
+-- pies, ni los rayos de los bichos). Y por debajo hay un tope, también invisible: quien llega nadando se queda en el
+-- borde, donde un salto lo sube, en vez de meterse debajo y darse con las tablas. Cuesta 1 pieza cada 4 studs de ancho, más
+-- esas dos.
 local function boards(parent: Instance, frame: CFrame, width: number, length: number)
 	local count = math.max(2, math.round(width / 4))
 	local step = width / count
@@ -264,6 +268,12 @@ local function boards(parent: Instance, frame: CFrame, width: number, length: nu
 	Build.part(parent, Vector3.new(width, 0.8, length), frame * CFrame.new(0, -0.43, 0), C.Plank, {
 		Name = "Suelo",
 		Transparency = 1,
+		CastShadow = false,
+	})
+	Build.part(parent, Vector3.new(width, UNDER, length), frame * CFrame.new(0, -0.83 - UNDER / 2, 0), C.Plank, {
+		Name = "Tope",
+		Transparency = 1,
+		CanQuery = false,
 		CastShadow = false,
 	})
 end
@@ -973,41 +983,57 @@ function Kit.lamp(parent: Instance, base: Vector3): Vector3
 	return base + UP * 19.4
 end
 
--- Tablón gigante granate con bombillas: 8 personajes de alto. Se lee desde -Z (unas 20 piezas).
-function Kit.board(parent: Instance, base: CFrame, width: number, height: number): TextLabel
+-- Tablón granate con bombillas (unas 20 piezas). Se lee desde -Z. `lift` = del suelo al papel. Devuelve el papel, para
+-- escribir en él, y, con `header`, también la placa de encima, para el título.
+function Kit.board(
+	parent: Instance,
+	base: CFrame,
+	width: number,
+	height: number,
+	lift: number,
+	header: boolean?
+): (Part, Part?)
 	local model = Build.model(parent, "Tablon")
-	local lift = 8
+	local edge = math.clamp(height * 0.13, 2, 3.2) -- marco
+	local crest = if header then 6 else 0
+	local size = Vector3.new(width + edge * 2, height + edge * 2 + crest, 1.6)
+	local middle = base * CFrame.new(0, lift - edge + size.Y / 2, 0)
 	for _, side in { -1, 1 } do
-		local post = base * CFrame.new(side * (width / 2 + 1), -1, 1.4)
-		Build.post(model, 2.4, lift + height + 6, post, C.Maroon, TIMBER)
-		Build.post(model, 3.2, 3, post * CFrame.new(0, lift + height + 6, 0), C.Rust, { Material = M.CorrodedMetal })
+		local post = base * CFrame.new(side * (width / 2 + edge * 0.3), -1, 1.4)
+		local tall = lift - edge + size.Y + 2
+		Build.post(model, 2.4, tall, post, C.Maroon, TIMBER)
+		Build.post(model, 3.2, 1.6, post * CFrame.new(0, tall, 0), C.Rust, { Material = M.CorrodedMetal })
 	end
-	local middle = base * CFrame.new(0, lift + height / 2, 0)
-	Build.part(model, Vector3.new(width + 7, height + 7, 1.6), middle, C.Maroon, TIMBER)
+	Build.part(model, size, middle, C.Maroon, TIMBER)
 	local function bulb(x: number, y: number)
 		Build.part(
 			model,
-			Vector3.new(1.5, 1.5, 0.8),
+			Vector3.new(edge * 0.43, edge * 0.43, 0.8),
 			middle * CFrame.new(x, y, -1) * A(0, 0, math.pi / 4),
 			rgb(212, 108, 62),
 			GLOW
 		)
 	end
-	for index = 0, 4 do
-		for _, side in { -1, 1 } do
-			bulb((index / 4 - 0.5) * (width + 3.6), side * (height / 2 + 1.8))
+	for _, side in { -1, 1 } do
+		for index = 0, 4 do
+			bulb((index / 4 - 0.5) * (size.X - edge), side * (size.Y - edge) / 2)
+		end
+		for index = 1, 2 do
+			bulb(side * (size.X - edge) / 2, (index / 3 - 0.5) * (size.Y - edge))
 		end
 	end
-	for index = 1, 2 do
-		for _, side in { -1, 1 } do
-			bulb(side * (width / 2 + 1.8), (index / 3 - 0.5) * (height + 3.6))
-		end
-	end
-	local panel = Build.part(model, Vector3.new(width, height, 0.6), middle * CFrame.new(0, 0, -0.9), C.White, {
-		CanCollide = false,
-		CastShadow = false,
-	})
-	return Build.label(panel, Enum.NormalId.Front, "", C.Panel)
+	local flat = { CanCollide = false, CastShadow = false } :: Build.Options
+	local paper = base * CFrame.new(0, lift + height / 2, -0.9)
+	local plate = if header
+		then Build.part(
+			model,
+			Vector3.new(width * 0.72, crest - 0.4, 0.6),
+			paper * CFrame.new(0, (height + crest) / 2, 0),
+			C.Panel,
+			flat
+		)
+		else nil
+	return Build.part(model, Vector3.new(width, height, 0.6), paper, C.White, flat), plate
 end
 
 -- Letrero de madera a la altura de la vista, con marco (3 piezas).

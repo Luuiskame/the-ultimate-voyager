@@ -1,6 +1,7 @@
 --!strict
 -- Vida del mundo: faro, armas en exhibición, gaviotas, delfines, minas, bruma del final y las
 -- celebraciones que pide el servidor (FxEvent). Del cielo y de la luz se ocupa SkyView.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -138,6 +139,10 @@ type Gull = {
 }
 local gulls: { Gull } = {}
 local flock = Vector3.zero
+
+local function inLobby(): boolean
+	return Players.LocalPlayer:GetAttribute("InVoyage") ~= true
+end
 
 local function hatchGulls()
 	for index = 1, 6 do
@@ -492,7 +497,8 @@ local function step(dt: number)
 		end
 	end
 
-	-- Gaviotas: siempre rondando cerca de ti
+	-- Gaviotas: siempre rondando cerca de ti. En el lobby solo se ven dos.
+	local seen = if inLobby() then 2 else #gulls
 	local goal = Vector3.new(eye.X, 0, eye.Z)
 	flock = if (flock - goal).Magnitude > 700 then goal else flock:Lerp(goal, 1 - math.exp(-0.25 * dt))
 	for index, gull in gulls do
@@ -500,7 +506,7 @@ local function step(dt: number)
 		local position = flock
 			+ Vector3.new(
 				math.cos(angle) * gull.Radius,
-				gull.Height + math.sin(now * 0.7 + index) * 5,
+				if index > seen then -900 else gull.Height + math.sin(now * 0.7 + index) * 5,
 				math.sin(angle) * gull.Radius
 			)
 		local heading = Vector3.new(-math.sin(angle), math.cos(now * 0.7 + index) * 0.15, math.cos(angle))
@@ -569,8 +575,9 @@ function WorldView.start()
 	RunService:BindToRenderStep("Mundo", Enum.RenderPriority.Camera.Value + 8, step)
 	task.spawn(function()
 		while true do
-			task.wait(18 + math.random() * 20)
-			Audio.play("Gaviotas", flock + UP * 40)
+			-- En el lobby, de tarde en tarde y flojito.
+			task.wait(if inLobby() then 70 + math.random() * 60 else 18 + math.random() * 20)
+			Audio.play("Gaviotas", flock + UP * 40, if inLobby() then 0.35 else 1)
 		end
 	end)
 end

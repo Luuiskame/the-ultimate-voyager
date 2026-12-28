@@ -13,7 +13,9 @@
 //                                                       si llega: aquí, del muelle a la terraza por la escalera
 //
 // Los niveles son novato, medio (el que usa si no se dice) y bueno: cambian lo que tarda en reaccionar, cuántos
-// avisos ve venir y lo que falla al apuntar. Siempre lleva balas infinitas y nunca se cura.
+// avisos ve venir y lo que falla al apuntar. Siempre lleva balas infinitas y nunca se cura. De los secuaces aparta
+// a los que se le echan encima y despeja a ratos; cuenta cuántos salieron, a cuántos venció y lo que le quitaron.
+// Pelea sin compañía: solo verá los que salen con una persona.
 //
 // Crea un lugar aparte, con el juego tal como está ahora en el disco y el robot dentro. Se abre en Studio (con
 // --abrir se abre solo), se pulsa Play y no se toca nada: lo que mide sale en la consola, en las líneas que

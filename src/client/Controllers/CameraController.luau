@@ -5,11 +5,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Input = require(script.Parent.Input)
+local Settings = require(script.Parent.Settings)
 
 local player = Players.LocalPlayer
 local settings: any = UserSettings():GetService("UserGameSettings")
@@ -22,6 +24,10 @@ local STEEP = math.rad(78)
 local PULL_TOUCH, PULL_GAMEPAD = 3.6, 2.2 -- por segundo
 local PULL_TOP = math.rad(24) -- por segundo, como mucho
 local LET_GO = math.rad(16) -- girando a más de esto por segundo, la ayuda se apaga del todo
+-- Cuánto gira la cámara de Roblox por cada píxel que se mueve el dedo (su TouchBinding), y lo que le queda al mirar del todo
+-- hacia arriba o hacia abajo.
+local TOUCH_TURN = Vector2.new(0.01745, 0.01152)
+local STIFF = 0.25
 
 local CameraController = {}
 
@@ -34,9 +40,12 @@ CameraController.FaceCamera = false
 CameraController.Pull = nil :: Vector3?
 -- Cuánto manda ahora la cámara de una escena, de 0 a 1 (ver stage).
 CameraController.Scene = 0
+-- A cuánto está girando la mirada quien juega, en radianes por segundo (sin contar la ayuda).
+CameraController.Turning = 0
 
 local clean: CFrame? = nil
-local dragged = 0 -- lo girado con turn desde el último cuadro
+local dragged = 0 -- lo girado con drag desde el último cuadro
+local finger: InputBinding? = nil -- el dedo, para la cámara de Roblox: aquí se le dice cuánto gira
 local trauma = 0
 local kickPitch, kickVelocity = 0, 0
 local zoom = ZOOM
@@ -82,13 +91,25 @@ function CameraController.stage(view: (age: number) -> CFrame?, seconds: number,
 	scene = { View = view, Began = os.clock(), Seconds = seconds, Fov = wide or 50 }
 end
 
--- Gira la mirada sin pasar por la cámara de Roblox: para el dedo que ya está apretando un botón de ataque.
+-- Gira la mirada sin pasar por la cámara de Roblox.
 function CameraController.turn(yaw: number, pitch: number)
 	if clean then
 		dragged += math.abs(yaw) + math.abs(pitch)
 		local x, y = clean:ToEulerAnglesYXZ()
 		clean = CFrame.new(clean.Position) * CFrame.fromEulerAnglesYXZ(math.clamp(x + pitch, -STEEP, STEEP), y + yaw, 0)
 	end
+end
+
+-- La gira lo mismo que lo haría esa cámara si el dedo se mueve `moved` píxeles: es para los que empezaron en un botón, que ella
+-- no ve (Controllers/Fingers).
+function CameraController.drag(moved: Vector2)
+	local turn = moved * (if finger then finger.Vector2Scale * finger.Scale else TOUCH_TURN)
+	local pitch = CameraController.Aim:ToEulerAnglesYXZ()
+	if turn.Y * pitch < 0 then
+		-- Alejarse del horizonte cuesta cada vez más
+		turn *= Vector2.new(1, STIFF + (1 - STIFF) * (1 - (2 * math.abs(pitch) / math.pi) ^ 0.75))
+	end
+	CameraController.turn(-turn.X, -turn.Y)
 end
 
 -- La mira se deja llevar hacia Pull, pero manda quien juega: en cuanto gira la cámara, ya no tira nada.
@@ -132,6 +153,7 @@ local function after(dt: number)
 	local turned = dragged + (if clean then clean.LookVector:Angle(camera.CFrame.LookVector) else 0)
 	dragged = 0
 	clean = camera.CFrame
+	CameraController.Turning += (turned / math.max(dt, 1 / 240) - CameraController.Turning) * (1 - math.exp(-18 * dt))
 
 	local menu = Input.MenuOpen
 	if not Input.isTouch() then
@@ -225,7 +247,28 @@ local function after(dt: number)
 	end
 end
 
+-- La velocidad elegida en los ajustes.
+local function tune()
+	if finger then
+		finger.Scale = Settings.LookSpeed
+	end
+end
+
+-- La cámara lee el dedo de los InputContexts de su PlayerModule. Los que hay en LocalPlayer se llaman igual, pero no mueven nada.
+local function findFinger()
+	local found: Instance? = StarterPlayer
+	for _, name in { "PlayerModule", "InputContexts", "CameraContext", "CameraRotationAction", "TouchBinding" } do
+		found = found and found:WaitForChild(name, 30)
+	end
+	if found and found:IsA("InputBinding") then
+		finger = found
+		tune()
+	end
+end
+
 function CameraController.start()
+	task.spawn(findFinger)
+	table.insert(Settings.Changed, tune)
 	RunService:BindToRenderStep("CamaraAntes", Enum.RenderPriority.Camera.Value - 1, before)
 	RunService:BindToRenderStep("CamaraDespues", Enum.RenderPriority.Camera.Value + 1, after)
 	player.CharacterAdded:Connect(function()

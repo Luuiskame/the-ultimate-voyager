@@ -709,7 +709,7 @@ local function lice(b: Fight)
 	local rules = RULES.Lice
 	local room = rules.Most + #b.Present - #b:minions("piojito")
 	local mouth = b.Boss.Position + look(b) * 46 + UP * 6
-	for index = 1, math.min(rules.Count[b.Chapter] + #b.Present - 1, room) do
+	for index = 1, b:many(rules.Count[b.Chapter], rules.Each, room) do
 		local spot = Vector3.new(math.random(-16, 16), DECK, -44 + index * 11)
 		b:event("Lob", mouth, spot, 1.3, 5, false, true, "Louse")
 		b:later(1.3, function()

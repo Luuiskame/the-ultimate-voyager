@@ -36,7 +36,7 @@ node tools/robot.js armas --abrir        # daño por segundo de cada arma
 
 Con `--abrir` se abre en Studio; solo falta pulsar **Play**. Ese lugar lleva el robot dentro: no publiques el juego desde él. Se puede elegir la habilidad del robot, el arma y cuántas veces pelea: está explicado al principio del archivo. Sirve también con los jefes que se añadan. Es una referencia para comparar: no sustituye a probar con gente.
 
-**Panel de pruebas:** dentro de Studio, pulsa `P` para saltar a cualquier isla, darte monedas, armas o curaciones, llenar el tanque, probarte las coronas o hacerte inmortal. No existe en el juego publicado.
+**Panel de pruebas:** dentro de Studio, pulsa `P` para saltar a cualquier isla, darte monedas, armas o curaciones, llenar el tanque, probarte las coronas, sumar victorias, llenar o vaciar la tabla del lobby o hacerte inmortal. No existe en el juego publicado.
 
 **Modo dueño:** quien publica el juego lo tiene todo gratis y desde el principio, y en Studio lo tiene quien lo prueba. Para jugar como lo hará todo el mundo (dificultad, precios), apágalo en el panel de pruebas.
 
@@ -64,7 +64,10 @@ Nada de esto está hecho todavía: hay que tener el juego publicado para poder c
 
 1. **Viajes aparte:** no hay que activar nada. El máximo de jugadores por servidor vale a la vez para el lobby y para los viajes, así que tiene que ser 6 o más. Compruébalo con dos grupos zarpando a la vez.
 2. **Armas de pago:** crea 11 pases de 800 Robux, uno por arma (Creator Hub → Monetization → Passes), y pega sus ID en `PASSES`, en `LobbyShopConfig.luau`. Con 0, el arma se enseña pero no se vende.
-3. **Coronas:** crea dos insignias y pega sus ID en `Badge`, en `TrophyConfig.luau`. El juego ya las entrega al abrir el último cofre; sin insignias, se pierden al volver al lobby.
+3. **Victorias, coronas y Salón de la Fama:** no hay que activar nada. Se guardan solas en los almacenes `Ranking`, `Primeros` y `Jefes`, cada persona en su clave `User_<UserId>`. En Studio van a otros que acaban en `_Pruebas`, para no ensuciar la tabla de verdad.
+   - A quienes pasaron el juego antes de que se contara, apúntalos en `Pioneers`, en `HallConfig.luau`, con su UserId y la fecha.
+   - Las insignias son opcionales: si quieres que la corona salga también en el perfil de quien juega, créalas y pega sus ID en `Badge`, en `TrophyConfig.luau`.
+   - La plantilla de borrado del punto 4 hay que registrarla también para estos tres almacenes.
 4. **Regalos de armas:** no hay que activar nada. Se guardan solos en el almacén de datos `Regalos`, cada persona en su clave `User_<UserId>`. Para probar en Studio que se guardan, abre el juego publicado y activa **Enable Studio Access to API Services** (Experience Settings → Security), pero ten en cuenta que entonces escribe en los datos de verdad. Si Roblox te pide borrar los datos de alguien, están en esa clave; lo hace solo si registras la plantilla `User_{UserId}` en Creator Hub → Data Stores Manager → RTBF Deletion.
 
 ## Agentes para conversar
@@ -95,24 +98,30 @@ Cada comando abre una conversación directa con ese agente. Desde una sesión no
 |---|---|
 | Ajustar un arma, un bicho, un precio o la velocidad | El archivo que toque en `src/shared/Config` |
 | Cambiar diálogos u objetivos | `StoryConfig.luau` |
-| Cambiar lo que cura o cuánto cabe en la bolsa | `ItemConfig.luau` |
+| Cambiar lo que cura, cuánto cabe en la bolsa o qué curación sueltan más los bichos | `ItemConfig.luau` (`Chance` es lo último) |
 | Cambiar el precio de un arma o en qué ciudad se vende | `Price` y `Checkpoint`, en `WeaponConfig.luau`. Antes, mira la regla de precios del GDD (sección 9) |
-| Cambiar lo que dan los cofres de las islas | `Chest`, en `RouteConfig.luau` |
+| Cambiar lo que dan los cofres de las islas | `Chest`, en `RouteConfig.luau`. `Ammo` es qué parte de una caja de munición recibe cada arma |
+| Cambiar cuánta gente sale en la tabla de victorias o cada cuánto se pone al día, o apuntar a quien pasó el juego antes de que se contara | `HallConfig.luau` |
+| Cambiar los monumentos del lobby | `World/LobbyMap.luau` (las piezas) y `client/View/HallView.luau` (lo que se pinta en ellas) |
+| Cambiar las coronas | `TrophyConfig.luau`, y su dibujo en `client/View/CrownView.luau` |
 | Cambiar cuánto puede durar un regalo temporal, o lo que dice el aviso | `Spans` y `message`, en `GiftConfig.luau` |
 | Cambiar cómo se ve una moneda, una poción o lo que venden las tiendas | `shared/LootModels.luau`: vale para el suelo, la bolsa y las tiendas |
 | Cambiar cómo se ve un personaje | `client/View/NpcModels.luau`: vale para el mundo y para su retrato |
 | Cambiar cómo se ve un bicho | `client/View/MonsterModels.luau` |
 | Cambiar cómo se ve o se mueve un jefe | De la isla 7 en adelante, su archivo en `client/View/Bosses`. El cuerpo del Tragamares, `client/View/Beast.luau` |
 | Cambiar cómo pelea un jefe | De la isla 7 en adelante, sus números y sus frases en `BossConfig.luau`, y su guion en `server/Services/Monsters/Bosses` |
+| Cambiar los secuaces de un jefe: cuáles, cuántos y cada cuánto | `Minions`, en `BossConfig.luau`. Acuden solos; su guion solo dice cuándo dejar en paz a la gente (`b.Still`). Los piojitos del Tragamares y las marionetas de Su Piojeza, en `Lice` y `Theatre` |
 | Cambiar el nombre de un jefe | `Name`, en `MonsterConfig.luau`. Si lo nombra alguien por radio, también en `StoryConfig.luau` |
 | Cambiar las curaciones de la pelea final | `Supplies`, en `BossConfig.luau` (`piojeza`): qué le toca a cada persona en cada tramo |
 | Cambiar los cañones de la batalla del mar | `Cannon`, en `BoatConfig.luau` |
 | Cambiar una música o un sonido | `AudioConfig.luau`. Solo valen los de la biblioteca de Roblox o los que subas tú |
-| Hacer el juego más fácil o más difícil | `Tiers`, en `MonsterConfig.luau`. La pelea con La Viuda Coronada, en `Widow`, ahí mismo; las demás, en `BossConfig.luau` |
-| Cambiar lo que hay dentro de las casas | `HouseLoot`, en `GameConfig.luau` |
+| Hacer el juego más fácil o más difícil | `Tiers`, en `MonsterConfig.luau`. La vida de todos los jefes a la vez, en `BossHealth`, ahí mismo. La pelea con La Viuda Coronada, en `Widow`, también ahí; las demás, en `BossConfig.luau` |
+| Cambiar lo que hay dentro de las casas o lo que sueltan los bichos | `HouseLoot` y `Pickups`, en `GameConfig.luau` |
 | Cambiar cuántos bichos salen en el mar | `Encounters`, en `RouteConfig.luau` |
 | Cambiar dónde se nubla el cielo y cuánto, o la luz de cada jefe | `Gloom`, en `RouteConfig.luau`, y `client/View/SkyView.luau` |
 | Dibujar otro icono para un botón | `client/Ui/Icons.luau` |
+| Mover o agrandar un botón del móvil | `Buttons`, en `client/Ui/Thumbs.luau`: se mide desde el botón de saltar. Un botón nuevo se escucha con `Controllers/Fingers.luau`, nunca con `InputBegan`: así no se pulsa al pasar el dedo por encima |
+| Cambiar cómo se nada, o el salto con el que se sale del agua | `Swim` y `SwimLeap`, en `MovementConfig.luau` |
 | Añadir un arma | `WeaponConfig.luau` (también en `Order`) y su dibujo en `client/View/WeaponModels.luau`. Sale sola en la armería de su puerto, en la tienda del lobby y en el panel de regalos; para venderla por Robux, su pase va en `PASSES`, en `LobbyShopConfig.luau`. Un poder que no exista todavía se programa en `Simulation/WeaponSim.luau` y `Services/Combat.luau` |
 | Dar nombre y aspecto al mini jefe | `Name` en `MonsterConfig.luau` (`minijefe`) y un modelo `assets/Monstruos/minijefe.rbxm` |
 | Activar un accesorio de arma | `UpgradeConfig.luau` (`Available = true`) y venderlo en `ShopConfig.luau`. Falta programar la compra (`Kind = "Attachment"`) en `Services/Shop.luau` |
@@ -137,9 +146,10 @@ El juego usa **Server Authority** (`Workspace.AuthorityMode = Server`): el servi
 - El código del cliente no puede dar por hecho que una pieza lejana existe: lo de `Workspace` aparece y desaparece. Si necesitas una posición, mándala desde el servidor.
 - Las islas que no están cargadas se ven como siluetas. Se generan solas (`World/FarModel.luau` las crea y `View/FarView.luau` las enseña), también para los modelos que pongas en `assets/Islas`.
 
-Tres detalles que costó encontrar:
+Cuatro detalles que costó encontrar:
 
 - El barco se predice a la fuerza durante el viaje (`predictBoat` en `Simulation/init.luau`). En automático, Roblox tarda cerca de un minuto en empezar a predecirlo y mientras tanto va a tirones.
+- Con pasaje, el timón se apunta y se obedece 0,2 segundos después (`Helm`, en `Simulation/BoatSim.luau`). Cada pantalla adelanta el barco esas décimas, y del timón de otra persona no puede saber nada en ese rato: sin la cola, cada giro acababa en un tirón.
 - El grupo de colisión `Boat` no choca con `Default`. Un rayo que deba tocar el barco tiene que usar `CollisionGroup = "Players"`.
 - En `Lighting`, dentro de `default.project.json`, van juntos `Technology`, `Brightness` y `ColorGrading`. Si falta alguno, Studio convierte la luz por su cuenta al abrir el archivo, y el juego se ve más claro o más oscuro según esté conectado a Rojo o no.
 

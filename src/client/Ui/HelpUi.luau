@@ -11,6 +11,7 @@ local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
+local Settings = require(script.Parent.Parent.Controllers.Settings)
 local BagUi = require(script.Parent.BagUi)
 local GiftUi = require(script.Parent.GiftUi)
 local Hud = require(script.Parent.Hud)
@@ -29,7 +30,7 @@ local KEYBOARD = {
 	{ "SHIFT", "Correr" },
 	{ "ESPACIO", "Saltar · otra vez en el aire" },
 	{ "Q", "Dash (2 cargas)" },
-	{ "C / CTRL", "Deslizarte" },
+	{ "C / CTRL", "Deslizarte · nadando, bucear" },
 	{ "CLIC", "Atacar" },
 	{ "CLIC DER.", "Poder del arma" },
 	{ "R", "Recargar" },
@@ -44,7 +45,7 @@ local GAMEPAD = {
 	{ "PALANCA", "Moverte · a fondo, correr" },
 	{ "A", "Saltar · otra vez en el aire" },
 	{ "B", "Dash (2 cargas)" },
-	{ "L1", "Deslizarte" },
+	{ "L1", "Deslizarte · nadando, bucear" },
 	{ "R2", "Atacar" },
 	{ "L2", "Poder del arma" },
 	{ "R1", "Recargar" },
@@ -58,15 +59,15 @@ local GAMEPAD = {
 -- Con @, el icono de ese botón.
 local TOUCH = {
 	{ "PALANCA", "Moverte · a fondo, correr" },
-	{ "ARRASTRAR", "Mirar y apuntar" },
+	{ "ARRASTRAR", "Mirar, también desde un botón" },
 	{ "FLECHA", "Saltar · otra vez en el aire" },
 	{ "@Dash", "Dash (2 cargas)" },
-	{ "@Slide", "Deslizarte" },
-	{ "@Fire", "Atacar · apunta y dispara solo" },
+	{ "@Slide", "Deslizarte · nadando, bucear" },
+	{ "@Fire", "Atacar · si apuntas, dispara solo" },
 	{ "@Power", "Poder del arma" },
 	{ "@Reload", "Recargar" },
 	{ "@Heal", "Curarte" },
-	{ "@Swap", "Cambiar de arma" },
+	{ "CASILLAS", "Toca un arma para sacarla" },
 	{ "@Bag", "Bolsa: usar, ordenar y soltar" },
 	{ "CARTELES", "Tócalos: usar, recoger barriles" },
 	{ "@Music", "Música" },
@@ -78,6 +79,9 @@ local help: Frame
 local titleText: TextLabel
 local helpScale: UIScale
 local rows: Frame
+local tuning: Frame -- táctil: los ajustes, debajo de los controles
+local fireButton: TextButton
+local speedButton: TextButton
 local leaveButton: TextButton
 local closeButton: TextButton
 local bar: ScreenGui -- táctil: en la barra de arriba
@@ -89,10 +93,13 @@ local DARK = Color3.fromRGB(58, 60, 66)
 local ROW = 26
 local COLUMN = 320
 local TOP = 46 -- lo que ocupa el título
+local TUNING = 54 -- y los ajustes
+local SPEEDS = { { 0.7, "lenta" }, { 1, "normal" }, { 1.4, "rápida" }, { 1.9, "muy rápida" } } :: { { any } }
 local grid: UIGridLayout
 local cardSize = Vector2.zero -- de la tarjeta, sin el botón de abandonar
 local pinned = false -- abierta a propósito con H
-local dismissed = false
+local dismissed = Settings.Welcomed
+local WELCOME = 14 -- segundos que se enseña sola al llegar
 
 local function fill()
 	for _, child in rows:GetChildren() do
@@ -105,7 +112,10 @@ local function fill()
 	local columns = if Input.isTouch() then 2 else 1
 	local lines = math.ceil(#entries / columns)
 	grid.FillDirectionMaxCells = lines
-	cardSize = Vector2.new(columns * (COLUMN + 16) + 16, TOP + lines * ROW + 10)
+	local tall = TOP + lines * ROW + 10
+	tuning.Visible = Input.isTouch()
+	tuning.Position = UDim2.fromOffset(16, tall)
+	cardSize = Vector2.new(columns * (COLUMN + 16) + 16, tall + (if tuning.Visible then TUNING else 0))
 	for index, entry in entries do
 		local row = make("Frame", {
 			LayoutOrder = index,
@@ -142,11 +152,27 @@ local function fill()
 	end
 end
 
+local function speedIndex(): number
+	for index, speed in SPEEDS do
+		if speed[1] >= Settings.LookSpeed - 0.01 then
+			return index
+		end
+	end
+	return #SPEEDS
+end
+
+local function showSettings()
+	fireButton.Text = `Disparo automático: {if Settings.AutoFire then "sí" else "no"}`
+	fireButton.BackgroundColor3 = if Settings.AutoFire then C.Green else C.InkSoft
+	speedButton.Text = `Cámara: {SPEEDS[speedIndex()][2]}`
+end
+
 local staged = false -- hay una escena de cine: la ayuda y sus botones se esconden (ver CineUi)
 
 local function refresh()
 	local voyage = player:GetAttribute("InVoyage") == true
-	-- En el lobby se muestra sola hasta que la cierres; en el viaje, solo si la pides.
+	-- La primera vez que se llega al lobby se enseña sola un rato (luego estorbaría para ver los monumentos). Después, y en
+	-- el viaje, solo si la pides.
 	local boarding = (player:GetAttribute("CrewId") :: number? or 0) ~= 0 -- ahí manda el panel de tripulación
 	local touch = Input.isTouch()
 	-- En el lobby acompaña desde la esquina, y se aparta si se abre un panel. En el viaje (y en táctil)
@@ -250,8 +276,8 @@ local function buildHelp()
 		BackgroundTransparency = 0.3,
 		Parent = screen,
 	})
-	-- Con el dedo tiene que caber la tarjeta de dos columnas con su botón de abandonar.
-	helpScale = Kit.scaled(help, nil, 1.2, Vector2.new(2 * (COLUMN + 16) + 16, TOP + 7 * ROW + 68))
+	-- Con el dedo tiene que caber la tarjeta de dos columnas con sus ajustes y su botón de abandonar.
+	helpScale = Kit.scaled(help, nil, 1.2, Vector2.new(2 * (COLUMN + 16) + 16, TOP + 7 * ROW + 68 + TUNING))
 	titleText = label({
 		Position = UDim2.fromOffset(18, 10),
 		Size = UDim2.fromOffset(300, 26),
@@ -278,6 +304,31 @@ local function buildHelp()
 		BackgroundTransparency = 1,
 		Parent = help,
 	}, { grid })
+	tuning = make("Frame", {
+		Size = UDim2.new(1, -32, 0, 44),
+		BackgroundTransparency = 1,
+		Parent = help,
+	})
+	local function option(x: number, onClick: () -> ()): TextButton
+		return Kit.button({
+			Position = UDim2.new(x, if x > 0 then 6 else 0, 0, 0),
+			Size = UDim2.new(0.5, -6, 1, 0),
+			TextSize = 17,
+			BackgroundColor3 = C.InkSoft,
+			Parent = tuning,
+		}, function()
+			Audio.play("Click")
+			onClick()
+			showSettings()
+		end)
+	end
+	fireButton = option(0, function()
+		Settings.set("AutoFire", not Settings.AutoFire)
+	end)
+	speedButton = option(0.5, function()
+		Settings.set("LookSpeed", SPEEDS[speedIndex() % #SPEEDS + 1][1])
+	end)
+	showSettings()
 	leaveButton = Kit.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
@@ -306,7 +357,7 @@ local function buildDev()
 	local panel = Kit.panel({
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -20, 0.5, -20),
-		Size = UDim2.fromOffset(252, 0),
+		Size = UDim2.fromOffset(430, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Visible = false,
 		Parent = screen,
@@ -318,6 +369,19 @@ local function buildDev()
 		Text = `PRUEBAS <font size="14" color="#BCC0C8">solo en Studio · P</font>`,
 		TextSize = 18,
 		Parent = panel,
+	})
+	local buttons = make("Frame", {
+		LayoutOrder = 1,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = panel,
+	}, {
+		make("UIGridLayout", {
+			CellSize = UDim2.new(0.5, -3, 0, 34),
+			CellPadding = UDim2.fromOffset(6, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 	})
 	local options: { { any } } = {}
 	for index = 2, #RouteConfig.Stops do
@@ -331,13 +395,16 @@ local function buildDev()
 			{ "Curaciones", "Items", nil, C.Green },
 			{ "Tanque lleno", "Fuel", nil, C.Green },
 			{ "Inmortal sí / no", "God", nil, C.Purple },
-			{ "Corona: oro, roja, ninguna", "Crown", nil, C.Pink },
+			-- Una lista: en cada toque, lo siguiente.
+			{ "Otra corona", "Crown", { "Gold", "Bosses", "Red", "" }, C.Pink },
+			{ "Una victoria más", "Win", nil, C.Pink },
+			{ "Ganar con todos los jefes", "Win", "Bosses", C.Pink },
+			{ "Tablas llenas, a medias, vacías", "Hall", { 10, 4, 0 }, C.Pink },
 		} :: { { any } }
 	do
 		table.insert(options, option)
 	end
-	local crowns = { "Gold", "Red" }
-	local crown = 0
+	local turns: { [number]: number } = {}
 	for index, option in options do
 		Kit.button({
 			LayoutOrder = index,
@@ -345,13 +412,13 @@ local function buildDev()
 			Text = option[1],
 			TextSize = 14,
 			BackgroundColor3 = option[4],
-			Parent = panel,
+			Parent = buttons,
 		}, function()
 			Audio.play("Click")
 			local value = option[3]
-			if option[2] == "Crown" then
-				crown = (crown + 1) % 3
-				value = crowns[crown]
+			if type(value) == "table" then
+				turns[index] = (turns[index] or 0) % #value + 1
+				value = value[turns[index]]
 			end
 			remote:FireServer(option[2], value)
 			if option[2] == "Go" then
@@ -394,6 +461,15 @@ function HelpUi.start()
 	player:GetAttributeChangedSignal("Admin"):Connect(refresh)
 	table.insert(Input.MenuChanged, refresh)
 	Kit.onResize(screen, refresh)
+	task.spawn(function()
+		if not player.Character then
+			player.CharacterAdded:Wait()
+		end
+		Settings.set("Welcomed", true)
+		task.wait(WELCOME)
+		dismissed = true
+		refresh()
+	end)
 	RunService.RenderStepped:Connect(function()
 		local scene = CameraController.Scene > 0.4
 		if scene ~= staged then

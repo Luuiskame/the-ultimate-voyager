@@ -1,6 +1,6 @@
 --!strict
--- Coronas por logros (TrophyConfig). La que tengas viaja en el atributo "Crown" del jugador y la dibuja
--- el cliente (View/CrownView).
+-- La corona que lleva cada quien (TrophyConfig): la de más valor de las que tenga ahora mismo. Viaja en el atributo
+-- "Crown" del jugador y la dibuja el cliente (View/CrownView). Quién tiene derecho a cuál lo decide Services/Champions.
 local BadgeService = game:GetService("BadgeService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,52 +9,51 @@ local TrophyConfig = require(ReplicatedStorage.Shared.Config.TrophyConfig)
 
 local Trophies = {}
 
-local function rank(id: any): number
-	for index, trophy in TrophyConfig do
-		if trophy.Id == id then
-			return index
-		end
-	end
-	return 0
-end
+local owned: { [Player]: { [string]: boolean } } = {}
+local given: { [Player]: { [string]: boolean } } = {} -- insignias que ya se han pedido para esta persona
 
-local function wear(player: Player, id: string)
-	if rank(id) > rank(player:GetAttribute("Crown")) then
-		player:SetAttribute("Crown", id)
+-- Entrega la insignia de esa corona, si tiene una. A quien ya la tenga no le hace nada.
+local function badge(player: Player, trophy: TrophyConfig.Trophy)
+	local done = given[player] or {}
+	given[player] = done
+	if trophy.Badge == 0 or done[trophy.Id] then
+		return
 	end
-end
-
-function Trophies.award(player: Player, id: string)
-	wear(player, id)
-	local trophy = TrophyConfig[rank(id)]
-	if trophy and trophy.Badge > 0 then
+	done[trophy.Id] = true
+	task.spawn(function()
 		local ok, problem = pcall(function()
-			return BadgeService:AwardBadgeAsync(player.UserId, trophy.Badge)
+			if not BadgeService:UserHasBadgeAsync(player.UserId, trophy.Badge) then
+				BadgeService:AwardBadgeAsync(player.UserId, trophy.Badge)
+			end
 		end)
 		if not ok then
 			warn("No se pudo entregar la insignia:", problem)
 		end
-	end
+	end)
 end
 
-local function load(player: Player)
+-- Da una corona o la quita.
+function Trophies.set(player: Player, id: string, has: boolean)
+	if not player.Parent then
+		return
+	end
+	local mine = owned[player] or {}
+	owned[player] = mine
+	mine[id] = has
+	local best: string? = nil
 	for _, trophy in TrophyConfig do
-		if trophy.Badge > 0 then
-			local ok, has = pcall(function()
-				return BadgeService:UserHasBadgeAsync(player.UserId, trophy.Badge)
-			end)
-			if ok and has and player.Parent then
-				wear(player, trophy.Id)
-			end
+		if mine[trophy.Id] then
+			best = trophy.Id
+			badge(player, trophy)
 		end
 	end
+	player:SetAttribute("Crown", best)
 end
 
 function Trophies.start()
-	for _, player in Players:GetPlayers() do
-		task.spawn(load, player)
-	end
-	Players.PlayerAdded:Connect(load)
+	Players.PlayerRemoving:Connect(function(player)
+		owned[player], given[player] = nil, nil
+	end)
 end
 
 return Trophies

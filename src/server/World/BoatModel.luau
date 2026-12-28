@@ -36,7 +36,7 @@ local THICK = 1.6 -- grueso de la borda
 local BoatModel = {}
 
 function BoatModel.setupCollisions()
-	for _, name in { "Players", "Boat" } do
+	for _, name in { "Players", "Boat", "Mates" } do
 		if not PhysicsService:IsCollisionGroupRegistered(name) then
 			PhysicsService:RegisterCollisionGroup(name)
 		end
@@ -46,6 +46,10 @@ function BoatModel.setupCollisions()
 	PhysicsService:CollisionGroupSetCollidable("Boat", "Boat", false)
 	PhysicsService:CollisionGroupSetCollidable("Players", "Players", false)
 	PhysicsService:CollisionGroupSetCollidable("Players", "Boat", true)
+	-- Cada pantalla mete aquí el cuerpo de los demás (client/View/Mates): solo se dibuja, no empuja nada.
+	for _, other in { "Default", "Players", "Boat", "Mates" } do
+		PhysicsService:CollisionGroupSetCollidable("Mates", other, false)
+	end
 end
 
 -- Tramo de costado entre dos puntos de la planta. Hay que ir de proa a popa por la derecha y volver por la
@@ -55,20 +59,24 @@ local function side(parent: Instance, from: Vector2, to: Vector2, top: number, i
 	local length = (b - a).Magnitude
 	-- El X de la pieza va a lo largo: por ahí corre la veta de la madera.
 	local frame = CFrame.fromMatrix((a + b) / 2, (b - a).Unit, UP)
+	local railed = top > DECK
+	-- El remate de la borda sobresale, y quien salta del agua pegado al casco se daría en la cabeza: solo se choca con el
+	-- costado, que llega casi hasta arriba del remate.
+	local wall = if railed then top + 0.4 else top
 	Build.part(
 		parent,
-		Vector3.new(length, top - KEEL, THICK),
-		frame * CFrame.new(0, (top + KEEL) / 2, THICK / 2),
+		Vector3.new(length, wall - KEEL, THICK),
+		frame * CFrame.new(0, (wall + KEEL) / 2, THICK / 2),
 		C.Wood:Lerp(C.WoodDark, 0.6),
 		PLANK
 	)
-	if top > DECK then
+	if railed then
 		Build.part(
 			parent,
 			Vector3.new(length + 0.5, 0.5, THICK + 0.8),
 			frame * CFrame.new(0, top + 0.22 + index % 2 * 0.03, THICK / 2),
 			C.Wood:Lerp(C.WoodDark, 0.1),
-			{ Material = M.Wood, CastShadow = false }
+			{ Material = M.Wood, CanCollide = false, CastShadow = false }
 		)
 	end
 end

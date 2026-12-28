@@ -37,6 +37,11 @@ master.MaxLevel = -1
 master.Release = 0.12
 master.Parent = rack
 wire(master, output)
+-- Lo que se oye en el mundo pasa además por aquí: con la cabeza bajo el agua, llega apagado (la música y la interfaz, no).
+local muffler = Instance.new("AudioEqualizer")
+muffler.MidRange = NumberRange.new(300, 2200)
+muffler.Parent = rack
+wire(muffler, master)
 local flatBus = Instance.new("AudioFader") -- efectos sin posición
 flatBus.Parent = rack
 wire(flatBus, master)
@@ -131,6 +136,12 @@ function Audio.play(name: string, at: Vector3?, volume: number?, pitch: number?)
 	end
 end
 
+-- Cómo de apagado llega el mundo, de 0 a 1 (1 = bajo el agua).
+function Audio.muffle(amount: number)
+	muffler.HighGain = -42 * amount
+	muffler.MidGain = -13 * amount
+end
+
 -- Sonido continuo pegado a algo (motor del barco...). Devuelve el reproductor para modularlo.
 function Audio.loop(name: string, parent: Instance): AudioPlayer
 	local voice = newVoice(AudioConfig.Sfx[name], true)
@@ -218,11 +229,11 @@ function Audio.start()
 		if camera then
 			local height = math.max(camera.CFrame.Position.Y, 0)
 			sea.Volume = AudioConfig.MarineAmbience.Volume * math.clamp(1 - height / 160, 0.15, 1)
-			-- El oído lo pone Roblox en la cámara, enchufado a la salida: se le cambia el cable para que pase por el limitador.
+			-- El oído lo pone Roblox en la cámara, enchufado a la salida: se le cambia el cable para que pase por lo nuestro.
 			local ear = camera:FindFirstChildOfClass("AudioListener")
 			local cable = ear and ear:FindFirstChildOfClass("Wire")
-			if cable and cable.TargetInstance ~= master then
-				cable.TargetInstance = master
+			if cable and cable.TargetInstance ~= muffler then
+				cable.TargetInstance = muffler
 			end
 		end
 	end)

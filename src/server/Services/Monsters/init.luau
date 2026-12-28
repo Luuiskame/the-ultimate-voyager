@@ -122,7 +122,8 @@ function Monsters.spawn(species: string, tier: number, position: Vector3, option
 	local variant = def.Variants[math.clamp(tier, 1, #def.Variants)]
 	local multiplier = MonsterConfig.Tiers[math.clamp(tier, 1, #MonsterConfig.Tiers)]
 	local crew = 1 + (def.CrewHealth or GameConfig.CrewHealthScale) * (Monsters.CrewSize - 1)
-	local health = math.floor(def.Health * multiplier.Health * crew * (o.HealthScale or 1))
+	local tough = if isBoss then MonsterConfig.BossHealth else 1
+	local health = o.Health or math.floor(def.Health * multiplier.Health * crew * tough * (o.HealthScale or 1))
 	if MonsterConfig.Props[def.Behavior] then
 		health = def.Health
 	end
@@ -153,7 +154,7 @@ function Monsters.spawn(species: string, tier: number, position: Vector3, option
 		Dead = false,
 		Health = health,
 		MaxHealth = health,
-		Damage = def.Damage * multiplier.Damage,
+		Damage = o.Damage or def.Damage * multiplier.Damage,
 		Speed = def.Speed * multiplier.Speed,
 		Scale = variant.Scale * (o.Scale or 1),
 		Position = position,

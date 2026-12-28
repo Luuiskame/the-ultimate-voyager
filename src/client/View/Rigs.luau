@@ -135,6 +135,20 @@ function Rigs.start()
 	end)
 	Players.PlayerRemoving:Connect(drop)
 
+	-- Desde que aparece, sin esperar a tener todas sus piezas.
+	local function watch(player: Player)
+		if player ~= Players.LocalPlayer then
+			player.CharacterAdded:Connect(Mates.ghost)
+			if player.Character then
+				Mates.ghost(player.Character)
+			end
+		end
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
+
 	-- Aplica las poses justo después de que las animaciones colocan las articulaciones.
 	-- Es solo apariencia: no toca nada de lo que decide la simulación.
 	local bases: { [AnimationConstraint]: CFrame } = {}

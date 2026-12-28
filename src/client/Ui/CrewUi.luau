@@ -24,6 +24,7 @@ local fit: UIScale
 local goalScale = 1
 local titleText: TextLabel
 local infoText: TextLabel
+local leaveButton: TextButton
 local seats: { Seat } = {}
 local sizeRow: Frame
 local sizeButtons: { TextButton } = {}
@@ -63,6 +64,16 @@ local function build()
 		TextColor3 = C.Muted,
 		Parent = panel,
 	})
+	-- En un teléfono el panel tapa la palanca: ahí se sale con esto.
+	leaveButton = Kit.close({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 8),
+		Visible = false,
+		Parent = panel,
+	}, function()
+		Audio.play("Click")
+		send("Leave")
+	end)
 	label({
 		Position = UDim2.fromOffset(26, 43),
 		Size = UDim2.new(1, -52, 0, 20),
@@ -205,7 +216,12 @@ local function step(crews: Instance)
 	local size = holder:GetAttribute("Size") :: number? or GameConfig.DefaultCrewSize
 	local captain = tonumber(members[1]) == player.UserId
 	titleText.Text = `TRIPULACIÓN {id}`
-	infoText.Text = `{#members}/{size} a bordo  ·  camina fuera para salir`
+	local touch = Input.isTouch()
+	infoText.Text = if touch
+		then `{#members}/{size} a bordo`
+		else `{#members}/{size} a bordo  ·  camina fuera para salir`
+	infoText.Size = UDim2.new(1, if touch then -90 else -52, 0, 28)
+	leaveButton.Visible = touch
 	for index, seat in seats do
 		local userId = tonumber(members[index]) or 0
 		seat.Frame.Visible = index <= size

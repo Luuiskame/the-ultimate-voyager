@@ -20,7 +20,9 @@ local Services = ServerScriptService:WaitForChild("Server"):WaitForChild("Servic
 local Boat = require(Services:WaitForChild("Boat"))
 local Health = require(Services:WaitForChild("Health"))
 local Monsters = require(Services:WaitForChild("Monsters"))
+local Behaviors: any = require(Services.Monsters:WaitForChild("Behaviors"))
 local Fight: any = require(Services.Monsters:WaitForChild("Fight"))
+local Moves: any = require(Services.Monsters:WaitForChild("Moves"))
 local Profiles = require(Services:WaitForChild("Profiles"))
 local Spawner = require(Services:WaitForChild("Spawner"))
 local Voyage = require(Services:WaitForChild("Voyage"))
@@ -63,12 +65,61 @@ type Score = {
 	Dealt: number,
 	First: number?,
 	Kinds: { [string]: number },
+	-- Los que acompañan al jefe
+	Helpers: number, -- cuántos salieron
+	Beaten: number, -- a cuántos venció
+	Nips: number, -- golpes que le dieron, y la vida que le quitaron
+	Bitten: number,
 }
 local score: Score = nil :: any
 local function reset()
-	score = { Hits = 0, Lost = 0, Falls = 0, Out = 0, Dealt = 0, First = nil, Kinds = {} }
+	score = {
+		Hits = 0,
+		Lost = 0,
+		Falls = 0,
+		Out = 0,
+		Dealt = 0,
+		First = nil,
+		Kinds = {},
+		Helpers = 0,
+		Beaten = 0,
+		Nips = 0,
+		Bitten = 0,
+	}
 end
 reset()
+
+-- Los que acompañan al jefe y pelean: secuaces, arañitas, piojitos y marionetas. Las chisteras, los dobles y las telarañas son
+-- trucos, y no cuentan.
+local function helps(m: any): boolean
+	return m.Minion and (m.Def.Damage > 0 or m.Def.Behavior == "Marionette")
+end
+
+local create = Monsters.spawn
+function Monsters.spawn(...)
+	local m = create(...)
+	if m and helps(m) then
+		score.Helpers += 1
+	end
+	return m
+end
+
+-- ¿El golpe que está dando es de uno de ellos? (Las marionetas pegan por su jefa: sus golpes salen con el nombre del ataque.)
+local helping = false
+local think = Behaviors.step
+function Behaviors.step(m, targets, dt)
+	helping = helps(m)
+	think(m, targets, dt)
+	helping = false
+end
+local blast = Moves.hurtAround
+function Moves.hurtAround(m, ...)
+	local before = helping
+	helping = before or (m == nil and score.Helpers > 0) -- un coco: cae sin decir de quién es
+	blast(m, ...)
+	helping = before
+	return m
+end
 
 local hurt = Health.damage
 function Health.damage(who, amount, source)
@@ -83,6 +134,8 @@ function Health.damage(who, amount, source)
 		score.Hits += if source and source.Kind == "Burn" then 0 else 1 -- quemarse resta vida, pero no es otro golpe
 		score.Lost += amount
 		score.Falls += if fatal then 1 else 0
+		score.Nips += if helping then 1 else 0
+		score.Bitten += if helping then amount else 0
 	elseif humanoid and fatal then
 		humanoid.Health = before -- lo esquivó
 	end
@@ -120,7 +173,7 @@ end
 
 local function blows(): string
 	local list = {}
-	local shots = score.Hits -- lo que no lleva nombre son balas
+	local shots = score.Hits - score.Nips -- lo que no lleva nombre son balas
 	for name, count in by do
 		table.insert(list, { name, count })
 		shots -= count
@@ -144,6 +197,7 @@ function Monsters.damage(m, amount, info)
 	if done > 0 then
 		score.First = score.First or os.clock()
 		score.Dealt += done
+		score.Beaten += if died and helps(m) then 1 else 0
 		if MonsterConfig.Bosses[m.Def.Behavior] then
 			local kind = if info.Kind == "Cannon"
 				then "cañones"
@@ -301,7 +355,7 @@ local function measureBoss(): string
 	say(
 		`{first.Variant.Name} ({health} de vida) · nivel {plan.Level} · {WeaponConfig.Weapons[weapon].Name} · peleas: {plan.Times}`
 	)
-	local wins, seconds, lost, falls = 0, 0, 0, 0
+	local wins, seconds, lost, falls, helpers, beaten = 0, 0, 0, 0, 0, 0
 	for index = 1, plan.Times do
 		local won, time, boss
 		if sea then
@@ -313,12 +367,18 @@ local function measureBoss(): string
 		seconds += time
 		lost += score.Lost
 		falls += score.Falls
+		helpers += score.Helpers
+		beaten += score.Beaten
 		local ending = if won
 			then "Victoria"
 			else `Sin vencer (le queda el {math.ceil(boss.Health / boss.MaxHealth * 100)} %)`
 		local out = if score.Out > 0 then ` · salidas de la guarida: {score.Out}` else ""
 		out ..= if #laps > 1 then ` · tramos: {table.concat(laps, " + ")} s` else ""
 		out ..= blows()
+		if score.Helpers > 0 then
+			local nips = `le dieron {score.Nips} golpes, {math.floor(score.Bitten)} de vida`
+			out ..= ` · secuaces: {score.Helpers} (venció a {score.Beaten}; {nips})`
+		end
 		if score.Kinds["cañones"] then
 			local parts = {}
 			for kind, amount in score.Kinds do
@@ -334,6 +394,9 @@ local function measureBoss(): string
 	local n = plan.Times
 	local summary =
 		`{decimal(seconds / n)} s, {math.floor(lost / n)} de vida perdida y {decimal(falls / n)} caídas. Victorias: {wins} de {n}`
+	if helpers > 0 then
+		summary ..= `. Secuaces: {decimal(helpers / n)}, de los que venció a {decimal(beaten / n)}`
+	end
 	say(`De media: {summary}`)
 	return `{first.Variant.Name} ({health} de vida): {summary}`
 end

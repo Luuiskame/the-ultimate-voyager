@@ -25,6 +25,7 @@ local BossConfig = require(ReplicatedStorage.Shared.Config.BossConfig)
 local World = require(script.Parent.Parent.World)
 local Boat = require(script.Parent.Boat)
 local Boss = require(script.Parent.Boss)
+local Champions = require(script.Parent.Champions)
 local Items = require(script.Parent.Items)
 local Loot = require(script.Parent.Loot)
 local Monsters = require(script.Parent.Monsters)
@@ -33,7 +34,6 @@ local Shop = require(script.Parent.Shop)
 local Spawner = require(script.Parent.Spawner)
 local State = require(script.Parent.State)
 local Travel = require(script.Parent.Travel)
-local Trophies = require(script.Parent.Trophies)
 
 type Stop = RouteConfig.Stop
 
@@ -52,7 +52,9 @@ local starting = false -- se está preparando el mar
 local awaited = 1 -- cuántas personas zarparon del lobby
 local invited: { number }? = nil -- quiénes (nadie más puede subir a este barco)
 local shopsReady = false
-local hunts: { [Player]: { [string]: boolean } } = {} -- a qué jefes ha ayudado a vencer cada quien en este viaje
+-- Por UserId: a quien se le corta la conexión y vuelve no se le olvida nada.
+local hunts: { [number]: { [string]: boolean } } = {} -- a qué jefes ha ayudado a vencer cada quien en este viaje
+local crowned: { [number]: boolean } = {} -- a quién se le contó ya la victoria de este viaje
 
 -- Etapas en las que se reaparece en tierra (en el último punto seguro), no en el barco.
 local ASHORE = { Fiesta = true, Aparicion = true, Defender = true, Zarpar = true, FaroViejo = true }
@@ -497,6 +499,28 @@ local function seaBattle(mine: number, stop: Stop): boolean
 	return pause(mine, 1.6)
 end
 
+-- Cuenta la victoria de este viaje, una sola vez por persona. `at` = a qué hora, en milisegundos.
+local function award(player: Player, at: number)
+	local id = player.UserId
+	if crowned[id] then
+		return
+	end
+	crowned[id] = true
+	local bosses, helped = 0, 0
+	for _, stop in RouteConfig.Stops do
+		for _, group in stop.Monsters do
+			if group.Boss then
+				bosses += 1
+			end
+		end
+	end
+	for _ in hunts[id] or {} do
+		helped += 1
+	end
+	-- Con `helped > bosses` ha ayudado a vencer a todos los de la ruta en este viaje: el Tragamares también cuenta.
+	task.spawn(Champions.win, player, at, helped > bosses)
+end
+
 -- Se abrió el cofre: la luz vuelve al Faro Viejo y el Tragamares, ya sin nadie que tire de él, lo celebra.
 local function ending(mine: number, stop: Stop)
 	State.objective("", nil)
@@ -505,21 +529,10 @@ local function ending(mine: number, stop: Stop)
 	State.set("Mood", "Noche")
 	Net.event("FxEvent")
 		:FireAllClients("OldLight", (refs(stop).Chest or stop.Center) + Vector3.new(0, 5, 0), refs(stop).Tower, 2.2)
-	local bosses = 0
-	for _, place in RouteConfig.Stops do
-		for _, group in place.Monsters do
-			if group.Boss then
-				bosses += 1
-			end
-		end
-	end
-	for _, player in Voyage.members() do
-		local count = 0
-		for _ in hunts[player] or {} do
-			count += 1
-		end
-		-- La roja, a quien haya ayudado a vencer a todos los jefes de la ruta en este mismo viaje. El Tragamares también cuenta.
-		task.spawn(Trophies.award, player, if count > bosses then "Red" else "Gold")
+	local now = DateTime.now().UnixTimestampMillis
+	for index, player in Voyage.members() do
+		-- Entre quienes ganan a la vez va un segundo: así nadie empata y la lista sale igual en todos los servidores.
+		award(player, now + (index - 1) * 1000)
 	end
 	if not pause(mine, 2.2) then
 		return
@@ -996,6 +1009,9 @@ function Voyage.join(player: Player)
 	local index = table.find(Voyage.members(), player) or 1
 	Spawner.at(player, if first then stopSpawn(RouteConfig.Stops[first], index) else respawnFrame(player))
 	player:SetAttribute("Traveling", nil)
+	if next(crowned) then
+		award(player, DateTime.now().UnixTimestampMillis) -- se le cortó justo antes del cofre, y ha vuelto para la fiesta
+	end
 end
 
 local function registerShops()
@@ -1023,7 +1039,7 @@ local function begin(crew: number)
 	rescueUntil = 0
 	resetEncounters(home)
 	respawning = {}
-	hunts = {}
+	hunts, crowned = {}, {}
 	State.set("Mood", nil)
 	wiping = false
 	Loot.clear()
@@ -1177,8 +1193,32 @@ function Voyage.skipTo(index: number)
 	task.spawn(if stop.Kind == "Final" then arriveAtLair else route, index)
 end
 
+-- ¿Se ha quedado atrás quien nada aquí? Cerca de una isla nunca hace falta la cuerda, salvo que alguien se cuele por
+-- debajo del fondo.
+local function adrift(position: Vector3): boolean
+	local boat, rules = Boat.Root, GameConfig.Overboard
+	if not boat then
+		return false
+	elseif position.Y < RouteConfig.SeabedY - 14 then
+		return true
+	end
+	local away = Boat.hullDistance(position)
+	if away < rules.Near then
+		return false
+	end
+	for _, stop in RouteConfig.Stops do
+		if (position - stop.Center).Magnitude < stop.Radius + 60 then
+			return false
+		end
+	end
+	local velocity, offset = boat.AssemblyLinearVelocity, boat.Position - position
+	local leaving = Vector3.new(velocity.X, 0, velocity.Z):Dot(offset.Unit)
+	return away > rules.Far or leaving > rules.Leaving
+end
+
 local function rescueLoop()
 	-- Hombre al agua: si el barco se aleja, una cuerda te devuelve a cubierta.
+	local seconds = GameConfig.Overboard.Seconds
 	local overboard: { [Player]: number } = {}
 	while true do
 		task.wait(0.25)
@@ -1191,15 +1231,7 @@ local function rescueLoop()
 			local swimming = humanoid:GetState() == Enum.HumanoidStateType.Swimming or root.Position.Y < -8
 			local lost = false
 			if player:GetAttribute("InVoyage") then
-				lost = swimming and Boat.Root ~= nil and Boat.hullDistance(root.Position) > 50
-				-- Nadar hasta la isla es válido: solo se rescata mar adentro.
-				if lost then
-					for _, stop in RouteConfig.Stops do
-						if (root.Position - stop.Center).Magnitude < stop.Radius + 60 then
-							lost = root.Position.Y < -20
-						end
-					end
-				end
+				lost = swimming and adrift(root.Position)
 			elseif World.Lobby then
 				lost = swimming and (root.Position - RouteConfig.LobbyCenter).Magnitude > RouteConfig.LobbyRadius + 150
 			end
@@ -1211,8 +1243,8 @@ local function rescueLoop()
 				continue
 			end
 			overboard[player] = (overboard[player] or 0) + 0.25
-			player:SetAttribute("Rescue", 3 - overboard[player])
-			if overboard[player] >= 3 then
+			player:SetAttribute("Rescue", seconds - overboard[player])
+			if overboard[player] >= seconds then
 				overboard[player] = nil
 				player:SetAttribute("Rescue", nil)
 				if player:GetAttribute("InVoyage") then
@@ -1258,8 +1290,9 @@ local function bossDown(m: any)
 		return
 	end
 	for _, player in if fight then fight:witnesses() else Voyage.members() do
-		hunts[player] = hunts[player] or {}
-		hunts[player][m.Species] = true
+		local id = player.UserId
+		hunts[id] = hunts[id] or {}
+		hunts[id][m.Species] = true
 	end
 	if m.Group == BEAST then
 		reachSafePort(#RouteConfig.Stops) -- pase lo que pase en la escena que viene, no hay que repetir la batalla
@@ -1276,7 +1309,6 @@ function Voyage.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		respawning[player] = nil
-		hunts[player] = nil
 		if player:GetAttribute("InVoyage") then
 			leaveBarrels(player)
 			player:SetAttribute("InVoyage", false)

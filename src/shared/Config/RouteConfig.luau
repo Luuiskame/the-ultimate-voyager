@@ -30,6 +30,7 @@ export type Stop = {
 		Weapon: string?,
 		Coins: number,
 		Items: { { Id: string, Count: number } }?,
+		Ammo: number?, -- munición para cada arma que la gaste de cada persona: parte de una caja de la armería
 		Heart: number?, -- vida máxima de más, hasta que acabe el viaje
 	}?,
 	Monsters: { Spawn },
@@ -65,7 +66,7 @@ local Stops: { Stop } = {
 		PierTo = at(310, 30),
 		BoatSpot = at(338, 30),
 		Fuel = { at(120, 104), at(-34, 178), at(-204, 62), at(76, -172), at(-90, -14) },
-		Chest = { At = at(-122, -102), Coins = 50, Items = { { Id = "pocionroja", Count = 2 } } },
+		Chest = { At = at(-122, -102), Coins = 50, Items = { { Id = "pocionroja", Count = 1 } }, Ammo = 0.5 },
 		Monsters = {
 			{ Species = "cangrejo", Count = 4, At = at(140, 86), Spread = 24, Y = 7 },
 			{ Species = "cangrejo", Count = 4, At = at(-24, 178), Spread = 20, Y = 7 },
@@ -89,7 +90,7 @@ local Stops: { Stop } = {
 		PierTo = at(-320, 20),
 		BoatSpot = at(-348, 20),
 		Fuel = { at(-112, 132), at(34, 196), at(196, 8), at(8, -186), at(-150, -122), at(124, -122) },
-		Chest = { At = at(20, -4), Coins = 80, Items = { { Id = "pocionverde", Count = 2 } } },
+		Chest = { At = at(20, -4), Coins = 80, Items = { { Id = "pocionverde", Count = 1 } }, Ammo = 0.5 },
 		Monsters = {
 			{ Species = "coquero", Count = 3, At = at(-118, 116), Spread = 26 },
 			{ Species = "cangrejo", Count = 4, At = at(28, 180), Spread = 22 },
@@ -114,7 +115,7 @@ local Stops: { Stop } = {
 		PierTo = at(330, 30),
 		BoatSpot = at(358, 30),
 		Fuel = { at(184, 146), at(-34, 240), at(-240, 42), at(-172, -176), at(104, -214), at(-150, 40) },
-		Chest = { At = at(0, 62), Coins = 130, Items = { { Id = "pociondorada", Count = 1 } } },
+		Chest = { At = at(0, 62), Coins = 130, Items = { { Id = "pociondorada", Count = 1 } }, Ammo = 0.75 },
 		Monsters = {
 			{ Species = "cangrejo", Count = 4, At = at(186, 122), Spread = 24 },
 			{ Species = "coquero", Count = 3, At = at(-18, 234), Spread = 22 },
@@ -159,7 +160,7 @@ local Stops: { Stop } = {
 		PierTo = at(-320, 20),
 		BoatSpot = at(-348, 20),
 		Fuel = { at(-120, 150), at(34, 196), at(222, 40), at(8, -196), at(-176, -92), at(-70, -52) },
-		Chest = { At = at(132, -66), Coins = 90, Items = { { Id = "pocionroja", Count = 3 } } },
+		Chest = { At = at(132, -66), Coins = 90, Items = { { Id = "pocionroja", Count = 1 } }, Ammo = 0.75 },
 		Monsters = {
 			{ Species = "arana", Count = 3, At = at(-126, 106), Spread = 22, Y = 8 },
 			{ Species = "cangrejo", Count = 4, At = at(52, 178), Spread = 22, Y = 8 },
@@ -183,7 +184,7 @@ local Stops: { Stop } = {
 		PierTo = at(330, 30),
 		BoatSpot = at(358, 30),
 		Fuel = { at(190, 158), at(-20, 226), at(-226, 96), at(-196, -120), at(96, -198), at(30, -58) },
-		Chest = { At = at(-124, 22), Coins = 110, Items = { { Id = "pocionverde", Count = 3 } } },
+		Chest = { At = at(-124, 22), Coins = 110, Items = { { Id = "pocionverde", Count = 1 } }, Ammo = 0.75 },
 		Monsters = {
 			{ Species = "arana", Count = 4, At = at(76, 32), Spread = 16, Y = 8 },
 			{ Species = "cangrejo", Count = 4, At = at(170, -158), Spread = 22, Y = 8 },
@@ -212,7 +213,8 @@ local Stops: { Stop } = {
 		Chest = {
 			At = at(0, -26),
 			Coins = 260,
-			Items = { { Id = "pociondorada", Count = 2 }, { Id = "pocionverde", Count = 2 } },
+			Items = { { Id = "pociondorada", Count = 1 }, { Id = "pocionverde", Count = 1 } },
+			Ammo = 1,
 		},
 		Monsters = {
 			{ Species = "arana", Count = 3, At = at(-104, 8), Spread = 16, Y = 6 },
@@ -260,7 +262,8 @@ local Stops: { Stop } = {
 			At = at(-98, -56),
 			Coins = 300,
 			Heart = 10,
-			Items = { { Id = "pocionverde", Count = 3 }, { Id = "pociondorada", Count = 1 } },
+			Items = { { Id = "pocionverde", Count = 1 }, { Id = "pociondorada", Count = 1 } },
+			Ammo = 1,
 		},
 		Monsters = {
 			{ Species = "cangrejo", Count = 5, At = at(158, 104), Spread = 24, Y = 6 },
@@ -289,7 +292,8 @@ local Stops: { Stop } = {
 			At = at(104, -24),
 			Coins = 340,
 			Heart = 10,
-			Items = { { Id = "pocionverde", Count = 3 }, { Id = "pociondorada", Count = 2 } },
+			Items = { { Id = "pocionverde", Count = 1 }, { Id = "pociondorada", Count = 1 } },
+			Ammo = 1,
 		},
 		Monsters = {
 			{ Species = "coquero", Count = 4, At = at(-160, -84), Spread = 22, Y = 6 },
@@ -318,7 +322,8 @@ local Stops: { Stop } = {
 			At = at(-117, -14),
 			Coins = 380,
 			Heart = 10,
-			Items = { { Id = "pocionverde", Count = 4 }, { Id = "pociondorada", Count = 2 } },
+			Items = { { Id = "pocionverde", Count = 2 }, { Id = "pociondorada", Count = 1 } },
+			Ammo = 1.25,
 		},
 		Monsters = {
 			{ Species = "cangrejo", Count = 5, At = at(168, 128), Spread = 24, Y = 6 },
@@ -365,7 +370,8 @@ local Stops: { Stop } = {
 			At = at(103, -20),
 			Coins = 440,
 			Heart = 10,
-			Items = { { Id = "pocionverde", Count = 4 }, { Id = "pociondorada", Count = 2 } },
+			Items = { { Id = "pocionverde", Count = 2 }, { Id = "pociondorada", Count = 1 } },
+			Ammo = 1.25,
 		},
 		Monsters = {
 			{ Species = "coquero", Count = 4, At = at(-150, 132), Spread = 24, Y = 6 },
@@ -394,7 +400,8 @@ local Stops: { Stop } = {
 			At = at(-40, 36),
 			Coins = 500,
 			Heart = 10,
-			Items = { { Id = "pocionverde", Count = 4 }, { Id = "pociondorada", Count = 3 } },
+			Items = { { Id = "pocionverde", Count = 2 }, { Id = "pociondorada", Count = 1 } },
+			Ammo = 1.25,
 		},
 		Monsters = {
 			{ Species = "arana", Count = 5, At = at(150, -84), Spread = 22, Y = 6 },
@@ -423,7 +430,8 @@ local Stops: { Stop } = {
 			At = at(114, -26),
 			Coins = 600,
 			Weapon = "espadafuego",
-			Items = { { Id = "pocionverde", Count = 5 }, { Id = "pociondorada", Count = 3 } },
+			Items = { { Id = "pocionverde", Count = 2 }, { Id = "pociondorada", Count = 2 } },
+			Ammo = 1.5,
 		},
 		Monsters = {
 			{ Species = "cangrejo", Count = 5, At = at(-200, 60), Spread = 20, Y = 6 },

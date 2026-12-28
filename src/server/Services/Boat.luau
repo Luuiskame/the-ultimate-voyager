@@ -63,6 +63,10 @@ function Boat.spawn(stop: RouteConfig.Stop)
 	root:SetAttribute("Throttle", 0)
 	root:SetAttribute("Steer", 0)
 	root:SetAttribute("Boosting", false)
+	root:SetAttribute("Helm", "")
+	root:SetAttribute("HelmAt", 0)
+	root:SetAttribute("HelmDelay", 0)
+	root:SetAttribute("Rudder", 0)
 	root:SetAttribute("Fuel", BoatConfig.Fuel.Start)
 	root:SetAttribute("FuelMax", BoatConfig.Fuel.Max)
 	root:SetAttribute("SpeedMul", 1)
@@ -225,6 +229,18 @@ local function setPlanks(model: Model, down: boolean)
 	end
 end
 
+-- Va más de una persona a bordo: entonces el timón se obedece con un poco de retraso (Shared/Simulation/BoatSim). Da igual
+-- quién lo lleve, o que no lo lleve nadie: así no cambia de tacto justo después de cogerlo.
+local function carrying(): boolean
+	local aboard = 0
+	for _, player in Players:GetPlayers() do
+		if Boat.isAboard(player) then
+			aboard += 1
+		end
+	end
+	return aboard > 1
+end
+
 function Boat.start()
 	-- Quien se va, suelta el timón.
 	Players.PlayerRemoving:Connect(function(player)
@@ -236,6 +252,7 @@ function Boat.start()
 	task.spawn(function()
 		local planksDown: boolean? = nil
 		local known: Model? = nil
+		local carried = -math.huge
 		while true do
 			task.wait(0.2)
 			local model, root = Boat.Model, Boat.Root
@@ -252,6 +269,13 @@ function Boat.start()
 			if moored ~= planksDown then
 				planksDown = moored
 				setPlanks(model, moored)
+			end
+			-- Quien salta al agua suele volver enseguida: que el timón no cambie de tacto a cada rato.
+			local now = os.clock()
+			carried = if carrying() then now else carried
+			local delay = if now - carried < 4 then BoatConfig.Helmsman.CrewDelay else 0
+			if number("HelmDelay") ~= delay then
+				root:SetAttribute("HelmDelay", delay)
 			end
 			-- Un piloto caído suelta el timón.
 			local driver = Players:GetPlayerByUserId(number("Driver"))

@@ -243,6 +243,49 @@ function on.Wire(a: Vector3, b: Vector3, warn: number, live: number, style: stri
 	end)
 end
 
+-- Por aquí va a salir un secuaz ------------------------------------------------------------------------------
+
+-- El suelo se agrieta y se levanta a terrones hasta que asoma. No golpea: no lleva rojo. `quiet` = sin ruido (salen varios).
+function on.Dig(at: Vector3, seconds: number, quiet: boolean?)
+	if not near(at, 260) then
+		return
+	end
+	local parts = { Fx.take(Block, rgb(150, 92, 30), M.Neon, 0.5) } -- el resplandor de la grieta: se ve hasta a oscuras
+	for index = 1, 6 do
+		table.insert(parts, Fx.take(Block, if index % 2 == 0 then rgb(96, 80, 66) else rgb(126, 108, 88), M.Slate, 0))
+	end
+	if not quiet then
+		Audio.play("Derrumbe", at, 0.6, 1.5)
+	end
+	local puff = 0
+	show(parts, seconds, function(age, dt)
+		local t = age / seconds
+		for index, part in parts do
+			if index == 1 then
+				local side = 1.5 + 3 * t
+				part.Size = Vector3.new(side, 0.3, side)
+				part.CFrame = CFrame.new(at + UP * 0.1) * CFrame.Angles(0, age * 1.5, 0)
+				continue
+			end
+			local angle, reach = index / 6 * TAU, 1.2 + 1.4 * t
+			local size = (0.8 + index % 3 * 0.45) * (0.5 + 0.8 * t)
+			local hop = math.abs(math.sin(age * 17 + index * 1.9)) * 0.8 * t
+			part.Size = Vector3.new(size * 1.3, size, size)
+			part.CFrame = CFrame.new(
+				at + Vector3.new(math.cos(angle) * reach, size * 0.3 + hop, math.sin(angle) * reach)
+			) * CFrame.Angles(index + age * 2, angle, index * 0.7)
+		end
+		puff += dt
+		if puff > 0.14 then
+			puff = 0
+			Fx.emit("Dust", at + Vector3.new((math.random() - 0.5) * 4, 0.6, (math.random() - 0.5) * 4), 2)
+		end
+	end)
+	task.delay(seconds, function()
+		Fx.emit("Dust", at + UP, 7, nil, 2)
+	end)
+end
+
 -- Marca que va con alguien -----------------------------------------------------------------------------------
 
 function on.Mark(userId: number, seconds: number, radius: number, style: string?)

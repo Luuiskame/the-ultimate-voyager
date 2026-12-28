@@ -6,10 +6,27 @@
 -- empujón y Tall, a cuánta altura llega: con 4 se esquiva de un salto. Warn es siempre lo que dura el aviso: con menos de 0,6
 -- casi nadie llega a reaccionar en un móvil.
 
+-- Los secuaces que acuden a ayudar a los jefes de las islas 7 a 12 (Monsters/Fight). Vienen por tandas y nunca hay más de los
+-- que tocan: Alone con una sola persona en la arena y Each más por cada otra, hasta Most. Con más gente son más, pero no
+-- aguantan ni pegan más. El Tragamares y Su Piojeza tienen los suyos: Lice y Theatre.
+export type Minions = {
+	Species: { string }, -- de los bichos de su isla (MonsterConfig); si hay varias, por turnos
+	Alone: number,
+	Each: number,
+	Most: number,
+	First: number, -- segundos desde que empieza la pelea, o cada tramo, hasta que llama a los primeros
+	Every: number, -- desde que falta alguno hasta que llama a más
+	Gap: number, -- lo mínimo entre el golpe de uno y el del siguiente. Con más gente, menos: se reparte entre todos
+	Scale: number, -- su tamaño, comparado con los que andan por la isla
+	Health: number, -- exacta: ni el tier ni la tripulación la cambian
+	Damage: number, -- lo mismo
+}
+
 export type Rules = {
 	Title: string, -- lo que sale bajo su nombre al despertar
 	Music: string, -- su tema (AudioConfig). "Silencio" = ninguno: a Maestro Chasquido la música la toca su propio dibujo
 	Arena: number, -- hasta dónde se mueve, desde el centro
+	Minions: Minions?,
 	Lines: { [string]: { string } }, -- lo que dice
 	[string]: any,
 }
@@ -135,7 +152,9 @@ local BossConfig: { [string]: Rules } = {
 			Every = 0.6,
 			Blow = { Damage = 0.34, Push = 16, Lift = 20, Burn = true },
 		},
-		Lice = { Count = { 0, 3, 4 }, Most = 5 },
+		-- Count = cuántos piojitos suelta con una persona a bordo; Each más por cada otra. Como mucho puede haber Most a la vez, y
+		-- uno más por cada persona.
+		Lice = { Count = { 0, 3, 4 }, Each = 1, Most = 5 },
 		-- El último tramo, con la tormenta encima: un rayo cada poco donde va a estar alguien. Most = a cuántos a la vez.
 		Storm = { Every = 3.6, Warn = 1.5, Radius = 13, Most = 2, Blow = { Damage = 0.65, Push = 34, Lift = 34 } },
 		-- Al vencerlo: segundos hasta que sale Su Piojeza de su boca, y hasta que huye de un salto.
@@ -218,7 +237,10 @@ local BossConfig: { [string]: Rules } = {
 		},
 		-- El teatro: se cuelga de sus hilos y maneja muñecos de los otros jefes. Cuando caen todos, cae ella.
 		Theatre = {
-			Dolls = { 0, 3, 3 }, -- uno más desde cuatro personas
+			-- Cuántos saca con una sola persona; Each más por cada otra, hasta Most
+			Dolls = { 0, 3, 3 },
+			Each = 1,
+			Most = 7,
 			Cast = { "Roll", "Snap", "Bolt", "Cards", "Gulp", "Slam" }, -- salen por turnos (sus especies: titere + nombre)
 			Fire = 2.5, -- lo que les duele el fuego: son de madera
 			Height = 17,
@@ -269,6 +291,18 @@ local BossConfig: { [string]: Rules } = {
 		Title = "Tres casas y no paga ninguna",
 		Music = "Inquilino",
 		Arena = 56,
+		Minions = {
+			Species = { "cangrejo" },
+			Alone = 2,
+			Each = 1,
+			Most = 7,
+			First = 7,
+			Every = 24,
+			Gap = 2,
+			Scale = 0.65,
+			Health = 80,
+			Damage = 9,
+		},
 		HouseReach = 40, -- a qué distancia del centro esperan las casas
 		HouseSpots = { 0.08, 0.41, 0.74, 0.91 }, -- en qué parte de la vuelta: tonel, cañón, campana y pato
 		Naked = { Soft = 1.6, Speed = 66, Detours = 2 }, -- lo que duelen los golpes y lo que corre sin casa
@@ -324,6 +358,7 @@ local BossConfig: { [string]: Rules } = {
 			Eco = { "¡Eco… eco… eco!" },
 			Pato = { "¿Esto cuenta como casa?" },
 			Cua = { "Cuac.", "¡No te rías!", "¡Es de diseño!" },
+			Secuaces = { "¡Vecinos, a mí!", "¡Junta de vecinos!" },
 		},
 	},
 
@@ -334,6 +369,18 @@ local BossConfig: { [string]: Rules } = {
 		Title = "Director, solista y muy poca paciencia",
 		Music = "Silencio",
 		Arena = 45,
+		Minions = { -- sus losas también los mandan por los aires a ellos
+			Species = { "cangrejo" },
+			Alone = 2,
+			Each = 1,
+			Most = 7,
+			First = 8,
+			Every = 26,
+			Gap = 2.4,
+			Scale = 0.65,
+			Health = 80,
+			Damage = 9,
+		},
 		Tiles = { Count = 5, Size = 18 },
 		Tempo = { 104, 118, 132 }, -- pulsos por minuto
 		Bow = 3.4, -- lo que dura la reverencia, con el pecho al aire
@@ -365,6 +412,7 @@ local BossConfig: { [string]: Rules } = {
 			Rapido = { "¡Más deprisa!" },
 			Forte = { "¡FORTISSIMO!" },
 			Gracias = { "Gracias, gracias…", "Son ustedes muy amables.", "¿Un bis?" },
+			Secuaces = { "¡Que entre el coro!", "¡Percusión, conmigo!" },
 		},
 	},
 
@@ -373,6 +421,18 @@ local BossConfig: { [string]: Rules } = {
 		Title = "Se enchufó a una tormenta y no hay quien la apague",
 		Music = "Manta",
 		Arena = 62,
+		Minions = {
+			Species = { "arana" },
+			Alone = 2,
+			Each = 1,
+			Most = 7,
+			First = 8,
+			Every = 26,
+			Gap = 2.2,
+			Scale = 0.8,
+			Health = 80,
+			Damage = 9,
+		},
 		WakeReach = 26,
 		Masts = { Count = 4, Reach = 36, Height = 30 },
 		Fly = { Height = 17, Reach = 30, Speed = 40, Turn = 0.9, Soft = 0.7 }, -- Soft = lo que le duele en el aire
@@ -433,6 +493,7 @@ local BossConfig: { [string]: Rules } = {
 			Comba = { "¡A saltar a la comba!" },
 			Dormir = { "¡A dormir!", "¡Te arropo!" },
 			Furia = { "¡Temperatura: MÁXIMA!" },
+			Secuaces = { "¡Arañas, a la cama!", "¡Aquí cabemos todas!" },
 		},
 	},
 
@@ -441,6 +502,18 @@ local BossConfig: { [string]: Rules } = {
 		Title = "Ilusionista, escapista y carterista",
 		Music = "Pulpini",
 		Arena = 54,
+		Minions = { -- mientras baraja las chisteras se apartan: hay que poder mirarlas. Pocos: la pelea ya es larga
+			Species = { "coquero" },
+			Alone = 2,
+			Each = 1,
+			Most = 7,
+			First = 7,
+			Every = 32,
+			Gap = 2.6,
+			Scale = 0.72,
+			Health = 70,
+			Damage = 9,
+		},
 		Cards = {
 			Warn = 0.7,
 			Volleys = { 2, 3, 3 },
@@ -504,6 +577,7 @@ local BossConfig: { [string]: Rules } = {
 			Tachan = { "¡TA-CHÁN!" },
 			Segundo = { "¡Segundo acto!" },
 			Final = { "¡El gran final!" },
+			Secuaces = { "¡Un aplauso para mis ayudantes!", "¡Y ahora, monos amaestrados!" },
 		},
 	},
 
@@ -513,6 +587,18 @@ local BossConfig: { [string]: Rules } = {
 		Music = "Farolero",
 		Arena = 58,
 		WakeReach = 24,
+		Minions = { -- con luz roja y mientras aspira se quedan quietas: nadie tiene que moverse por ellas
+			Species = { "arana" },
+			Alone = 2,
+			Each = 1,
+			Most = 7,
+			First = 7,
+			Every = 24,
+			Gap = 1.8,
+			Scale = 0.8,
+			Health = 85,
+			Damage = 10,
+		},
 		Rocks = { Count = 4, Reach = 30, Width = 13 },
 		Bite = { Reach = 15, Length = 22, Warn = 0.6, Blow = { Damage = 1.1, Push = 56, Lift = 30 } },
 		-- Grace = lo que perdona al ponerse en rojo. Still = a qué velocidad se considera que estás quieto. Bluff = cada cuánto
@@ -563,6 +649,7 @@ local BossConfig: { [string]: Rules } = {
 			Emboscada = { "¿Dónde estoy?", "Apago un momento…" },
 			Farol = { "Ahora voy de farol." },
 			Furia = { "¡A oscuras todos!" },
+			Secuaces = { "¡A cenar, pequeñas!", "Mis polillas de ocho patas…" },
 		},
 	},
 
@@ -572,6 +659,18 @@ local BossConfig: { [string]: Rules } = {
 		Title = "Martillo de nacimiento, herrero de oficio",
 		Music = "Forjamares",
 		Arena = 60,
+		Minions = { -- pocos y flojos: con medio suelo ardiendo, distraerse ya sale caro
+			Species = { "cangrejo", "coquero" },
+			Alone = 2,
+			Each = 1,
+			Most = 7,
+			First = 7,
+			Every = 30,
+			Gap = 2,
+			Scale = 0.68,
+			Health = 75,
+			Damage = 10,
+		},
 		Anvil = Vector3.new(0, 0, -34),
 		Stuck = 3.3, -- lo que se queda con el arma clavada
 		Pound = {
@@ -602,7 +701,7 @@ local BossConfig: { [string]: Rules } = {
 		Forge = {
 			Strikes = 6,
 			Every = 1,
-			Damage = 0.06,
+			Damage = 0.051,
 			Rest = 4.4,
 			Soft = 1.2,
 			Ring = { Time = 2.1, Blow = { Damage = 0.22, Push = 30, Lift = 42 } },
@@ -649,6 +748,7 @@ local BossConfig: { [string]: Rules } = {
 			Espada = { "¡Recién hecha!" },
 			Embestida = { "¡A tajos!", "¡Paso al acero!" },
 			Final = { "¡Que arda TODO!" },
+			Secuaces = { "¡Aprendices! ¡A trabajar!", "¡Más manos a la obra!" },
 		},
 	},
 }

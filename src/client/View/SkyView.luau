@@ -1,6 +1,7 @@
 --!strict
--- El cielo, según dónde y con quién. De fábrica está despejado (default.project.json); se nubla en el tramo de las arañas
--- (RouteConfig.Gloom), algunos jefes traen su propia luz y, en la batalla final, manda el servidor (atributo Mood de State).
+-- El cielo, según dónde y con quién. De fábrica está despejado (default.project.json); en el lobby hay algunas nubes
+-- más, se cierra en el tramo de las arañas (RouteConfig.Gloom), algunos jefes traen su propia luz y, en la batalla
+-- final, manda el servidor (atributo Mood de State).
 -- Es la niebla clásica de Lighting, no una Atmosphere: esa no se dibuja en todos los equipos, y con ella las islas
 -- lejanas no se verían azules.
 local Lighting = game:GetService("Lighting")
@@ -21,6 +22,18 @@ type Look = { [string]: any }
 
 -- Cada ambiente, solo con lo que cambia.
 local LOOKS: { [string]: Look } = {
+	-- El lobby: el mismo día, con más nubes y una luz más blanda
+	Lobby = {
+		Brightness = 2.85,
+		Ambient = rgb(148, 144, 148),
+		OutdoorAmbient = rgb(126, 132, 148),
+		FogColor = rgb(100, 143, 179),
+		FogEnd = 3000,
+		Saturation = -0.03,
+		Cover = 0.72,
+		Density = 0.65,
+		Clouds = rgb(224, 229, 240),
+	},
 	Nublado = {
 		Brightness = 1.8,
 		Ambient = rgb(126, 126, 138),
@@ -89,7 +102,7 @@ local LOOKS: { [string]: Look } = {
 		FogColor = rgb(152, 114, 122),
 		FogEnd = 2200,
 		Hour = 17.65,
-		Cover = 0.7,
+		Cover = 0.72,
 		Density = 0.7,
 		Clouds = rgb(222, 168, 160),
 	},
@@ -128,11 +141,14 @@ local mix: { [string]: number } = {}
 
 local SkyView = {}
 
--- Qué ambiente toca y con cuánta fuerza. Fuera de la ruta (el lobby), ninguno.
+-- Qué ambiente toca y con cuánta fuerza.
 local function wanted(state: Instance): (string?, number)
+	if player:GetAttribute("InVoyage") ~= true then
+		return "Lobby", if state:GetAttribute("Role") == "Voyage" then 0 else 1
+	end
 	local character = player.Character
 	local root = character and character.PrimaryPart
-	if not root or player:GetAttribute("InVoyage") ~= true then
+	if not root then
 		return nil, 0
 	end
 	local mood = state:GetAttribute("Mood")
@@ -193,6 +209,12 @@ function SkyView.start()
 	add("Cover", clouds)
 	add("Density", clouds)
 	add("Clouds", clouds, "Color")
+	-- El primer cielo se pone de golpe: que nadie lo vea cambiar al llegar.
+	local first, weight = wanted(state)
+	if first and weight > 0 then
+		mix[first] = weight
+		apply()
+	end
 
 	task.spawn(function()
 		while true do

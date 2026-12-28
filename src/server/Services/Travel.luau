@@ -128,6 +128,7 @@ local function failed(player: Player)
 		player:Kick("No pudimos llevarte al puerto. Vuelve a entrar al juego y apareces ahí.")
 	else
 		player:SetAttribute("Traveling", nil)
+		player:SetAttribute("CrewId", 0) -- si sigue en el aro, Crews lo apunta otra vez
 		State.notice(player, "El barco no pudo zarpar. Inténtalo otra vez", "Error")
 	end
 end

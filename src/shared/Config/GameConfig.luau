@@ -36,16 +36,26 @@ return table.freeze({
 		LobbyDelay = 2,
 	},
 
+	-- Nadar es libre. La cuerda que devuelve a cubierta es solo para quien se queda atrás mar adentro.
+	Overboard = {
+		Near = 50, -- más cerca que esto del casco, nunca
+		Leaving = 8, -- más lejos, si el barco se le escapa a más de esto (studs por segundo)
+		Far = 260, -- y a esta distancia, aunque el barco esté parado
+		Seconds = 3, -- cuenta atrás
+	},
+
 	-- La vida de los monstruos sube con cada tripulante extra.
 	CrewHealthScale = 0.35,
 
 	-- Veces por segundo que se manda dónde está cada compañero sobre la cubierta (solo para dibujarlo).
 	CrewPoseRate = 20,
 
-	-- Lo que sueltan los bichos.
+	-- Lo que sueltan los bichos: algo para curarse o, si no sale, munición (si llevas un arma que la gaste).
 	Pickups = {
-		ItemChance = 0.15, -- algo para curarse
-		AmmoChance = 0.22, -- munición, si llevas un arma que la gaste
+		ItemChance = 0.12, -- qué cosa, según su Chance (ItemConfig)
+		AmmoChance = 0.36,
+		MinionAmmo = 0.75, -- la de los que ayudan a un jefe: así una pelea larga se alimenta sola
+		AmmoShare = 0.35, -- cuánta cada vez: parte de una caja de munición de la armería
 	},
 
 	-- Lo que hay dentro de las casas de las islas. El primer sitio de cada casa siempre da monedas (sueltas o
@@ -55,7 +65,7 @@ return table.freeze({
 		Coins = 6,
 		ChestChance = 0.2,
 		ChestCoins = 20,
-		Weights = { Coins = 4, mango = 5, coco = 3, pocionroja = 5, pocionverde = 2, Ammo = 4, barril = 3 } :: { [string]: number },
+		Weights = { Coins = 4, mango = 5, coco = 3, pocionroja = 2, pocionverde = 1, Ammo = 9, barril = 3 } :: { [string]: number },
 		AmmoShare = 0.6, -- parte de una caja de munición de la armería
 	},
 

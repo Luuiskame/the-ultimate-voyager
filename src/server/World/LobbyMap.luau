@@ -1,9 +1,12 @@
 --!strict
--- Lobby: explanada de césped con un camino de losas que lleva al muelle techado, donde se arman las
--- tripulaciones; detrás esperan los barcos. A un lado, el campo de tiro; al otro, la tienda y el Circuito
--- del Delfín. Todo es llano: lo que sube son bloques de piedra con césped en la cima.
+-- Lobby: una explanada de césped, despejada a propósito. Se aparece en un mirador, y lo primero que se ve es quién ha
+-- pasado el juego más veces: encima del arco, las estatuas de las tres personas que van por delante; a la derecha, la
+-- tabla de las diez primeras; y a la izquierda, el Salón de la Fama. Por debajo del arco pasa el camino que lleva al
+-- muelle techado, donde se arman las tripulaciones, con los barcos detrás. El campo de tiro queda a la derecha, y la
+-- tienda y el Circuito del Delfín, a la izquierda. Todo es llano: lo que sube son bloques de piedra con césped encima.
 --
 -- Todo son piezas de Kit. Se llega por el sur (+Z) y el mar de los barcos queda al norte (-Z).
+-- Los tableros y las estatuas solo llevan la etiqueta "Fama": lo que enseñan lo pone el cliente (client/View/HallView).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
@@ -15,7 +18,6 @@ local Kit = require(script.Parent.Kit)
 local T = require(script.Parent.TerrainBuilder)
 
 local C = Build.Colors
-local rgb = Color3.fromRGB
 local M = Enum.Material
 local UP = Vector3.yAxis
 local A = CFrame.Angles
@@ -30,30 +32,29 @@ local LAWN = 7
 local DOCK = Vector3.new(0, LAWN + 0.6, -168)
 local DOCK_WIDTH, DOCK_DEPTH = 156, 44
 local PAD_X, PAD_RADIUS = { -52, 0, 52 }, 13
--- Edificios: la tienda y dos casas al fondo.
+-- Edificios: la tienda y una casa al fondo.
 local SHOP = Vector3.new(-112, LAWN, 58)
-local HOUSES = { Vector3.new(66, LAWN, 128), Vector3.new(-34, LAWN, 146) }
+local HOUSE = Vector3.new(80, LAWN, 130)
+-- Los monumentos: a qué altura del camino están, a cuánto de él queda el centro de cada tablero y cuánto se giran hacia
+-- quien llega.
+local HALL_Z, HALL_X, HALL_TURN = 12, 45, 0.12
+-- Se aparece en un mirador, del que se baja por una rampa: desde ahí arriba, los monumentos quedan en mitad de la
+-- pantalla. A ras de suelo saldrían pegados al borde de arriba, y en un teléfono los taparían la barra de vida y las armas.
+local TERRACE = { X = 0, Z = 90, W = 72, D = 56, From = 0, To = 20 }
+local RAMP = Vector3.new(26, TERRACE.To, 36)
 
 -- Relieve en bloques: centro (x, z), ancho, fondo, y a cuánto sube del césped desde `From`. Los escalones van
 -- de 14 en 14: se suben con un doble salto.
 local RELIEF = {
-	-- Detrás del tablón y del campo de tiro
-	{ X = 142, Z = 38, W = 76, D = 44, From = 0, To = 14 },
-	{ X = 156, Z = 40, W = 44, D = 30, From = 14, To = 28 },
-	{ X = 150, Z = 104, W = 64, D = 88, From = 0, To = 28 },
-	{ X = 160, Z = 116, W = 36, D = 52, From = 28, To = 42 },
-	{ X = 108, Z = 92, W = 20, D = 26, From = 0, To = 14 },
+	TERRACE,
+	-- A la derecha, por detrás de la tabla y del campo de tiro
+	{ X = 150, Z = 38, W = 76, D = 44, From = 0, To = 14 },
+	{ X = 158, Z = 104, W = 64, D = 88, From = 0, To = 28 },
 	{ X = 193, Z = -46, W = 18, D = 100, From = 0, To = 20 },
-	-- Detrás de la llegada y de la tienda
-	{ X = 24, Z = 196, W = 72, D = 30, From = 0, To = 14 },
-	{ X = 36, Z = 202, W = 34, D = 20, From = 14, To = 28 },
+	-- Por detrás de la llegada
+	{ X = 14, Z = 196, W = 96, D = 30, From = 0, To = 14 },
 	{ X = -112, Z = 156, W = 84, D = 56, From = 0, To = 14 },
 	{ X = -122, Z = 162, W = 54, D = 38, From = 14, To = 28 },
-	{ X = -134, Z = 166, W = 26, D = 26, From = 28, To = 42 },
-	{ X = -180, Z = 74, W = 34, D = 62, From = 0, To = 14 },
-	-- Piedras sueltas en la orilla de los barcos
-	{ X = 122, Z = -122, W = 34, D = 26, From = 0, To = 7 },
-	{ X = 126, Z = -124, W = 18, D = 16, From = 7, To = 14 },
 }
 
 export type Pad = { Id: number, Position: Vector3, Radius: number, Ring: { Part }, Sign: TextLabel }
@@ -144,29 +145,106 @@ local function dock(parent: Instance): { Pad }
 		Kit.barge(parent, CFrame.new(at(x, 0, -264)), 1, color)
 		table.insert(pads, { Id = index, Position = center, Radius = PAD_RADIUS, Ring = ring, Sign = sign })
 	end
-	Kit.anchor(parent, CFrame.new(ground(94, -132)) * A(0, 0.5, 0), 0.8, C.Yellow)
 	return pads
 end
 
 -- Explanada -----------------------------------------------------------------------------------------
 
 local function lawn(parent: Instance)
+	-- La rampa del mirador llega hasta el arco, y de ahí sale el camino.
+	local edge = TERRACE.Z - TERRACE.D / 2
+	Build.part(parent, RAMP, CFrame.new(at(0, LAWN + RAMP.Y / 2, edge - RAMP.Z / 2)), C.Slab, {
+		Material = M.Slate,
+		Shape = Enum.PartType.Wedge,
+	})
 	local rng = Random.new(4)
-	local path = { at(0, LAWN, 78), at(9, LAWN, 8), at(-7, LAWN, -66), at(0, LAWN, -140) }
+	local path = { at(2, LAWN, HALL_Z), at(-6, LAWN, -66), at(0, LAWN, -140) }
 	for index = 2, #path do
 		Kit.stones(parent, path[index - 1], path[index], rng)
 	end
-	for index = 0, 4 do
-		Kit.lamp(parent, at(if index % 2 == 0 then -22 else 24, LAWN, 20 - index * 36))
+	for _, z in { -36, -104 } do
+		for _, side in { -1, 1 } do
+			Kit.lamp(parent, at(side * 25, LAWN, z))
+		end
 	end
-	Kit.arch(parent, CFrame.new(at(0, LAWN, 44)) * A(0, math.pi, 0), 48, "THE ULTIMATE VOYAGER", "¡BUEN VIAJE!")
-	-- La capitana de la explanada
-	local duck = at(-60, LAWN, -44)
-	Kit.duck(parent, CFrame.lookAt(duck, at(0, LAWN, 60)), 0.85)
 end
 
--- La tienda es un edificio en el que se entra. En la calle se exhiben las dos armas más vistosas, y desde
--- cualquiera de los tres sitios se abre.
+-- Los que más han ganado ------------------------------------------------------------------------------
+
+-- Para el cliente: aquí va un tablero ("Top" o "First") o la estatua de un puesto (1, 2 o 3).
+local function fame(part: BasePart, what: string, place: number?)
+	part:SetAttribute("Fama", what)
+	part:SetAttribute("Place", place)
+	part:AddTag("Fama")
+end
+
+-- Arco de piedra sobre el camino, con los nombres en el dintel y, encima, los tres pedestales: el del primer puesto, en
+-- medio y más alto (8 piezas).
+local function arch(parent: Instance)
+	local model = Build.model(parent, "Arco")
+	local base = CFrame.new(at(0, LAWN, HALL_Z)) * A(0, math.pi, 0)
+	local stone = { Material = M.Slate } :: Build.Options
+	for _, side in { -1, 1 } do
+		local foot = base * CFrame.new(side * 17.7, -1, 0)
+		Build.post(model, 5.6, 27.5, foot, C.Stone, stone)
+		Build.part(model, Vector3.new(7, 2.6, 7), foot * CFrame.new(0, 2, 0), C.StoneDark, stone)
+	end
+	local lintel = Build.part(model, Vector3.new(42, 5, 6.6), base * CFrame.new(0, 29, 0), C.StoneDark, stone)
+	Build.label(lintel, Enum.NormalId.Back, "THE ULTIMATE VOYAGER", C.White)
+	fame(lintel, "Names")
+	for place, spot in { { 0, 3.6 }, { 13.8, 2.2 }, { -13.8, 1.4 } } do
+		local size = Vector3.new(9, spot[2], 5.4)
+		local top = base * CFrame.new(spot[1], 31.5 + size.Y / 2, 0)
+		fame(Build.part(model, size, top, C.Stone, stone), "Statue", place)
+	end
+end
+
+-- La tabla de las diez personas con más victorias: un tablón granate con bombillas.
+local function ranking(parent: Instance)
+	local base = CFrame.new(at(HALL_X, LAWN, HALL_Z)) * A(0, math.pi - HALL_TURN, 0)
+	local paper, plate = Kit.board(parent, base, 40, 25.5, 3, true)
+	fame(paper, "Top")
+	fame(plate :: Part, "Title")
+	-- Por detrás, el título en grande: es lo que se ve desde el muelle, mientras se espera a la tripulación.
+	local back = base * CFrame.new(0, 23, 1.9) * A(0, math.pi, 0)
+	fame(
+		Build.part(parent, Vector3.new(38, 8, 0.6), back, C.Panel, { CanCollide = false, CastShadow = false }),
+		"Title"
+	)
+end
+
+-- El Salón de la Fama: la fachada de un templo, con los retratos en la pared (12 piezas).
+local function hall(parent: Instance)
+	local model = Build.model(parent, "SalonDeLaFama")
+	local base = CFrame.new(at(-HALL_X, LAWN, HALL_Z)) * A(0, math.pi + HALL_TURN, 0)
+	local slate = { Material = M.Slate } :: Build.Options
+	local marble = { Material = M.Limestone } :: Build.Options
+	Build.part(model, Vector3.new(44, 2.6, 15), base * CFrame.new(0, 0.3, 0), C.StoneDark, slate)
+	Build.part(model, Vector3.new(41, 1.4, 12), base * CFrame.new(0, 2.3, 0), C.Stone, slate)
+	fame(Build.part(model, Vector3.new(34, 24, 1.6), base * CFrame.new(0, 15, 1), C.Panel, slate), "First")
+	for _, side in { -1, 1 } do
+		local foot = base * CFrame.new(side * 18.3, 3, -1)
+		Build.post(model, 3, 24, foot, C.Cream, marble)
+		for _, y in { 0.7, 23.3 } do
+			Build.part(model, Vector3.new(4.4, 1.4, 4.4), foot * CFrame.new(0, y, 0), C.Cream, marble)
+		end
+		-- Media cubierta: la parte alta, hacia el centro
+		Build.part(
+			model,
+			Vector3.new(7, 5, 21.5),
+			base * CFrame.new(side * 10.75, 34, 0) * A(0, -side * math.pi / 2, 0),
+			C.Roof,
+			{ Material = M.Slate, Shape = Enum.PartType.Wedge }
+		)
+	end
+	local lintel = Build.part(model, Vector3.new(42, 4.5, 8), base * CFrame.new(0, 29.25, 0), C.Cream, marble)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		Build.label(lintel, face, "SALÓN DE LA FAMA", C.Maroon)
+	end
+end
+
+-- La tienda es un edificio en el que se entra. A los lados de su puerta se exhiben las dos armas más vistosas, y
+-- desde cualquiera de los tres sitios se abre.
 local function shop(parent: Instance)
 	local _, counter, keeper =
 		Kit.shop(parent, CFrame.lookAlong(CENTER + SHOP, Vector3.xAxis), "TIENDA DEL LOBBY", C.Teal)
@@ -174,7 +252,7 @@ local function shop(parent: Instance)
 	Build.prompt(counter, "Ver", "Tienda", 15).Name = "AbrirTiendaLobby"
 	for index, id in LobbyShopConfig.Showcase do
 		local name = WeaponConfig.Weapons[id].Name
-		local base = CFrame.new(at(-74, LAWN, 32 - (index - 1) * 14))
+		local base = CFrame.new(at(-84, LAWN, 78 - (index - 1) * 40)) -- a los lados de la entrada
 		Kit.plate(parent, base * CFrame.new(0, -0.4, 0), 4.6, 1.4, C.Slab, { Material = M.Slate })
 		Build.post(parent, 4.6, 4, base, C.Stone, { Material = M.Slate })
 		local top = Build.part(parent, Vector3.new(5.6, 0.6, 5.6), base * CFrame.new(0, 4.3, 0), C.WoodDark, TIMBER)
@@ -285,55 +363,24 @@ local function race(parent: Instance): { Start: Vector3, Finish: Vector3, Board:
 	platform(parent, finish, 19, C.Yellow)
 	Kit.arch(parent, CFrame.new(finish - UP * 1) * A(0, -math.pi / 4, 0), 22, "META", "META")
 
-	-- Tablón gigante con los mejores tiempos, y dos curiosas que lo leen
-	local frame = CFrame.lookAt(at(70, LAWN, 20), at(0, LAWN, 92))
-	local board = Kit.board(parent, frame, 48, 27)
-	Kit.gull(parent, frame * CFrame.new(-38, 0, -8) * A(0, -0.7, 0), 3.6)
-	Kit.gull(parent, frame * CFrame.new(36, 0, -4) * A(0, 0.5, 0), 3)
+	-- Los mejores tiempos, junto a la salida
+	local frame = CFrame.lookAt(at(-84, LAWN, -20), at(-62, LAWN, 12))
+	local board = Build.label(Kit.board(parent, frame, 24, 13, 4), Enum.NormalId.Front, "", C.Panel)
 	return { Start = start, Finish = finish, Board = board }
 end
 
+-- Lo justo para que no parezca un campo vacío: una casa y unas pocas palmeras y matas, siempre por los bordes.
 local function scenery(parent: Instance)
-	for index, yaw in { 0.55, -0.2 } do
-		local house = HOUSES[index]
-		Kit.house(parent, CFrame.new(CENTER + house) * A(0, yaw, 0), {
-			Wall = ({ C.Cream, rgb(186, 188, 184) })[index],
-			Accent = Build.Festive[index * 3],
-			Floors = 3 - index,
-		})
-	end
+	Kit.house(parent, CFrame.new(CENTER + HOUSE) * A(0, 0.55, 0), { Wall = C.Cream, Accent = Build.Festive[3] })
 	local rng = Random.new(77)
-	for _, tree in
-		{ { 168, 28, 34 }, { 164, 42, 128 }, { 40, 28, 204 }, { -138, 42, 170 }, { -98, 14, 138 }, { 128, 14, -126 } }
+	for _, palm in
+		{ { -66, -62, 1.1 }, { 58, -104, 1 }, { 104, 58, 1.2 }, { -88, 118, 1.15 }, { -30, 158, 1.2 }, { -190, 40, 1 } }
 	do
-		Kit.deadTree(parent, at(tree[1], LAWN + tree[2], tree[3]), rng, rng:NextNumber(1.05, 1.4))
+		Kit.palm(parent, ground(palm[1], palm[2]), rng, palm[3])
 	end
-	local avoid: { Kit.Zone } = {
-		{ X = 0, Z = 92, R = 44 },
-		{ X = 0, Z = -168, R = 104 },
-		{ X = -60, Z = -44, R = 26 },
-		{ X = -104, Z = 58, R = 48 },
-		{ X = 70, Z = 20, R = 44 },
-		{ X = 66, Z = 128, R = 34 },
-		{ X = -34, Z = 146, R = 34 },
-		{ X = 94, Z = -132, R = 16 },
-	}
-	for step = 0, 5 do
-		table.insert(avoid, { X = 0, Z = 80 - step * 36, R = 36 }) -- camino
-		table.insert(avoid, { X = 92 + step * 19, Z = -46, R = 54 }) -- campo de tiro
-		table.insert(avoid, { X = -98 - step * 22, Z = 2 - step * 7, R = 24 }) -- circuito
-		table.insert(avoid, { X = -207 + step * 14, Z = -64 - step * 14, R = 26 })
+	for _, bush in { { -70, -56 }, { 64, -98 }, { 98, 50 }, { -80, 122 }, { 40, 172 }, { -38, 152 } } do
+		Kit.bush(parent, ground(bush[1], bush[2]), rng)
 	end
-	Kit.scatter(CENTER, RADIUS - 14, 412, 38, 20, avoid, function(spot, r)
-		local roll = r:NextNumber()
-		if spot.Y < 4.6 or roll < 0.46 then
-			Kit.palm(parent, spot, r)
-		elseif roll < 0.86 then
-			Kit.bush(parent, spot, r)
-		else
-			Kit.rock(parent, spot, r, r:NextNumber(6, 10))
-		end
-	end)
 end
 
 function LobbyMap.build(map: Instance): Refs
@@ -345,14 +392,24 @@ function LobbyMap.build(map: Instance): Refs
 	relief(folder)
 	local pads = dock(folder)
 	lawn(folder)
+	arch(folder)
+	ranking(folder)
+	hall(folder)
 	shop(folder)
 	local pedestals, dummies = shootingRange(folder)
 	local circuit = race(folder)
 	scenery(folder)
 
 	local spawns: { CFrame } = {}
-	for index = 0, 9 do
-		table.insert(spawns, CFrame.new(at((index % 5 - 2) * 8, LAWN, 84 + math.floor(index / 5) * 8)))
+	local floor = LAWN + TERRACE.To
+	for row = 0, 1 do
+		for _, x in { 0, -5, 5, -10, 10 } do -- los primeros en llegar, en el centro
+			-- Casi al borde: más atrás, el propio mirador taparía los pies de los tableros.
+			local spot = at(x, floor, TERRACE.Z - 22 + row * 5)
+			-- Mirando algo más allá del arco, para que quepan los tres monumentos, y un poco a su derecha: en un
+			-- teléfono, las armas tapan ese lado, y así los nombres del arco quedan libres.
+			table.insert(spawns, CFrame.lookAt(spot, at(11, floor, -72)))
+		end
 	end
 	return { Spawns = spawns, Pads = pads, Pedestals = pedestals, Dummies = dummies, Race = circuit }
 end

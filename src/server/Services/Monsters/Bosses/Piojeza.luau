@@ -631,7 +631,7 @@ local function theatre(b: Fight)
 	-- El reparto: salen todas antes de que se repita ninguna
 	local bag: { string } = b.Data.Bag or {}
 	b.Data.Bag = bag
-	local count = rules.Dolls[b.Chapter] + (if #b.Present >= 4 then 1 else 0)
+	local count = b:many(rules.Dolls[b.Chapter], rules.Each, rules.Most)
 	local first, left = math.random(), 0
 	for index = 1, count do
 		if #bag == 0 then

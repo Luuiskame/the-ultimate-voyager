@@ -48,6 +48,15 @@ local function between(low: number, high: number): number
 	return low + math.random() * (high - low)
 end
 
+-- Los secuaces que acuden a ayudar a cada jefe: { jefe = { especie = true } }
+local HELPERS: { [string]: { [string]: boolean } } = {}
+for boss, rules in BossConfig do
+	HELPERS[boss] = {}
+	for _, species in if rules.Minions then rules.Minions.Species else {} do
+		HELPERS[boss][species] = true
+	end
+end
+
 -- Controles ----------------------------------------------------------------------------------------
 -- Un "dedo" propio en cada acción, para no pelearse con el teclado.
 
@@ -325,6 +334,26 @@ Net.event("MonsterEvent").OnClientEvent:Connect(function(kind: string, ...)
 		if threat and (args[2] == "Short" or threat.Again or math.random() < skill.Dodge) then
 			notice(now, threat)
 		end
+	elseif kind == "Windup" then
+		-- El tajo de un cangrejo: levanta la pinza y se lanza hacia delante. A los jefes se les lee por lo que marcan en el suelo
+		local id, seconds = ...
+		local view = MonsterView.All[id]
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if view and root and view.Def.Behavior == "Chaser" and math.random() < skill.Dodge then
+			local claw = view.Def.Radius * view.Scale + 5.5 - MARGIN
+			local way = flat(root.Position - view.Center)
+			if way.Magnitude > 0.1 then
+				notice(
+					now,
+					{
+						Hit = now + seconds,
+						To = now + seconds + 0.2,
+						Once = true,
+						Inside = strip(view.Center, way.Unit, claw + 10, claw),
+					} :: any
+				)
+			end
+		end
 	elseif read[kind] and sees(kind, now) then
 		notice(now, read[kind](now, ...))
 	end
@@ -425,25 +454,86 @@ local function pickCup(): any
 	return chosen
 end
 
--- El bicho más cercano; los que acompañan al jefe estorban, así que van antes.
-local function pickTarget(from: Vector3): any
+-- El jefe con el que está peleando, aunque ahora mismo no se le vea.
+local function findBoss(): any
+	for _, view in MonsterView.All do
+		if view.Ready and view.Holder:GetAttribute("Elite") and view.Holder:GetAttribute("Awake") ~= false then
+			return view
+		end
+	end
+	return nil
+end
+
+local function reachable(view: any): boolean
+	return view.Ready and not view.Mine and not view.Gone and view.Pose ~= Pose.Hidden
+end
+
+-- ¿Es el momento de darle solo a él? Enseña el punto débil o, si es Forjamares, está forjando la espada.
+local function exposed(view: any): boolean
+	if view.Pose == Pose.Forge then
+		return true
+	end
+	for _, weak in view.Puppet.Weak do
+		if weak.Poses and table.find(weak.Poses, view.Pose) then
+			return true
+		end
+	end
+	return false
+end
+
+local CROWDED = 18 -- un secuaz más cerca que esto estorba
+local cleaning, cleanUntil = false, 0 -- a ratos se dedica a despejar, aunque estén lejos
+local helper: any, helperAt = nil, 0 -- a qué secuaz dispara, y desde cuándo
+local snubbed: { [number]: number } = {} -- los que no hay manera de derribar (algo los tapa): hasta cuándo los deja
+
+-- A quién dispara. Lo que saca un jefe en sus trucos (arañitas, piojitos, marionetas) estorba, así que va antes que él. Con los
+-- secuaces hace lo que cualquiera: aparta al que se le echa encima, despeja a ratos y, si el jefe enseña el punto débil, se
+-- olvida de ellos. Solo si no hay jefe a la vista va a por todos.
+local function pickTarget(from: Vector3, boss: any?): any
 	local cup = pickCup()
 	if cup then
 		return cup
 	end
+	local now = os.clock()
+	if now > cleanUntil then
+		cleanUntil = now + between(2.5, 5)
+		cleaning = math.random() < 0.5
+	end
+	local helpers = if boss then HELPERS[boss.Species] else nil
+	local near = CROWDED
+	if not boss or not reachable(boss) then
+		near = math.huge
+	elseif exposed(boss) then
+		near = 0
+	elseif cleaning then
+		near = math.huge
+	end
 	local best, score = nil, math.huge
+	local nuisance = nil
 	for _, view in MonsterView.All do
-		if view.Ready and not view.Mine and not view.Gone and view.Pose ~= Pose.Hidden then
-			local distance = (view.Center - from).Magnitude
-			if not MonsterConfig.Bosses[view.Def.Behavior] then
-				distance *= 0.5
+		if not reachable(view) then
+			continue
+		end
+		local distance = (view.Center - from).Magnitude
+		if helpers and helpers[view.Species] then
+			distance *= if view == helper then 0.7 else 1 -- no va saltando de uno a otro
+			if distance < near and now > (snubbed[view.Id] or 0) then
+				nuisance, near = view, distance
 			end
-			if distance < score then
-				best, score = view, distance
-			end
+			continue
+		elseif not MonsterConfig.Bosses[view.Def.Behavior] then
+			distance *= 0.5
+		end
+		if distance < score then
+			best, score = view, distance
 		end
 	end
-	return best
+	if nuisance ~= helper then
+		helper, helperAt = nuisance, now
+	elseif helper and now > helperAt + 5 then
+		snubbed[helper.Id] = now + 4
+	end
+	return nuisance or best
 end
 
 -- Un jefe que aún duerme (Manta, estirada en el suelo; el Farolero, vestido de cofre): se despierta al acercarse.
@@ -563,7 +653,8 @@ local function step(dt: number)
 	end
 	local now, body = os.clock(), root.Position
 	forget(now)
-	local view = pickTarget(body)
+	local boss = findBoss()
+	local view = pickTarget(body, boss)
 	local asleep = if view then nil else sleeper()
 	local toward = flat((if view then view.Center elseif asleep then asleep.Center else center) - body)
 	local distance = toward.Magnitude
@@ -586,7 +677,8 @@ local function step(dt: number)
 		steer(if distance > far then ahead elseif distance < near then -ahead else Vector3.zero)
 		return
 	end
-	if view and view.Pose == Pose.Spin then
+	local spinning = boss ~= nil and boss.Pose == Pose.Spin
+	if spinning and view == boss then
 		near, far = math.max(near, 26), math.max(far, 34) -- da vueltas: ni acercarse
 	end
 
@@ -608,15 +700,21 @@ local function step(dt: number)
 	elseif distance < near then
 		way = -ahead + side * 0.6
 	end
+	if spinning and view ~= boss then
+		local gap = flat(body - boss.Center)
+		if gap.Magnitude < 26 and gap.Magnitude > 0.1 then
+			way = gap.Unit + side * 0.6 -- tampoco persiguiendo a un secuaz
+		end
+	end
 	-- Sin salirse de la guarida, tampoco al esquivar.
 	local out = flat(body - center)
 	if out.Magnitude > reach then
 		way = side * 0.4 - out.Unit
 	end
-	local species = if view then view.Species else ""
+	local species = if boss then boss.Species else ""
 	local hiding = (species == "farolero" or species == "piojeza") and now < hideUntil
 	if hiding or (species == "manta" and now < markedUntil) then
-		local spot = shelter(species, body, (view :: any).Center, now)
+		local spot = shelter(species, body, boss.Center, now)
 		if spot then
 			local offset = flat(spot - body)
 			way = if offset.Magnitude > 3 then offset.Unit else Vector3.zero
@@ -867,6 +965,8 @@ end
 function orders.fight(level: string, home: Vector3, limit: number)
 	skill, center, reach, wantsWeak = LEVELS[level], home, limit, false
 	frozen, thaw, hideUntil, markedUntil = 0, 0, 0, 0
+	helper, cleanUntil = nil, 0
+	table.clear(snubbed)
 	table.clear(burnt)
 	table.clear(threats)
 	mode = "fight"

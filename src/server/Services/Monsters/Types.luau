@@ -71,6 +71,9 @@ export type SpawnOptions = {
 	State: string?,
 	Owner: Player?, -- a quién atrapa (telarañas)
 	Worth: number?, -- qué parte de sus monedas da (si no se dice, todas; los que nacen de otro, menos de la mitad)
+	-- Exactos: ni el tier ni la tripulación los cambian (los secuaces de los jefes).
+	Health: number?,
+	Damage: number?,
 }
 
 -- Lo que Behaviors necesita del núcleo (así no se requieren en círculo).

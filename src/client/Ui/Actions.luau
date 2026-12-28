@@ -54,7 +54,7 @@ end
 
 -- Balas del arma que llevas en la mano: en el cargador y en reserva (nil = infinitas), y si está recargando.
 -- Si no usa balas, no devuelve nada.
-export type Ammo = { Mag: number, Reserve: number?, Low: boolean, Reloading: boolean }
+export type Ammo = { Mag: number, Reserve: number?, Low: boolean, Full: boolean, Reloading: boolean }
 function Actions.ammo(): Ammo?
 	local humanoid = Input.humanoid()
 	local slot = number(humanoid, "Slot")
@@ -74,6 +74,7 @@ function Actions.ammo(): Ammo?
 		Mag = mag,
 		Reserve = if free then nil else number(humanoid, "Res" .. slot),
 		Low = mag <= math.max(1, stats.Mag * 0.2),
+		Full = mag >= stats.Mag,
 		Reloading = number(humanoid, "ReloadEnd") > 0,
 	}
 end

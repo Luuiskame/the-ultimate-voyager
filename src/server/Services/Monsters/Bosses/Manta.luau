@@ -258,6 +258,7 @@ end
 
 local function rope(b: Fight)
 	local rules = RULES.Rope
+	b.Still = "Aside" -- sus arañas miran: saltar la comba esquivándolas a la vez sería demasiado
 	b:say("Comba")
 	b:pose(Pose.Move)
 	flyTo(b, b.Home + UP * rules.Height, 1.6, 60)
@@ -291,6 +292,7 @@ local function rope(b: Fight)
 		end
 		return nil
 	end)
+	b.Still = nil
 	b:pose(Pose.Idle)
 end
 

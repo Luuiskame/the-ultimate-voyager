@@ -8,10 +8,14 @@
 --
 -- Hay dos clases de órdenes. `wait` y todo lo que la usa (run, leap, slide, expose...) esperan: solo valen dentro del guion. Lo
 -- que marca una zona (circle, line, ring, wave, lob...) no espera: avisa, sigue por su cuenta y golpea a su hora.
+--
+-- Los secuaces no van en ningún guion: si el jefe tiene Minions (BossConfig), acuden ellos solos (reinforce, más abajo). A un
+-- guion solo le toca decir cuándo tienen que dejar en paz a la gente (Still).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BossConfig = require(ReplicatedStorage.Shared.Config.BossConfig)
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pose = require(ReplicatedStorage.Shared.Config.PoseConfig)
 local Health = require(script.Parent.Parent.Health)
@@ -25,8 +29,16 @@ local UP = Vector3.yAxis
 local TAU = math.pi * 2
 local flat, unit = Moves.flat, Moves.unit
 
+-- De los secuaces
+local DIG = 1.1 -- segundos que se remueve la tierra antes de que asome uno
+local CLEAR = 24 -- salen, como poco, a esta distancia de todo el mundo (a la mitad, si no hay otro sitio)
+local NOTICE = 0.65 -- lo que avisan antes de pegar, aunque su especie avise menos
+local SPARE = 6 -- bichos que se dejan libres (de MaxAlive) para los trucos de su jefe
+
 local Fight = {}
 Fight.__index = Fight
+-- Para cada persona de la arena, la primera vez que en esta pelea llama a los suyos (lo usa Loot).
+Fight.OnCall = nil :: ((Player) -> ())?
 
 -- Un golpe. Damage multiplica el del jefe (el de su especie por el de su nivel).
 export type Blow = {
@@ -37,6 +49,9 @@ export type Blow = {
 	Tall: number?, -- a cuánta altura de los pies del jefe llega. Con 4 se esquiva de un salto
 	Kind: string?,
 }
+
+-- Un secuaz que está a punto de salir.
+type Arrival = { Species: string, At: Vector3, When: number }
 
 type Fields = {
 	Boss: Monster,
@@ -63,6 +78,12 @@ type Fields = {
 	Last: Player?, -- a quién le tocó la última vez
 	Retry: number, -- si un guion falla, cuándo se vuelve a intentar
 	Lines: { [string]: number }, -- frases ya dichas
+	-- Sus secuaces no empiezan ningún golpe: "Freeze" = se quedan donde están; "Aside" = se apartan hasta el borde
+	Still: string?,
+	Turn: number, -- cuándo le toca pegar al siguiente secuaz
+	Call: number, -- cuándo llama a la siguiente tanda
+	Called: number, -- cuántos ha llamado en esta pelea
+	Coming: { Arrival },
 }
 export type Fight = typeof(setmetatable({} :: Fields, Fight))
 
@@ -110,6 +131,11 @@ function Fight.new(boss: Monster, core: Types.Core, plan: Plan): Fight
 		Last = nil,
 		Retry = 0,
 		Lines = {},
+		Still = nil,
+		Turn = 0,
+		Call = math.huge,
+		Called = 0,
+		Coming = {},
 	}
 	local self = setmetatable(fields, Fight)
 	boss.Holder:SetAttribute("Home", boss.Home)
@@ -288,6 +314,11 @@ end
 -- Cuántos blancos a la vez: uno solo para una persona, y más según crece la tripulación.
 function Fight.share(self: Fight, most: number): number
 	return math.clamp(math.ceil(#self.Present / 2), 1, most)
+end
+
+-- Cuántos bichos saca: `alone` con una sola persona en la arena y `each` más por cada otra, hasta `most`.
+function Fight.many(self: Fight, alone: number, each: number, most: number): number
+	return math.min(alone + each * math.max(#self.Present - 1, 0), most)
 end
 
 -- El mismo punto sin salirse de la arena, a ras de suelo.
@@ -836,6 +867,127 @@ function Fight.dismiss(self: Fight, species: string?)
 	end
 end
 
+-- Secuaces -------------------------------------------------------------------------------------------------
+
+-- Los que acudieron a su llamada (chisteras, dobles, marionetas y piojitos no: esos los sacan los guiones).
+function Fight.gang(self: Fight): { Monster }
+	local list: { Monster } = {}
+	for _, other in self.Core.All do
+		if other.Memory.Chief == self and not other.Dead then
+			table.insert(list, other)
+		end
+	end
+	return list
+end
+
+-- Manda por los aires a uno de los suyos: no le duele, pero pierde el turno.
+function Fight.toss(self: Fight, minion: Monster, speed: number)
+	minion.Air = math.max(minion.Air, 0.1)
+	minion.AirVelocity = math.max(minion.AirVelocity, speed)
+	self.Core.setState(minion, "Stagger", Pose.Stun)
+end
+
+-- Por dónde sale el siguiente: cerca del borde y lejos de todo el mundo. nil = ahora no hay ningún buen sitio.
+local function doorway(self: Fight): Vector3?
+	local best: Vector3?, clear = nil, CLEAR / 2
+	for _ = 1, 14 do
+		local spot = self:around(math.random(), self.Arena * (0.86 + math.random() * 0.1))
+		local gap = if math.abs(spot.Y - self.Home.Y) < 3 then math.huge else 0
+		for _, target in self.Present do
+			gap = math.min(gap, flat(target.Position - spot).Magnitude)
+		end
+		for _, arrival in self.Coming do
+			if flat(arrival.At - spot).Magnitude < 9 then
+				gap = 0 -- por ahí ya sale otro
+			end
+		end
+		if gap > clear then
+			best, clear = spot, gap
+			if gap >= CLEAR then
+				break
+			end
+		end
+	end
+	return best
+end
+
+-- Asoma de un brinco, y desde ahí pelea como los de su especie (Behaviors), pero a las órdenes de su jefe.
+local function enter(self: Fight, rules: BossConfig.Minions, arrival: Arrival)
+	local minion = self:summon(arrival.Species, arrival.At, {
+		State = "Alert",
+		Scale = rules.Scale,
+		Health = rules.Health,
+		Damage = rules.Damage,
+	})
+	if minion then
+		minion.Memory.Chief = self
+		minion.Memory.Windup = math.max(minion.Def.Windup, NOTICE)
+		minion.Home = self.Home
+		minion.Yaw = Moves.yawOf(unit(flat(self.Home - arrival.At)))
+		minion.Air, minion.AirVelocity = 0.5, 44
+		minion.NextAttack = os.clock() + 1.4 + math.random()
+	end
+end
+
+-- Cuántos caben todavía en el mundo.
+local function room(self: Fight): number
+	local count = #self.Coming
+	for _, other in self.Core.All do
+		if not MonsterConfig.Bosses[other.Def.Behavior] then
+			count += 1
+		end
+	end
+	return MonsterConfig.MaxAlive - SPARE - count
+end
+
+-- Las tandas: si falta alguno y ya toca, la tierra avisa de por dónde van a salir, y salen. No llama a nadie mientras enseña el
+-- punto débil (es el rato de apuntarle), mientras no se le puede hacer nada ni cuando tienen que estarse quietos.
+local function reinforce(self: Fight)
+	local rules = BossConfig[self.Boss.Species].Minions
+	if not rules then
+		return
+	end
+	local now = os.clock()
+	for index = #self.Coming, 1, -1 do
+		local arrival = self.Coming[index]
+		if now >= arrival.When then
+			table.remove(self.Coming, index)
+			enter(self, rules, arrival)
+		end
+	end
+	local missing = self:many(rules.Alone, rules.Each, rules.Most) - #self:gang() - #self.Coming
+	if missing <= 0 then
+		self.Call = math.max(self.Call, now + rules.Every) -- la espera empieza cuando falta alguno
+		return
+	elseif now < self.Call or #self.Present == 0 or self.Open or self.Immune or self.Still then
+		return
+	end
+	local first, called = self.Called == 0, 0
+	for _ = 1, math.min(missing, room(self)) do
+		local at = doorway(self)
+		if at then
+			local wait = DIG + called * 0.25
+			local species = rules.Species[self.Called % #rules.Species + 1]
+			table.insert(self.Coming, { Species = species, At = at, When = now + wait })
+			self:event("Dig", at, wait, called > 0)
+			self.Called += 1
+			called += 1
+		end
+	end
+	if called == 0 then
+		self.Call = now + 2 -- no había por dónde: lo intenta otra vez dentro de un momento
+		return
+	end
+	self.Call = now + rules.Every
+	self:say("Secuaces")
+	local onCall = Fight.OnCall
+	if first and onCall then
+		for _, target in self.Present do
+			task.spawn(onCall, target.Player)
+		end
+	end
+end
+
 -- La marcha de la pelea -----------------------------------------------------------------------------------
 
 function Fight.cancel(self: Fight)
@@ -852,6 +1004,8 @@ function Fight.rest(self: Fight)
 	self.Awake, self.Provoked, self.Alone = false, false, 0
 	self.Chapter, self.Floor = 0, 0
 	self.Open, self.Immune, self.Soft = false, true, 1
+	self.Still, self.Turn, self.Call, self.Called = nil, 0, math.huge, 0
+	table.clear(self.Coming)
 	m.Position, m.Health, m.Push, m.Air = m.Home, m.MaxHealth, Vector3.zero, 0
 	m.State = "Idle"
 	m.Pose = Pose.Hidden
@@ -866,6 +1020,7 @@ end
 
 function Fight.close(self: Fight)
 	self:cancel()
+	table.clear(self.Coming)
 	self:dismiss()
 	if self.Plan.Ended then
 		self.Plan.Ended(self)
@@ -877,7 +1032,11 @@ local function begin(self: Fight, index: number)
 	self:cancel()
 	self.Chapter = index
 	self.Floor = math.ceil(self.Boss.MaxHealth * chapter.Until) -- entera: así el daño que sale en pantalla también
-	self.Open, self.Immune, self.Soft = false, false, 1
+	self.Open, self.Immune, self.Soft, self.Still = false, false, 1, nil
+	local minions = BossConfig[self.Boss.Species].Minions
+	if minions then
+		self.Call = math.min(self.Call, os.clock() + minions.First) -- cada tramo empieza con refuerzos
+	end
 	self.Boss.Holder:SetAttribute("Gone", nil)
 	self.Main = coroutine.create(function()
 		if index > 1 then
@@ -973,6 +1132,9 @@ function Fight.step(self: Fight, targets: { Target }, dt: number)
 		elseif thread and not advance(self, thread) and threads[index] == thread then
 			table.remove(threads, index)
 		end
+	end
+	if self.Chapter > 0 and not m.Dead then
+		reinforce(self)
 	end
 end
 

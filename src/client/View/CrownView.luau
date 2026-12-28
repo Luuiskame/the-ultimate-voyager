@@ -10,6 +10,7 @@ local Make = require(script.Parent.Make)
 local Rigs = require(script.Parent.Rigs)
 
 type Rig = Rigs.Rig
+type Piece = { Size: Vector3, At: CFrame, Color: Color3 }
 type Crown = { Id: string, Folder: Folder, Parts: { BasePart }, Offsets: { CFrame }, Height: number }
 
 local A = CFrame.Angles
@@ -20,10 +21,10 @@ local SIGHT = 220
 
 local CrownView = {}
 
--- Hasta dónde sube el peinado, desde el centro de la cabeza.
-local function top(rig: Rig, head: BasePart): number
+-- A qué altura del centro de la cabeza se apoya, según lo que suba el peinado.
+local function rest(character: Model, head: BasePart, scale: number): number
 	local height = head.Size.Y / 2
-	for _, item in rig.Character:GetChildren() do
+	for _, item in character:GetChildren() do
 		local handle = item:IsA("Accessory") and item:FindFirstChild("Handle")
 		if handle and handle:IsA("BasePart") then
 			local at = head.CFrame:PointToObjectSpace(handle.Position)
@@ -32,35 +33,51 @@ local function top(rig: Rig, head: BasePart): number
 			end
 		end
 	end
-	return math.min(height, 2.6)
+	return math.min(height, 2.6 * scale) - 0.15 * scale
+end
+
+-- Las piezas de una corona, alrededor del centro del aro: seis placas y, encima de cada una, un rombo.
+local function pieces(id: string): { Piece }
+	local color = Color3.fromRGB(255, 205, 66)
+	local gems = color
+	for _, trophy in TrophyConfig do
+		if trophy.Id == id then
+			color, gems = trophy.Color, trophy.Gems or trophy.Color
+		end
+	end
+	local list: { Piece } = {}
+	local side = 2 * RADIUS * math.tan(math.pi / POINTS)
+	for index = 1, POINTS do
+		local face = A(0, index / POINTS * math.pi * 2, 0) * CFrame.new(0, 0, -RADIUS)
+		table.insert(list, { Size = Vector3.new(side + 0.05, 0.3, 0.12), At = face, Color = color })
+		table.insert(list, {
+			Size = Vector3.new(side * 0.6, side * 0.6, 0.1),
+			At = face * CFrame.new(0, 0.22, 0) * A(0, 0, math.pi / 4),
+			Color = gems,
+		})
+	end
+	return list
+end
+
+-- Le pone una corona a quien no se va a mover, como las estatuas del lobby (View/HallView).
+function CrownView.fix(character: Model, head: BasePart, id: string, scale: number)
+	local base = head.CFrame * CFrame.new(0, rest(character, head, scale), 0)
+	for _, piece in pieces(id) do
+		local at = CFrame.new(piece.At.Position * scale) * piece.At.Rotation
+		Make.part(character, piece.Size * scale, base * at, piece.Color, SHINE)
+	end
 end
 
 local function build(rig: Rig, head: BasePart, id: string): Crown
-	local color = Color3.fromRGB(255, 205, 66)
-	for _, trophy in TrophyConfig do
-		if trophy.Id == id then
-			color = trophy.Color
-		end
-	end
 	local folder = Instance.new("Folder")
 	folder.Name = "Corona"
 	folder.Parent = Make.Folder
 	local parts: { BasePart }, offsets: { CFrame } = {}, {}
-	local side = 2 * RADIUS * math.tan(math.pi / POINTS)
-	for index = 1, POINTS do
-		local face = A(0, index / POINTS * math.pi * 2, 0) * CFrame.new(0, 0, -RADIUS)
-		-- Un aro de placas y, encima de cada una, un rombo.
-		for _, piece in
-			{
-				{ Vector3.new(side + 0.05, 0.3, 0.12), face },
-				{ Vector3.new(side * 0.6, side * 0.6, 0.1), face * CFrame.new(0, 0.22, 0) * A(0, 0, math.pi / 4) },
-			} :: { { any } }
-		do
-			table.insert(parts, Make.part(folder, piece[1], CFrame.identity, color, SHINE))
-			table.insert(offsets, piece[2])
-		end
+	for _, piece in pieces(id) do
+		table.insert(parts, Make.part(folder, piece.Size, CFrame.identity, piece.Color, SHINE))
+		table.insert(offsets, piece.At)
 	end
-	return { Id = id, Folder = folder, Parts = parts, Offsets = offsets, Height = top(rig, head) - 0.15 }
+	return { Id = id, Folder = folder, Parts = parts, Offsets = offsets, Height = rest(rig.Character, head, 1) }
 end
 
 local function drop(player: Player)

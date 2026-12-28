@@ -168,14 +168,6 @@ function Kit.titleInset(screen: ScreenGui, width: number, scale: number): number
 	return math.max(24, (ROBLOX_BUTTONS - left) / scale)
 end
 
--- Unidad con la que se colocan los controles táctiles: el lado del botón de salto de Roblox, o algo
--- menos en teléfonos muy bajitos, donde la fila de armas los taparía.
-function Kit.touchUnit(): number
-	local size = viewport()
-	local short = math.min(size.X, size.Y)
-	return if short <= 360 then 57 elseif short <= 500 then 70 else 110
-end
-
 -- La escala que le toca a un panel ahora mismo (para animarlo sin que se vaya quedando grande).
 function Kit.baseScale(scale: UIScale): number
 	local range = scales[scale]

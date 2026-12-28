@@ -71,6 +71,12 @@ local function tiles(b: Fight, mask: number, clock: number, shown: string?)
 				b:hurt(target, RULES.Tile, target.Position - UP * 4, Vector3.zero)
 			end
 		end
+		-- A los suyos también los manda por los aires: quien sigue el compás se los quita de encima
+		for _, minion in b:gang() do
+			if bit32.btest(mask, bit(tileOf(b, minion.Position))) then
+				b:toss(minion, 48)
+			end
+		end
 	end)
 end
 
@@ -155,6 +161,7 @@ pieces.Memory = {
 	Play = function(b: Fight, clock: number, step: number)
 		local rules = RULES.Memory
 		local count, every = rules.Count[b.Chapter], rules.Every[b.Chapter]
+		b.Still = "Aside" -- ya hay bastante con acordarse
 		b:say("Memoria")
 		b:tip("¡Recuerda el orden!")
 		local column, row = math.random(1, COUNT - 2), math.random(1, COUNT - 2)
@@ -184,6 +191,10 @@ pieces.Memory = {
 			b.Data.Taught = b.Data.Taught or index == count
 			tiles(b, FULL - path[index], at, if taught then "Blind" else nil)
 		end
+		b:waitClock(clock + count * (1 + every) * step, function() -- hasta que golpee la última
+			watchCrowd(b)
+		end)
+		b.Still = nil
 	end,
 }
 

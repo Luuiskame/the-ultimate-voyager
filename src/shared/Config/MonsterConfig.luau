@@ -3,7 +3,8 @@
 -- modelo de verdad dejando uno con el mismo nombre en Assets/Monstruos.
 --
 -- "Tier" = qué tan mar adentro estás. Cada tier multiplica los números y elige una variante:
--- algunos bichos solo se hacen más fuertes y otros cambian (Trait).
+-- algunos bichos solo se hacen más fuertes y otros cambian (Trait). La vida de los jefes sube, además, con BossHealth
+-- (abajo del todo): las que se dicen aquí ya lo cuentan.
 
 export type Variant = {
 	Name: string,
@@ -95,7 +96,7 @@ end
 
 -- Las marionetas de Su Piojeza: cada una imita a un jefe de isla. También las mueve ella, pero estas aguantan unos tiros.
 local function marionette(name: string, body: Color3, accent: Color3): Species
-	return heavy(boss({
+	local doll = heavy(boss({
 		Behavior = "Marionette",
 		Health = 58, -- por tier 7 acaba en 255
 		Damage = 0,
@@ -106,6 +107,8 @@ local function marionette(name: string, body: Color3, accent: Color3): Species
 		Coins = 0,
 		Variants = { { Name = name, Body = body, Accent = accent, Scale = 1.15 } },
 	}))
+	doll.CrewHealth = 0.3 -- con más gente también salen más: a cada persona le toca romper más o menos lo mismo
+	return doll
 end
 
 local Species: { [string]: Species } = {
@@ -291,7 +294,7 @@ local Species: { [string]: Species } = {
 	-- Vive en charcos: se asoma, lanza globos de agua y un chorro que te manda por los aires.
 	minijefe = {
 		Behavior = "Spouter",
-		Health = 330, -- por tier 3 acaba cerca de 800
+		Health = 330, -- por tier 3 acaba cerca de 930
 		Damage = 7, -- por tier 3 acaba cerca de 12: es el primer jefe, y poco difícil
 		Speed = 0,
 		Radius = 4.2,
@@ -354,7 +357,7 @@ local Species: { [string]: Species } = {
 	-- La jefa opcional de la sexta isla. Los números de su pelea están más abajo, en Widow.
 	viuda = {
 		Behavior = "Widow",
-		Health = 1300, -- por tier 4 acaba cerca de 3600
+		Health = 1300, -- por tier 4 acaba cerca de 4260
 		Damage = 10, -- por tier 4 acaba en 18
 		Speed = 43, -- por tier 4 acaba cerca de 52: corre más que nadie
 		Radius = 3.6,
@@ -396,7 +399,7 @@ local Species: { [string]: Species } = {
 	-- Fuera de la ruta: el Rey Cangrejo del primer prototipo, por si se queda en otra isla.
 	reycangrejo = {
 		Behavior = "King",
-		Health = 460, -- por tier 3 acaba cerca de 1100
+		Health = 460, -- por tier 3 acaba cerca de 1290
 		Damage = 17,
 		Speed = 17,
 		Radius = 3.1, -- se multiplica por Scale (≈ 8 studs)
@@ -419,7 +422,7 @@ local Species: { [string]: Species } = {
 	-- Los jefes de las islas 7 a 12. Sus peleas están en BossConfig (los números) y en server/Services/Monsters/Bosses.
 	inquilino = boss({
 		Behavior = "Tenant",
-		Health = 1480, -- por tier 5 acaba cerca de 4900
+		Health = 1480, -- por tier 5 acaba cerca de 5700
 		Damage = 10.4, -- por tier 5 acaba cerca de 20
 		Speed = 34,
 		Radius = 3.9,
@@ -489,7 +492,7 @@ local Species: { [string]: Species } = {
 	-- es solo lo que el servidor tolera.
 	tragamares = heavy(boss({
 		Behavior = "Leviathan",
-		Health = 4600, -- por tier 7 acaba en 20240
+		Health = 4600, -- por tier 7 acaba en 23680
 		Damage = 14.5, -- por tier 7 acaba en 33
 		Speed = 60,
 		Radius = 32,
@@ -525,7 +528,7 @@ local Species: { [string]: Species } = {
 	-- Quien movía los hilos. En tierra, al pie del Faro Viejo.
 	piojeza = boss({
 		Behavior = "Puppeteer",
-		Health = 1200, -- por tier 7 acaba en 5280
+		Health = 1200, -- por tier 7 acaba en 6177
 		Damage = 12, -- por tier 7 acaba en 28
 		Speed = 58, -- por tier 7 acaba en 74: no hay quien le siga el paso
 		Radius = 2.5,
@@ -637,6 +640,8 @@ local Widow = {
 return {
 	Species = Species,
 	Tiers = Tiers,
+	-- Por cuánto se multiplica la vida de todos los jefes (los de Bosses), ni sus secuaces ni sus trucos.
+	BossHealth = 1.17,
 	-- Comportamientos de jefe: llevan barra de vida grande y no se les empuja.
 	Bosses = {
 		King = true,

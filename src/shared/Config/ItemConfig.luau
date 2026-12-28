@@ -24,7 +24,7 @@ local Items: { [string]: Item } = {
 		Color = rgb(214, 142, 62),
 		Heal = 25,
 		Stack = 3,
-		Chance = 5,
+		Chance = 6,
 	},
 	coco = {
 		Name = "Coco fresco",
@@ -32,7 +32,7 @@ local Items: { [string]: Item } = {
 		Color = rgb(150, 110, 78),
 		Heal = 50,
 		Stack = 3,
-		Chance = 2,
+		Chance = 2.5,
 	},
 	pocionroja = {
 		Name = "Poción roja",
@@ -40,7 +40,7 @@ local Items: { [string]: Item } = {
 		Color = rgb(196, 54, 58),
 		Heal = 40,
 		Stack = 3,
-		Chance = 4,
+		Chance = 1.5,
 	},
 	pocionverde = {
 		Name = "Poción verde",
@@ -49,7 +49,7 @@ local Items: { [string]: Item } = {
 		Heal = 0,
 		Regen = { PerSecond = 10, Time = 8 },
 		Stack = 3,
-		Chance = 1.5,
+		Chance = 0.5,
 	},
 	pociondorada = {
 		Name = "Poción dorada",
@@ -57,7 +57,7 @@ local Items: { [string]: Item } = {
 		Color = rgb(222, 172, 60),
 		Heal = 1000,
 		Stack = 2,
-		Chance = 0.4,
+		Chance = 0.2,
 	},
 	-- Hay que cargarlo hasta la caldera del barco. Ocupa un hueco entero.
 	barril = {

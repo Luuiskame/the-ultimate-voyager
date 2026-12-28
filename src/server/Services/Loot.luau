@@ -19,6 +19,7 @@ local Build = require(script.Parent.Parent.World.Build)
 local Boat = require(script.Parent.Boat)
 local Items = require(script.Parent.Items)
 local Monsters = require(script.Parent.Monsters)
+local Fight = require(script.Parent.Monsters.Fight)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
 
@@ -48,6 +49,10 @@ local folder = Instance.new("Folder")
 folder.Name = "Botin"
 folder.Parent = Workspace
 
+-- Los que sacan en sus trucos los jefes del final (las marionetas y los piojitos). Los secuaces de los demás llevan apuntado a
+-- su jefe (Chief, en Monsters/Fight).
+local HELPERS = { Marionette = true, Louse = true }
+
 local chests: { Chest } = {}
 local finds: { Find } = {}
 local emptied: { { Model: Model, Stop: string } } = {} -- cofrecitos ya abiertos
@@ -61,6 +66,35 @@ local function crew(): { Player }
 		end
 	end
 	return list
+end
+
+-- Las armas de esa persona que gastan munición. Ninguna, si dispara gratis: a ella no le sirve de nada.
+local function guns(player: Player): { string }
+	local list: { string } = {}
+	if player:GetAttribute("FreeAmmo") == true then
+		return list
+	end
+	for _, id in WeaponConfig.Order do
+		if WeaponConfig.Weapons[id].AmmoPack > 0 and Profiles.has(player, id) then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
+-- Munición para una de sus armas: `share` = qué parte de una caja de la armería. Devuelve si le cabía alguna bala. Cuando son
+-- varias armas de golpe, `order` va contando: así sus rótulos y sus sonidos no salen todos a la vez.
+local function load(player: Player, id: string, share: number, at: Vector3, order: number?): boolean
+	if not Profiles.addAmmo(player, id, math.ceil(WeaponConfig.Weapons[id].AmmoPack * share)) then
+		return false
+	end
+	local turn = order or 0
+	task.delay(turn * 0.15, function()
+		if player.Parent == Players then
+			Net.event("Reward"):FireClient(player, "Ammo", id, at + Vector3.yAxis * (turn * 2))
+		end
+	end)
+	return true
 end
 
 -- Aviso que no se repite mientras alguien siga parado encima.
@@ -159,6 +193,9 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 			end
 			Net.event("Reward"):FireClient(member, "Item", gift.Id, position, gift.Count)
 		end
+		for order, id in if info.Ammo then guns(member) else {} do
+			load(member, id, info.Ammo :: number, position, order)
+		end
 		if info.Weapon then
 			local def = WeaponConfig.Weapons[info.Weapon]
 			if Profiles.earnWeapon(member, info.Weapon) then
@@ -217,13 +254,8 @@ local NAMES = { Coins = "MONEDAS", Chest = "COFRE", Ammo = "MUNICIÓN" }
 -- ¿Alguien de la tripulación lleva un arma que gaste munición?
 local function usesAmmo(): boolean
 	for _, player in crew() do
-		if player:GetAttribute("FreeAmmo") == true then
-			continue -- dispara gratis: la munición no le sirve
-		end
-		for id, def in WeaponConfig.Weapons do
-			if def.AmmoPack > 0 and Profiles.has(player, id) then
-				return true
-			end
+		if #guns(player) > 0 then
+			return true
 		end
 	end
 	return false
@@ -285,18 +317,13 @@ local function collect(player: Player, find: Find): boolean
 		if player:GetAttribute("FreeAmmo") == true then
 			return false -- con balas infinitas no le hace falta: se queda para los demás
 		end
-		local armed = false
-		for _, id in WeaponConfig.Order do
-			local def = WeaponConfig.Weapons[id]
-			if def.AmmoPack > 0 and Profiles.has(player, id) then
-				armed = true
-				if Profiles.addAmmo(player, id, math.ceil(def.AmmoPack * HOUSES.AmmoShare)) then
-					Net.event("Reward"):FireClient(player, "Ammo", id, find.Position)
-					return true
-				end
+		local owned = guns(player)
+		for _, id in owned do
+			if load(player, id, HOUSES.AmmoShare, find.Position) then
+				return true
 			end
 		end
-		warn(player, if armed then "No te cabe más munición" else "Munición: te falta un arma que la use")
+		warn(player, if #owned > 0 then "No te cabe más munición" else "Munición: te falta un arma que la use")
 		return false
 	end
 	if Items.give(player, find.Kind, 1) == 0 then
@@ -400,12 +427,15 @@ local function randomItem(): string?
 end
 
 local function monsterDied(m: any, by: Player?)
-	if m.Def.Coins <= 0 then
+	-- Los que ayudan a un jefe no dan monedas (vuelven sin parar, y son más cuanta más gente). Sueltan munición más a menudo que
+	-- los demás bichos, y curaciones, igual de poco: así, vencerlos ayuda en una pelea larga
+	local helper = m.Memory.Chief ~= nil or HELPERS[m.Def.Behavior] == true
+	if m.Def.Coins <= 0 and not helper then
 		return -- muñecos, telarañas y las arañas pequeñas que manda la jefa
 	end
 	local center = Monsters.center(m)
 	local coins = m.Def.Coins * MonsterConfig.Tiers[m.Tier].Coins * m.Worth
-	for _, member in crew() do
+	for _, member in if helper then {} else crew() do
 		Profiles.addCoins(member, math.max(1, coins), center)
 	end
 	-- Lo demás vuela directo hacia quien lo derrotó.
@@ -417,19 +447,13 @@ local function monsterDied(m: any, by: Player?)
 			else
 				Items.spill(found, center)
 			end
-		elseif math.random() < RULES.AmmoChance then
-			local owned: { string } = {}
-			for _, id in WeaponConfig.Order do
-				local def = WeaponConfig.Weapons[id]
-				if def.AmmoPack > 0 and Profiles.has(by, id) then
-					table.insert(owned, id)
-				end
-			end
-			if #owned > 0 then
-				local id = owned[math.random(#owned)]
-				local def = WeaponConfig.Weapons[id]
-				if Profiles.addAmmo(by, id, math.ceil(def.AmmoPack * 0.35)) then
-					Net.event("Reward"):FireClient(by, "Ammo", id, center)
+		elseif math.random() < (if helper then RULES.MinionAmmo else RULES.AmmoChance) then
+			-- Para cualquiera de sus armas, menos las que ya van llenas
+			local owned = guns(by)
+			while #owned > 0 do
+				local id = table.remove(owned, math.random(#owned)) :: string
+				if load(by, id, RULES.AmmoShare, center) then
+					break
 				end
 			end
 		end
@@ -440,6 +464,11 @@ function Loot.start()
 	table.insert(Monsters.Died, monsterDied)
 	Boat.OnFeed = feed
 	Items.OnFuel = feed
+	Fight.OnCall = function(player)
+		if #guns(player) > 0 then
+			State.notice(player, "Sus secuaces suelen soltar munición", "Info")
+		end
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		warned[player] = nil
 	end)

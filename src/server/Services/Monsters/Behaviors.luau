@@ -12,6 +12,7 @@ local Boat = require(script.Parent.Parent.Boat)
 local Health = require(script.Parent.Parent.Health)
 local Profiles = require(script.Parent.Parent.Profiles)
 local Bosses = require(script.Parent.Bosses)
+local Fight = require(script.Parent.Fight)
 local Moves = require(script.Parent.Moves)
 local Types = require(script.Parent.Types)
 
@@ -218,6 +219,11 @@ local function roam(m: Monster, targets: { Target }, dt: number)
 	end
 end
 
+-- Cuánto avisa antes de pegar. Los secuaces de un jefe, algo más: ya hay bastante que mirar.
+local function notice(m: Monster): number
+	return m.Memory.Windup or m.Def.Windup
+end
+
 -- Cangrejos: persiguen y pegan con la pinza.
 function think.Chaser(m, targets, dt)
 	local now = os.clock()
@@ -247,7 +253,7 @@ function think.Chaser(m, targets, dt)
 		if open and now >= m.NextAttack then
 			m.Aim = unit(offset)
 			setState(m, "Windup", Pose.Windup)
-			Monsters.event("Windup", m.Id, m.Def.Windup)
+			Monsters.event("Windup", m.Id, notice(m))
 			return
 		end
 		if distance > reach * 0.7 or not open then
@@ -264,7 +270,7 @@ function think.Chaser(m, targets, dt)
 			m.Pose = Pose.Idle
 		end
 	elseif m.State == "Windup" then
-		if age(m) >= m.Def.Windup then
+		if age(m) >= notice(m) then
 			setState(m, "Strike", Pose.Attack)
 			m.Memory.Struck = false
 			Monsters.event("Strike", m.Id)
@@ -563,7 +569,7 @@ function think.Lobber(m, targets, dt)
 				if onBoat and Boat.Root then
 					at = clampToDeck(Boat.Root.CFrame:PointToObjectSpace(target.Position))
 				end
-				local burn = m.Variant.Trait == "Fire"
+				local burn = m.Variant.Trait == "Fire" and not m.Memory.Chief
 				Moves.lob({
 					At = at,
 					Lands = now + flight,
@@ -1614,8 +1620,54 @@ function think.Widow(m, targets, dt)
 	end
 end
 
+-- Un secuaz pelea como los de su especie, pero a las órdenes de su jefe (Fight): solo persigue a quien está en la arena, no
+-- pega hasta que le toca y, si el jefe lo manda, se queda quieto o se aparta. Lo que ya haya empezado, lo acaba.
+local function follow(m: Monster, chief: Fight.Fight, dt: number)
+	if chief.Boss.Dead or not chief.Awake then
+		Monsters.dispose(m) -- por si acaso: al caer o dormirse, su jefe ya se los lleva (Fight.close)
+		return
+	end
+	local out = flat(m.Position - chief.Home)
+	if out.Magnitude > chief.Boss.Def.Aggro + 10 then
+		Monsters.kill(m, m.LastHitBy) -- de un buen golpe ha salido volando de la arena
+		return
+	end
+	local now = os.clock()
+	local free = m.State == "Chase" or m.State == "Idle" or m.State == "Return"
+	if chief.Still and free then
+		if chief.Still == "Aside" and out.Magnitude < chief.Arena * 0.82 and walk(m, unit(out), m.Speed, dt) then
+			face(m, out, dt)
+			m.Pose = Pose.Move
+		else
+			m.Pose = Pose.Idle
+		end
+		m.NextAttack = math.max(m.NextAttack, now + (if chief.Still == "Aside" then 0.7 else 0.2))
+		return
+	end
+	m.NextAttack = math.max(m.NextAttack, chief.Turn)
+	think[m.Def.Behavior](m, chief.Present, dt)
+	if free and (m.State == "Windup" or m.State == "Crouch") then
+		local rules = BossConfig[chief.Boss.Species].Minions
+		chief.Turn = now + (if rules then rules.Gap else 0) / math.max(#chief.Present, 1)
+	elseif m.State == "Chase" and out.Magnitude > chief.Arena then
+		-- Los monos dan vueltas de lejos: que no se vayan más allá que la gente a la que rodean
+		local far = chief.Arena
+		for _, target in chief.Present do
+			far = math.max(far, flat(target.Position - chief.Home).Magnitude + 2)
+		end
+		if out.Magnitude > far then
+			walk(m, -unit(out), m.Speed * 1.3, dt)
+		end
+	end
+end
+
 function Behaviors.step(m: Monster, targets: { Target }, dt: number)
 	prey = targets
+	local chief = m.Memory.Chief :: Fight.Fight?
+	if chief then
+		follow(m, chief, dt)
+		return
+	end
 	-- Dormidos si no hay nadie cerca.
 	if
 		m.State == "Idle"
