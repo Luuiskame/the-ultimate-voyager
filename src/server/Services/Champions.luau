@@ -75,9 +75,9 @@ local function sorted(list: Numbers, count: number, ascending: boolean): { numbe
 	return table.move(ids, 1, math.min(count, #ids), 1, {})
 end
 
--- Quienes llevan la corona roja, por orden. Sin haber leído la lista no se sabe.
-local function best(): { number }
-	return if listed then sorted(known.Ranking, HallConfig.Top, false) else {}
+-- Quienes llevan la corona roja, por orden; con `count`, tantas personas de la tabla. Sin haber leído la lista no se sabe.
+local function best(count: number?): { number }
+	return if listed then sorted(known.Ranking, count or HallConfig.Top, false) else {}
 end
 
 local function wins(id: number): number
@@ -134,10 +134,11 @@ end
 
 -- Enseña lo que se sabe: las listas a todo el mundo, y la corona de cada quien.
 local function publish()
-	learn(best())
+	local ranked = best(HallConfig.Board)
+	learn(ranked)
 	learn((founders()))
 	local top: { Row }, first: { Row } = {}, {}
-	for _, id in best() do
+	for _, id in ranked do
 		table.insert(top, { Id = id, Name = names[id] or `Jugador {id}`, Wins = wins(id) })
 	end
 	local early, at = founders()
@@ -173,7 +174,7 @@ end
 local function refresh(): boolean
 	local ok, problem = pcall(function()
 		if next(stores) then
-			fetch("Ranking", HallConfig.Top, false)
+			fetch("Ranking", HallConfig.Board, false)
 			listed = true
 			fetch("Primeros", HallConfig.First, true)
 		end

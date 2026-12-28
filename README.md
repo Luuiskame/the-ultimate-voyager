@@ -102,7 +102,8 @@ Cada comando abre una conversación directa con ese agente. Desde una sesión no
 | Cambiar el precio de un arma o en qué ciudad se vende | `Price` y `Checkpoint`, en `WeaponConfig.luau`. Antes, mira la regla de precios del GDD (sección 9) |
 | Cambiar lo que dan los cofres de las islas | `Chest`, en `RouteConfig.luau`. `Ammo` es qué parte de una caja de munición recibe cada arma |
 | Cambiar cuánta gente sale en la tabla de victorias o cada cuánto se pone al día, o apuntar a quien pasó el juego antes de que se contara | `HallConfig.luau` |
-| Cambiar los monumentos del lobby | `World/LobbyMap.luau` (las piezas) y `client/View/HallView.luau` (lo que se pinta en ellas) |
+| Cambiar el lobby | Los edificios, en Blender (`blender/README.md`): de ahí sale `World/LobbyModel.rbxm`, que no se edita a mano. Letreros, luces, tripulaciones, tiro y circuito, en `World/LobbyMap.luau` |
+| Cambiar los tableros y las fichas del lobby | `client/View/HallView.luau` (top 10, top 50, primeros y estatuas) y `client/View/ShopView.luau` (fichas de las armas) |
 | Cambiar las coronas | `TrophyConfig.luau`, y su dibujo en `client/View/CrownView.luau` |
 | Cambiar cuánto puede durar un regalo temporal, o lo que dice el aviso | `Spans` y `message`, en `GiftConfig.luau` |
 | Cambiar cómo se ve una moneda, una poción o lo que venden las tiendas | `shared/LootModels.luau`: vale para el suelo, la bolsa y las tiendas |

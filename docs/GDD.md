@@ -40,7 +40,7 @@ Cómo leerlo:
 | R22 | Las islas con enemigos y botín son más grandes, a la escala de las capturas. Algunas tienen 2 o 3 pisos | Hecho |
 | R23 | En las islas con jefe, el jefe está en un lugar especial, más difícil de alcanzar | Hecho: el cráter de Volcancito, la guarida de la isla 6 y las arenas de las islas 7 a 12 |
 | R24 | Corona por pasar el juego. Corona roja por vencer a todos los jefes, como logro | Cambió con R71: la roja es ahora de las 10 personas con más victorias. A quien vence a todos los jefes le toca una dorada con rubíes (propuesta, pregunta 32) |
-| R25 | En el lobby, una tienda con 6 objetos | Cambió con R49: vende las 11 armas que no son la pistola |
+| R25 | En el lobby, una tienda con 6 objetos | Cambió con R49: vende las 11 armas que no son la pistola. Y con R81: cada una, en grande |
 | R26 | El primer objeto es un hacha de una mano, sobre todo estética: muy bonita, sobria y elegante, al estilo de la de Kratos. Su poder es girar como un trompo. Cuesta 800 Robux y quien la compra la tiene desde el comienzo en cada partida | Boceto hecho. Falta el modelo definitivo y, para venderla, publicar el juego |
 | R27 | El juego tiene que ir bien en móvil. Es lo más importante | Medido en un móvil barato **simulado** (sección 11). Falta probarlo en uno de verdad |
 | R28 | Las islas llevan pocos detalles y reutilizan objetos y construcciones, para rendir mejor | Hecho |
@@ -87,13 +87,16 @@ Cómo leerlo:
 | R69 | Quien creó el juego le da armas a quien quiera, de manera permanente, temporal o solo por una partida, y a esa persona le llega un aviso | Hecho (sección 9). Falta probarlo con más gente y con el juego publicado |
 | R70 | Un Salón de la Fama con las primeras personas que pasaron el juego | Hecho (sección 4). Quienes lo pasaron antes de este cambio se apuntan a mano: falta su lista (pregunta 31) |
 | R71 | Una tabla con la gente que más veces ha pasado el juego. El top 10 lleva una corona roja, y la tabla lo enseña: con sus personajes o dibujándola | Hecho, de las dos maneras (sección 4). Falta verlo con el juego publicado |
-| R72 | El lobby cambia para darle sitio a esa tabla, con menos ruido y el cielo un poco más nublado | Hecho (secciones 3 y 4). Falta tu visto bueno |
+| R72 | El lobby cambia para darle sitio a esa tabla, con menos ruido y el cielo un poco más nublado | Cambió con R79 y R80: el lobby es otro |
 | R73 | Más munición y menos pociones | Hecho (secciones 3 y 4) |
 | R74 | Cuando alguien conduce el barco, los demás no sienten tirones | Hecho (sección 8). Falta probarlo con más gente y con el juego publicado |
 | R75 | Se puede nadar | Hecho (sección 5) |
 | R76 | En el teléfono, que no se cambie de arma ni se dispare sin querer al mover la cámara. Y que los botones estén lo mejor colocados posible | Hecho (sección 5). Falta probarlo en un teléfono de verdad |
 | R77 | Los jefes tienen secuaces, y más cuanta más gente juegue. Desde la 7.ª isla | Hecho (sección 7). Falta tu visto bueno sobre sus frases |
 | R78 | Los jefes tienen un 17 % más de vida | Hecho con todos (sección 7) |
+| R79 | El lobby, hecho en Blender: más acogedor, limpio y ordenado, muy cercano a la captura de la tarde morada | En el juego (secciones 3 y 4), con piezas de Roblox: de momento gusta así, y lo más importante eran los colores. Subir las mallas queda como opción |
+| R80 | El Salón de la Fama es un edificio: las primeras personas en pasar el juego, el top 10 en grande y el top 50 aparte. El top 10, también en otro sitio | Hecho (sección 4). Falta verlo con el juego publicado |
+| R81 | En la tienda del lobby, los artículos se ven en grande y con sus características | Hecho (sección 9) |
 
 **Orden de pruebas:** lobby → movilidad y primeras 3 islas con la primera ciudad → conceptos de las armas.
 
@@ -186,7 +189,7 @@ La **munición** de los cofres (R73) es para todas las armas de cada persona que
 - Texturas en suelo, madera, piedra y tejados, con los materiales de Roblox: pesan poco en móvil (R27).
 - Pocas esferas, cilindros y contornos circulares. Rocas, islas y adornos angulosos e irregulares.
 - **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas.
-- **Cielo (R37):** azul suave con muchas nubes blancas y grises, y un horizonte que se funde en azul. Siempre claro al navegar de día. En el lobby, con algunas nubes más (R72). Solo hay noche un momento, en el final.
+- **Cielo (R37):** azul suave con muchas nubes blancas y grises, y un horizonte que se funde en azul. Siempre claro al navegar de día. En el lobby, una tarde morada y nublada, con ventanas y faroles encendidos (R79). Solo hay noche un momento, en el final.
 - **Mar:** verde azulado, con corrientes claras y pequeñas crestas blancas, como en la [captura del barco](referencias/barco-en-el-mar-visto-desde-atras.png).
 
 **Capturas de referencia** (de todas se toma **el estilo**, no sus modelos, iconos ni carteles):
@@ -299,18 +302,21 @@ Para quien lo lleve a las demás islas:
 
 **En el lobby**, mientras se arma el grupo: campo de tiro con muñecos y las 12 armas que se venden, prestadas para probarlas; el Circuito del Delfín, una carrera contra reloj para practicar la movilidad, y la tienda (sección 9).
 
-**El lobby sigue las referencias (R17) y presume de quienes ganan (R70 a R72):** se aparece en un mirador, de cara a tres monumentos. En medio, un arco con las estatuas de las tres personas con más victorias; a la derecha, la tabla del top 10; a la izquierda, el Salón de la Fama. Pasado el arco siguen la explanada de césped, el camino de piedras que lleva a la zona de los grupos y el muelle techado junto al mar, con los barcos a la vista.
+**El lobby es una plaza al atardecer (R79) y presume de quienes ganan (R70, R71 y R80):** se aparece mirando al mar. Delante, un camino de losas y la hoguera; a la derecha, el Salón de la Fama; a la izquierda, la tienda; al fondo, el muelle techado con las tres tripulaciones y sus barcos.
 
-- **Menos ruido (R72):** se fueron el pato gigante, los bloques, los árboles secos y casi todas las gaviotas. El tablón de tiempos es pequeño y está junto al circuito.
-- **Nada tapa los monumentos:** la vida solo sale en el lobby si te falta. Con teclado o mando, los controles se enseñan solos 14 segundos la primera vez y luego se apartan; en el móvil se ven con el botón `?`.
+- **El Salón de la Fama** es un edificio en el que se entra. Al fondo, el top 10 en grande y, debajo, las estatuas de las tres personas con más victorias. En una pared, las 10 primeras que pasaron el juego; en la otra, el top 50.
+- **El top 10 también está fuera**, junto al muelle, para verlo al llegar y mientras se espera a la tripulación.
+- **Detrás de la tienda**, por su puerta lateral, el campo de tiro. **Detrás del Salón**, el Circuito del Delfín, con su tablón de tiempos.
+- **Está modelado en Blender** (`blender/`). Mientras sus mallas no estén subidas a Roblox, el juego lo monta con piezas de Roblox en los mismos sitios.
+- **Nada tapa la vista:** la vida solo sale en el lobby si te falta. Con teclado o mando, los controles se enseñan solos 14 segundos la primera vez y luego se apartan; en el móvil se ven con el botón `?`.
 - En el móvil, el panel del grupo tiene una `X` para salirse: ocupa el sitio de la palanca.
 
 **Victorias y Salón de la Fama (R70 y R71): hecho, falta verlo con el juego publicado**
 
 - **Una victoria** es abrir el último cofre. Cuenta una por viaje y por persona, y se guarda para siempre. A quien se le corta la conexión y vuelve también le cuenta, con los jefes que ya había ayudado a vencer.
-- **La tabla** enseña a las 10 personas con más victorias: su retrato con la corona roja, su nombre y su número. Debajo pone cuántas llevas tú y cuántas te faltan. Con las mismas victorias va delante quien llegó antes.
+- **El top 10** enseña a las 10 personas con más victorias: su retrato con la corona roja, su nombre y su número. **El top 50** sigue hasta el puesto 50, sin corona. Debajo del top 10 pone cuántas llevas tú y cuántas te faltan. Con las mismas victorias va delante quien llegó antes.
 - **Las estatuas** son los personajes de las tres primeras, en grande y con la corona roja puesta. Donde todavía no hay nadie, un muñeco de piedra.
-- **El Salón de la Fama** es para las 10 primeras personas que pasaron el juego, con su retrato y la fecha. Quien entra ya no sale.
+- **La pared de los primeros** es para las 10 primeras personas que pasaron el juego, con su retrato y la fecha. Quien entra ya no sale.
 - Quienes lo pasaron antes de que se contara se apuntan a mano (pregunta 31).
 - Las listas se ponen al día cada 100 segundos en el lobby y cada 5 minutos en el mar.
 
@@ -731,11 +737,12 @@ Estos precios son para una persona. Cada tripulante que zarpa los sube un 60 % (
 **Edificios en vez de puestitos (R33): hecho**
 
 - Cada tienda es un edificio grande, a la escala de la casa de dos pisos de la [plaza](referencias/lobby-escala-plaza.png). Se entra andando: el mostrador está dentro.
-- Una misma base que se repite cambiando colores, cartel y adornos (R28). La tienda del lobby usa la misma.
+- Una misma base que se repite cambiando colores, cartel y adornos (R28). La tienda del lobby es un edificio aparte (R79).
 
 **Tienda del lobby (R25, R26 y R49)**. La atiende Tomasa (nombre provisional).
 
-- Vende las 11 armas que no son la pistola ni la espada de fuego (R68), todas a **800 Robux**. La espada morada y el hacha van delante y se exhiben en la calle.
+- Vende las 11 armas que no son la pistola ni la espada de fuego (R68), todas a **800 Robux**. La espada morada y el hacha van en el centro, en pedestales; las demás, colgadas en las paredes.
+- **Cada arma se ve en grande con su ficha (R81):** daño, ritmo, alcance, su poder y su precio. Desde la ficha se abre la tienda en esa arma.
 - Cada una es un pase de juego (Game Pass): se paga una vez y queda para siempre. No es un premio al azar.
 - Quien compra un arma la lleva desde la primera isla, con su munición de salida. Es una ventaja, pero ninguna pega el doble que otra (sección 6) y todas se consiguen también jugando.
 
@@ -782,8 +789,9 @@ Mientras tanto, en Studio se pueden probar gratis.
 
 | Dónde | Móvil barato simulado | PC, 1920 × 1080, calidad automática |
 |---|---|---|
-| Lobby, al llegar | 151 000 triángulos, 298 dibujos | 326 000 y 709 (ventana de 1310 × 764) |
-| Lobby, en el muelle | 234 000 y 371 | 542 000 y 958 |
+| Lobby nuevo (R79), al llegar y sin girar | 226 000 triángulos, 369 dibujos | 293 000 y 549 (ventana de 1310 × 764) |
+| Lobby anterior, al llegar | 151 000 y 298 | 326 000 y 709 (ventana de 1310 × 764) |
+| Lobby anterior, en el muelle | 234 000 y 371 | 542 000 y 958 |
 | Isla Brisa | 165 000 y 270 | 369 000 y 705 |
 | En el barco, junto a Cangrejal | 183 000 y 271 | 412 000 y 708 |
 | Cangrejal, a pie | 197 000 y 294 | 385 000 y 698 |
@@ -943,6 +951,9 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 | 2026-12-28 | Con alguien más a bordo, el barco obedece al timón 0,2 segundos después | Propuesta al programar: es lo que hace que toda la tripulación lo vea girar a la vez. A solas, al momento |
 | 2026-12-28 | Nadie se ahoga, y la cuerda que devuelve a cubierta es solo para quien se queda atrás | Propuesta al programar (pregunta 33) |
 | 2026-12-28 | En móvil, las armas bajan al centro y desaparece el botón de cambiarlas | Propuesta al programar: era lo que se pulsaba al mover la cámara |
+| 2026-12-28 | Lobby nuevo hecho en Blender, Salón de la Fama en un edificio, top 50 y tienda con las armas en grande (R79 a R81) | Pedido por quien dirige |
+| 2026-12-28 | El lobby nuevo entra ya en el juego, sin esperar a una copia aparte | Pedido por quien dirige |
+| 2026-12-28 | Hasta que se suban las mallas, el lobby se monta con piezas de Roblox | Propuesta al programar: así se ve ya, y al subirlas cambia el aspecto y no los sitios |
 | 2026-12-28 | El disparo automático espera a que la mira se quede en el bicho, y se puede apagar | Propuesta al programar (pregunta 34): antes disparaba al pasar por encima |
 
 ---

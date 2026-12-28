@@ -37,6 +37,7 @@ for _, module in
 		View.BossView,
 		View.WorldView,
 		View.HallView,
+		View.ShopView,
 		View.SkyView,
 		View.FarView,
 		View.SeaView,

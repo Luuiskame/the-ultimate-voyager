@@ -1,6 +1,6 @@
 --!strict
--- Los monumentos del lobby: la tabla de las 10 personas con más victorias, las estatuas de las tres primeras, con su
--- avatar y la corona roja puesta, y el Salón de la Fama, con quienes pasaron el juego antes que nadie.
+-- El Salón de la Fama del lobby: el Top 10 (dentro y también fuera, junto al muelle), las estatuas de las tres primeras
+-- personas, con su avatar y la corona roja puesta, el Top 50 y quienes pasaron el juego antes que nadie.
 -- El mapa solo pone las piezas (etiqueta "Fama", World/LobbyMap). Quién sale en cada sitio llega en State.Champions
 -- (server/Services/Champions).
 local CollectionService = game:GetService("CollectionService")
@@ -16,22 +16,23 @@ local CrownView = require(script.Parent.CrownView)
 local Make = require(script.Parent.Make)
 
 type Entry = { Id: number, Name: string, Wins: number?, At: number? }
-type Lists = { Top: { Entry }?, First: { Entry }? } -- sin Top: todavía no se ha podido leer
+type Lists = { Top: { Entry }?, First: { Entry }? } -- Top trae hasta 50. Si falta, todavía no se ha podido leer
 type Statue = { Id: number?, Model: Model? } -- Id = de quién es, o de quién va a ser
 
 local TAG = "Fama"
-local SCALE = 20 -- píxeles de cartel por cada stud
-local SIZE = 2 -- cuántas veces más grandes que una persona son las estatuas
+local SCALE = 24 -- píxeles de cartel por cada stud
+local SIZE = 1.35 -- cuántas veces más grandes que una persona son las estatuas
 local STONE = Color3.fromRGB(150, 150, 156)
 local INK, MAROON = Color3.fromRGB(32, 36, 44), Color3.fromRGB(92, 34, 46)
-local PAPER = Color3.fromRGB(238, 230, 210)
+local PAPER, PAPER_DARK = Color3.fromRGB(236, 226, 200), Color3.fromRGB(224, 210, 176)
+local BROWN, FADED = Color3.fromRGB(86, 58, 26), Color3.fromRGB(90, 95, 108)
 local RED, GOLD = Color3.fromRGB(196, 38, 52), Color3.fromRGB(226, 182, 84)
 local CROWNS: { [string]: TrophyConfig.Trophy } = {}
 for _, trophy in TrophyConfig do
 	CROWNS[trophy.Id] = trophy
 end
 -- En qué orden se dibuja un cartel (ZIndex). Con lo que se parece junto, son la mitad de dibujos.
-local LAYER = { Paper = 1, Frame = 2, Face = 3, Gem = 4, Band = 5, Number = 6, Text = 7 }
+local LAYER = { Frame = 2, Face = 3, Gem = 4, Band = 5, Number = 6, Text = 7 }
 
 local make = Kit.make
 local player = Players.LocalPlayer
@@ -150,122 +151,145 @@ local function vacant(): string
 	return if lists.Top then "Libre" else "..."
 end
 
-local paint: { [string]: (SurfaceGui, number, number) -> () } = {}
+local paint: { [string]: (gui: SurfaceGui, width: number, height: number, place: number) -> () } = {}
 
 -- El título de la tabla, entre dos coronas.
 function paint.Title(gui, width, height)
-	write(gui, `TOP {HallConfig.Top}`, 0, height * 0.06, width, height * 0.88, { TextColor3 = PAPER })
+	Kit.corner(height * 0.14).Parent = plain(gui, 0, 0, width, height, Color3.fromRGB(32, 36, 44))
+	write(gui, `TOP {HallConfig.Top}`, 0, height * 0.05, width, height * 0.9, { TextColor3 = PAPER })
 	for _, side in { -1, 1 } do
-		crown(gui, "Red", width / 2 + side * width * 0.38, height * 0.76, height * 0.9)
+		crown(gui, "Red", width / 2 + side * width * 0.36, height * 0.8, height * 0.92)
 	end
 end
 
--- La tabla, en dos columnas, y abajo lo tuyo.
-function paint.Top(gui, width, height)
-	plain(gui, 0, 0, width, height, PAPER).ZIndex = LAYER.Paper
-	local rule = `Los {HallConfig.Top} con más victorias llevan la corona roja`
-	write(gui, rule, 20, 8, width - 40, 34, { TextColor3 = MAROON })
+-- Una fila de cualquiera de las tablas: puesto, retrato, nombre y victorias, todo en una línea.
+local function line(gui: Instance, index: number, x: number, y: number, w: number, h: number, dark: boolean)
 	local entries = lists.Top
-	if not entries then
-		write(gui, "Buscando a los mejores...", 20, height / 2 - 20, width - 40, 40, {})
-		return
+	local entry = if entries then entries[index] else nil
+	local mine = entry ~= nil and entry.Id == player.UserId
+	local best = index <= HallConfig.Top
+	local color = if mine then GOLD elseif dark then PAPER_DARK else PAPER
+	Kit.corner(h * 0.12).Parent = plain(gui, x, y, w, h, color)
+	write(gui, tostring(index), x + h * 0.1, y + h * 0.16, h * 0.9, h * 0.68, {
+		FontFace = Kit.NumberFont,
+		TextColor3 = if best then RED else FADED,
+		ZIndex = LAYER.Number,
+	})
+	local size = h * 0.78
+	local left = x + h * 1.1
+	Kit.corner(size * 0.16).Parent = face(gui, entry, left, y + h * 0.11, size, INK, 0.85)
+	if best then
+		crown(gui, "Red", left + size / 2, y + h * 0.2, size * 0.56, not entry)
 	end
-	local top, foot, rows = 50, 60, math.ceil(HallConfig.Top / 2)
-	local column, row = (width - 24) / 2, (height - top - foot) / rows
-	for index = 1, HallConfig.Top do
-		local entry = entries[index]
-		local x = 12 + (if index > rows then column else 0)
-		local y = top + (index - 1) % rows * row
-		if entry and entry.Id == player.UserId then
-			plain(gui, x, y, column - 8, row - 4, GOLD, 0.55)
-		end
-		local size = row - 20
-		write(gui, tostring(index), x, y + 10, 46, row - 20, {
+	local wins = h * 0.95
+	local from = left + size + h * 0.16
+	local name, room = if entry then entry.Name else vacant(), x + w - wins - from
+	write(gui, name, from, y + h * 0.1, room, h * 0.8, {
+		TextScaled = false,
+		TextSize = math.clamp(room / (utf8.len(name) or 1) / 0.58, h * 0.27, h * 0.5), -- los largos, más pequeños
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextTransparency = if entry then 0 else 0.6,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	if entry then
+		write(gui, tostring(entry.Wins or 0), x + w - wins, y + h * 0.16, wins - h * 0.18, h * 0.68, {
 			FontFace = Kit.NumberFont,
-			TextColor3 = if index <= 3 then RED else INK,
+			TextColor3 = if best then RED else INK,
+			TextXAlignment = Enum.TextXAlignment.Right,
 			ZIndex = LAYER.Number,
 		})
-		Kit.corner(100).Parent = face(gui, entry, x + 54, y + 14, size, INK, 0.85)
-		crown(gui, "Red", x + 54 + size / 2, y + 20, size * 0.72, not entry)
-		local left = x + 54 + size + 12
-		local room = column - 8 - (left - x) - 6
-		write(gui, if entry then entry.Name else "Libre", left, y + 8, room, row * 0.52, {
-			TextTransparency = if entry then 0 else 0.6,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		})
-		if entry then
-			write(gui, victories(entry.Wins or 0), left, y + 8 + row * 0.52, room, row * 0.34, {
-				TextColor3 = RED,
-				TextXAlignment = Enum.TextXAlignment.Left,
-			})
-		end
 	end
-
-	local wins = player:GetAttribute("Wins") :: number?
-	local mine = ""
-	if wins then
-		local place = placeOf(entries, player.UserId)
-		mine = `Tú: {victories(wins)}. `
-		if place then
-			mine ..= `Vas en el puesto {place}`
-		elseif #entries < HallConfig.Top then
-			mine ..= "Pasa el juego y la corona roja es tuya"
-		else
-			local left = (entries[#entries].Wins or 0) + 1 - wins -- los empates los gana quien llegó antes
-			mine ..= if left == 1 then "Te falta una para la corona roja" else `Te faltan {left} para la corona roja`
-		end
-	end
-	local band = foot - 6
-	plain(gui, 0, height - band, width, band, MAROON)
-	write(gui, mine, 20, height - band + 10, width - 40, band - 20, { TextColor3 = Kit.Colors.White })
 end
 
--- El Salón de la Fama: diez retratos en la pared.
-function paint.First(gui, width, height)
-	write(gui, "Los primeros en pasar el juego", 20, 34, width - 40, 50, { TextColor3 = GOLD })
+-- Lo que le falta a quien mira para llevar la corona roja, o en qué puesto va.
+local function standing(): string
+	local entries, wins = lists.Top, player:GetAttribute("Wins") :: number?
+	if not entries then
+		return "Buscando a los mejores..."
+	elseif not wins then
+		return `Los {HallConfig.Top} con más victorias llevan la corona roja`
+	end
+	local mine, place = `Tú: {victories(wins)}  ·  `, placeOf(entries, player.UserId)
+	if place and place <= HallConfig.Top then
+		return mine .. `Vas en el puesto {place}: la corona roja es tuya`
+	elseif #entries < HallConfig.Top then
+		return mine .. "Pasa el juego y la corona roja es tuya"
+	end
+	local left = (entries[HallConfig.Top].Wins or 0) + 1 - wins -- los empates los gana quien llegó antes
+	return mine .. (if left == 1 then "Te falta una para la corona roja" else `Te faltan {left} para la corona roja`)
+end
+
+-- El Top 10. El del Salón es apaisado: dos columnas y, abajo, lo tuyo. El de fuera, una sola.
+function paint.Top(gui, width, height)
+	local columns = if width > height * 1.6 then 2 else 1
+	local foot = if columns == 2 then height * 0.13 else 0
+	local rows = math.ceil(HallConfig.Top / columns)
+	local w, h = width / columns, (height - foot) / rows
+	for index = 1, HallConfig.Top do
+		local column, row = (index - 1) // rows, (index - 1) % rows
+		line(gui, index, column * w + 6, row * h + 3, w - 12, h - 6, (row + column) % 2 == 1)
+	end
+	if foot > 0 then
+		Kit.corner(8).Parent = plain(gui, 6, height - foot + 3, width - 12, foot - 6, MAROON)
+		write(gui, standing(), 20, height - foot + foot * 0.2, width - 40, foot * 0.6, { TextColor3 = PAPER })
+	end
+end
+
+-- El Top 50, en cinco columnas.
+function paint.Board(gui, width, height)
+	local rows = 10
+	local columns = math.ceil(HallConfig.Board / rows)
+	local w, h = width / columns, height / rows
+	for index = 1, HallConfig.Board do
+		local column, row = (index - 1) // rows, (index - 1) % rows
+		line(gui, index, column * w + 4, row * h + 3, w - 8, h - 6, row % 2 == 1)
+	end
+end
+
+-- Las primeras personas que pasaron el juego. Los marcos dorados y las placas ya están en la pared (blender/edificios.py,
+-- `primeros`): aquí van el retrato, el nombre y la fecha, a sus mismas medidas.
+function paint.First(gui, width, _height)
 	local entries = lists.First or {}
-	local top = 130
-	local margin = 20 -- de lado, las columnas del templo tapan los bordes
-	local column, row = (width - margin * 2) / 5, (height - top) / 2
-	local size = math.min(column - 28, row - 78)
+	local stud = width / 51.5
 	for index = 1, HallConfig.First do
 		local entry = entries[index]
-		local x = margin + (index - 1) % 5 * column
-		local y = top + (index - 1) // 5 * row + 18
-		local left = x + (column - size) / 2
-		plain(gui, left - 6, y - 6, size + 12, size + 12, GOLD, if entry then 0 else 0.6)
-		face(gui, entry, left, y, size, Kit.Colors.InkSoft)
-		if entry then
-			local red = lists.Top and placeOf(lists.Top, entry.Id)
-			crown(gui, if red then "Red" else "Gold", x + column / 2, y + 8, size * 0.6)
+		local x = width / 2 + ((index - 1) % 5 - 2) * 10.3 * stud
+		local y = (4.4 + (index - 1) // 5 * 12.8) * stud
+		local size = 7.2 * stud
+		face(gui, entry, x - size / 2, y - size / 2, size, Kit.Colors.InkSoft)
+		local badge = 2.1 * stud
+		Kit.corner(100).Parent = plain(gui, x - size / 2 - 4, y - size / 2 - 4, badge, badge, MAROON)
+		local number = write(gui, tostring(index), x - size / 2 - 4, y - size / 2 + 1, badge, badge - 10, {
+			FontFace = Kit.NumberFont,
+			TextColor3 = PAPER,
+		})
+		for _, item in gui:GetChildren() do
+			if item:IsA("Frame") and item.BackgroundColor3 == MAROON then
+				item.ZIndex = LAYER.Band
+			end
 		end
-		write(gui, if entry then entry.Name else vacant(), x + 6, y + size + 8, column - 12, 28, {
+		number.ZIndex = LAYER.Text
+		local wide = 8.1 * stud
+		write(gui, if entry then entry.Name else vacant(), x - wide / 2, y + 4.75 * stud, wide, 1.3 * stud, {
 			TextColor3 = Kit.Colors.White,
 			TextTransparency = if entry then 0 else 0.6,
 		})
 		if entry then
 			local day = DateTime.fromUnixTimestamp(entry.At or 0):FormatLocalTime("D MMM YYYY", "es-es")
-			write(gui, day, x + 6, y + size + 36, column - 12, 22, { TextColor3 = GOLD })
+			write(gui, day, x - wide / 2, y + 6.1 * stud, wide, 0.95 * stud, { TextColor3 = GOLD })
 		end
 	end
 end
 
--- Los nombres de las tres estatuas, en la piedra del arco: la segunda queda a la izquierda.
-function paint.Names(gui, width, height)
-	local column = width / 3
-	for spot, place in { 2, 1, 3 } do
-		local entry = winner(place)
-		local x = (spot - 1) * column + 10
-		write(gui, if entry then entry.Name else vacant(), x, height * 0.08, column - 20, height * 0.5, {
-			TextColor3 = Kit.Colors.White,
-			TextTransparency = if entry then 0 else 0.5,
-		})
-		if entry then
-			write(gui, `{place}.º · {victories(entry.Wins or 0)}`, x, height * 0.58, column - 20, height * 0.34, {
-				TextColor3 = GOLD,
-			})
-		end
-	end
+-- El nombre de quien va en cada pedestal, en el mármol.
+function paint.Name(gui, width, height, place)
+	local entry = winner(place)
+	write(gui, if entry then entry.Name else vacant(), 8, height * 0.04, width - 16, height * 0.52, {
+		TextColor3 = BROWN,
+		TextTransparency = if entry then 0 else 0.4,
+	})
+	local text = if entry then `{place}.º  ·  {victories(entry.Wins or 0)}` else `{place}.º`
+	write(gui, text, 8, height * 0.58, width - 16, height * 0.36, { TextColor3 = MAROON })
 end
 
 -- Estatuas ------------------------------------------------------------------------------------------
@@ -438,10 +462,11 @@ local function show(mark: Instance)
 		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 		PixelsPerStud = SCALE,
 		LightInfluence = 0.2,
-		MaxDistance = 600,
+		-- Lo que solo está dentro del Salón no se dibuja desde lejos.
+		MaxDistance = if what == "Top" or what == "Title" then 600 else 150,
 		ClipsDescendants = true,
 	})
-	paint[what](gui, mark.Size.X * SCALE, mark.Size.Y * SCALE)
+	paint[what](gui, mark.Size.X * SCALE, mark.Size.Y * SCALE, mark:GetAttribute("Place") :: number? or 0)
 	gui.Parent = mark
 	if old then
 		old:Destroy()

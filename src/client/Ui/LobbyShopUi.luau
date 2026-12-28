@@ -19,7 +19,7 @@ local Portrait = require(script.Parent.Portrait)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
 type Item = LobbyShopConfig.Item
-type Card = { Item: Item, Button: TextButton, Price: number }
+type Card = { Item: Item, Frame: Frame, Button: TextButton, Price: number }
 
 local player = Players.LocalPlayer
 local C = Kit.Colors
@@ -32,6 +32,7 @@ local PROMPT = "AbrirTiendaLobby"
 local ROBUX = utf8.char(0xE002) -- el símbolo de Robux, incluido en las fuentes de Roblox
 local WIDTH, HEIGHT = 780, 606
 local FACE = 50 -- el retrato de quien atiende
+local CELL, GAP, COLUMNS = Vector2.new(240, 250), 12, 3 -- las fichas, en filas de tres
 
 local screen: ScreenGui
 local plate: Frame
@@ -43,6 +44,7 @@ local list: ScrollingFrame
 local cards: { Card } = {}
 local turning: { () -> () } = {}
 local open = false
+local listeners: { (weapon: string, text: string, owned: boolean) -> () } = {}
 local openedAt = Vector3.zero
 
 local function rootPosition(): Vector3?
@@ -77,7 +79,16 @@ local function refresh()
 			button.Text = if owns(item) then "Quitar" else "Probar gratis"
 			button.BackgroundColor3 = if owns(item) then C.Orange else C.Teal
 		end
+		for _, listener in listeners do
+			listener(item.Weapon, if owns(item) then "Ya es tuya" else `{ROBUX} {card.Price}`, owns(item))
+		end
 	end
+end
+
+-- Avisa del precio de cada arma, o de que ya es suya, ahora y cada vez que cambie (client/View/ShopView).
+function LobbyShopUi.watch(listener: (weapon: string, text: string, owned: boolean) -> ())
+	table.insert(listeners, listener)
+	refresh()
 end
 
 local function press(item: Item)
@@ -160,7 +171,7 @@ local function addCard(item: Item, order: number)
 	}, function()
 		press(item)
 	end)
-	local card: Card = { Item = item, Button = button, Price = item.Robux }
+	local card: Card = { Item = item, Frame = frame, Button = button, Price = item.Robux }
 	table.insert(cards, card)
 	if item.Pass > 0 then
 		-- El precio de verdad es el que diga Roblox (puede haber descuento o precio por región).
@@ -232,8 +243,8 @@ local function build()
 		Parent = panel,
 	}, {
 		make("UIGridLayout", {
-			CellSize = UDim2.fromOffset(240, 250),
-			CellPadding = UDim2.fromOffset(12, 12),
+			CellSize = UDim2.fromOffset(CELL.X, CELL.Y),
+			CellPadding = UDim2.fromOffset(GAP, GAP),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 		Kit.padding(3, 3),
@@ -255,7 +266,8 @@ function LobbyShopUi.close()
 	fit.Scale = goalScale
 end
 
-function LobbyShopUi.open()
+-- `weapon` = el arma desde la que se abre: sale ya a la vista.
+function LobbyShopUi.open(weapon: string?)
 	if open then
 		return
 	end
@@ -268,15 +280,23 @@ function LobbyShopUi.open()
 	fit.Scale = goalScale * 0.4
 	Kit.tween(fit, 0.3, { Scale = goalScale }, Enum.EasingStyle.Back)
 	Input.setMenu("TiendaLobby", true)
-	Kit.focus(cards[1].Button)
+	local first = cards[1]
+	for index, card in cards do
+		if card.Item.Weapon == weapon then
+			first = card
+			list.CanvasPosition = Vector2.new(0, (index - 1) // COLUMNS * (CELL.Y + GAP) * goalScale)
+		end
+	end
+	Kit.focus(first.Button)
 	Audio.play("Objetivo", nil, 0.6, 1.3)
 end
 
 function LobbyShopUi.start()
 	build()
+	refresh()
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 		if prompt.Name == PROMPT then
-			LobbyShopUi.open()
+			LobbyShopUi.open(prompt:GetAttribute("Weapon") :: string?)
 		end
 	end)
 	for _, item in LobbyShopConfig.Items do

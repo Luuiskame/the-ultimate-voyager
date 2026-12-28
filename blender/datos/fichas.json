@@ -1,0 +1,269 @@
+{
+ "revolver": {
+  "Name": "Chispa",
+  "Tagline": "Revólver certero. Nunca se queda sin balas.",
+  "Damage": 34,
+  "Pellets": 1,
+  "FireDelay": 0.24,
+  "Range": 300,
+  "Mag": 6,
+  "Reload": 0.85,
+  "combo": [],
+  "AltName": "Abanico",
+  "AltText": "Vacía el tambor de un tirón",
+  "Class": "Arma de fuego"
+ },
+ "pistola": {
+  "Name": "Pistola mejorada",
+  "Tagline": "Más rápida y con más balas. Tampoco se queda sin munición.",
+  "Damage": 30,
+  "Pellets": 1,
+  "FireDelay": 0.19,
+  "Range": 300,
+  "Mag": 10,
+  "Reload": 0.95,
+  "combo": [],
+  "AltName": "Ráfaga",
+  "AltText": "Vacía el cargador de un tirón",
+  "Class": "Arma de fuego"
+ },
+ "trabuco": {
+  "Name": "Rompeolas",
+  "Tagline": "Trabuco de dos cañones. De cerca no perdona.",
+  "Damage": 11,
+  "Pellets": 10,
+  "FireDelay": 0.42,
+  "Range": 90,
+  "Mag": 2,
+  "Reload": 1,
+  "combo": [],
+  "AltName": "Salto de pólvora",
+  "AltText": "Dispara los dos cañones: apunta al suelo y sal volando",
+  "Class": "Arma de fuego"
+ },
+ "r15": {
+  "Name": "R15",
+  "Tagline": "Rifle ligero: preciso y fácil de controlar.",
+  "Damage": 18,
+  "Pellets": 1,
+  "FireDelay": 0.125,
+  "Range": 280,
+  "Mag": 30,
+  "Reload": 1.4,
+  "combo": [],
+  "AltName": "Ráfaga certera",
+  "AltText": "Seis balas clavadas en el mismo punto",
+  "Class": "Arma de fuego"
+ },
+ "metralleta": {
+  "Name": "Gaviota",
+  "Tagline": "Metralleta parlanchina. Hacia abajo, te hace flotar.",
+  "Damage": 13,
+  "Pellets": 1,
+  "FireDelay": 0.072,
+  "Range": 220,
+  "Mag": 48,
+  "Reload": 1.35,
+  "combo": [],
+  "AltName": "Pato bomba",
+  "AltText": "Lanza un patito de hule que rebota... y explota",
+  "Class": "Arma de fuego"
+ },
+ "ak47": {
+  "Name": "AK-47",
+  "Tagline": "Pega más fuerte que el R15... y patea más.",
+  "Damage": 28,
+  "Pellets": 1,
+  "FireDelay": 0.14,
+  "Range": 240,
+  "Mag": 30,
+  "Reload": 1.7,
+  "combo": [],
+  "AltName": "Culatazo",
+  "AltText": "Aparta de un golpe a todo lo que tengas encima",
+  "Class": "Arma de fuego"
+ },
+ "rifle": {
+  "Name": "Rifle",
+  "Tagline": "Lento y de largo alcance. En el punto débil duele el doble.",
+  "Damage": 115,
+  "Pellets": 1,
+  "FireDelay": 0.8,
+  "Range": 420,
+  "Mag": 5,
+  "Reload": 1.8,
+  "combo": [],
+  "AltName": "Tiro perforante",
+  "AltText": "Una bala que atraviesa a todos los que pille en fila",
+  "Class": "Arma de fuego"
+ },
+ "ancla": {
+  "Name": "Rompemareas",
+  "Tagline": "Un ancla enorme. Pesa mucho, pega muchísimo.",
+  "Damage": 86,
+  "Pellets": 1,
+  "FireDelay": 0.6,
+  "Range": 15,
+  "Mag": 0,
+  "Reload": null,
+  "combo": [
+   [
+    76,
+    0.55,
+    15
+   ],
+   [
+    96,
+    0.7,
+    16
+   ]
+  ],
+  "AltName": "Anclazo",
+  "AltText": "Saltas y caes como un meteorito. En el aire",
+  "Class": "Cuerpo a cuerpo"
+ },
+ "arponera": {
+  "Name": "Ballenera",
+  "Tagline": "Arpones explosivos y un gancho para volar.",
+  "Damage": 130,
+  "Pellets": 1,
+  "FireDelay": 0.3,
+  "Range": 340,
+  "Mag": 1,
+  "Reload": 0.95,
+  "combo": [],
+  "AltName": "Gancho",
+  "AltText": "Engánchate a lo que apuntes y sal disparado hacia allá",
+  "Class": "Arma de fuego"
+ },
+ "sable": {
+  "Name": "Viento",
+  "Tagline": "Sable veloz. Cada tajo te empuja hacia la pelea.",
+  "Damage": 39,
+  "Pellets": 1,
+  "FireDelay": 0.26,
+  "Range": 12,
+  "Mag": 0,
+  "Reload": null,
+  "combo": [
+   [
+    38,
+    0.25,
+    12
+   ],
+   [
+    38,
+    0.25,
+    12
+   ],
+   [
+    64,
+    0.4,
+    14
+   ]
+  ],
+  "AltName": "Tajo relámpago",
+  "AltText": "Atraviesas a todos. Si derrotas a uno",
+  "Class": "Cuerpo a cuerpo"
+ },
+ "hacha": {
+  "Name": "Hacha",
+  "Tagline": "Acero sobrio, cuero y un brillo de agua.",
+  "Damage": 44,
+  "Pellets": 1,
+  "FireDelay": 0.32,
+  "Range": 12,
+  "Mag": 0,
+  "Reload": null,
+  "combo": [
+   [
+    44,
+    0.31,
+    12
+   ],
+   [
+    44,
+    0.31,
+    12
+   ],
+   [
+    72,
+    0.46,
+    13
+   ]
+  ],
+  "AltName": "Trompo",
+  "AltText": "Giras sin parar golpeando a tu alrededor. Puedes moverte mientras giras",
+  "Class": "Cuerpo a cuerpo"
+ },
+ "espada": {
+  "Name": "Espada morada",
+  "Tagline": "Acero violeta que chisporrotea. Su último golpe salta de bicho en bicho.",
+  "Damage": 45,
+  "Pellets": 1,
+  "FireDelay": 0.25,
+  "Range": 13,
+  "Mag": 0,
+  "Reload": null,
+  "combo": [
+   [
+    40,
+    0.24,
+    13
+   ],
+   [
+    40,
+    0.24,
+    13
+   ],
+   [
+    46,
+    0.32,
+    13
+   ],
+   [
+    78,
+    0.44,
+    15
+   ]
+  ],
+  "AltName": "Luna violeta",
+  "AltText": "Un tajo que sale volando y atraviesa a todos los que encuentra",
+  "Class": "Cuerpo a cuerpo"
+ },
+ "espadafuego": {
+  "Name": "Espada de fuego",
+  "Tagline": "Recién salida de la forja. Lo que corta sigue ardiendo.",
+  "Damage": 44,
+  "Pellets": 1,
+  "FireDelay": 0.25,
+  "Range": 14,
+  "Mag": 0,
+  "Reload": null,
+  "combo": [
+   [
+    38,
+    0.24,
+    14
+   ],
+   [
+    38,
+    0.24,
+    14
+   ],
+   [
+    44,
+    0.32,
+    14
+   ],
+   [
+    72,
+    0.46,
+    16
+   ]
+  ],
+  "AltName": "Fénix",
+  "AltText": "Un ave de fuego que atraviesa a todos",
+  "Class": "Cuerpo a cuerpo"
+ }
+}

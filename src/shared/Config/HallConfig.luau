@@ -1,12 +1,14 @@
 --!strict
--- El top 10 de victorias y el Salón de la Fama, los dos monumentos del lobby.
+-- El Top 10 y el Top 50 de victorias, y quienes pasaron el juego antes que nadie. Todo se ve en el Salón de la Fama
+-- del lobby; el Top 10, también fuera, junto al muelle.
 -- Las victorias las cuenta y las guarda server/Services/Champions; los tableros los pinta client/View/HallView.
 
 export type Pioneer = { UserId: number, Date: string }
 
 return {
-	Top = 10, -- cuántas personas salen en la tabla. Son las que llevan la corona roja
-	First = 10, -- cuántas salen en el Salón de la Fama: en su pared no caben más
+	Top = 10, -- cuántas personas llevan la corona roja. Son las de las dos tablas grandes
+	Board = 50, -- cuántas salen en la tabla larga, dentro del Salón. Incluye a las de arriba
+	First = 10, -- cuántas salen entre las primeras en pasarlo: en su pared no caben más
 	-- Cada cuántos segundos se releen las listas. En el mar solo hace falta saber quién lleva la corona roja.
 	Refresh = { Lobby = 100, Voyage = 300 },
 

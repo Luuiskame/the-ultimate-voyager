@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local HallConfig = require(ReplicatedStorage.Shared.Config.HallConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local TrophyConfig = require(ReplicatedStorage.Shared.Config.TrophyConfig)
@@ -68,7 +69,7 @@ function commands.Win(player, kind)
 	Champions.win(player, DateTime.now().UnixTimestampMillis, kind == "Bosses")
 end
 
--- Los monumentos del lobby con `count` personas de mentira. Los números negativos no son de nadie: salen sin retrato.
+-- El Salón de la Fama con `count` personas de mentira (hasta 50). Los números negativos no son de nadie: salen sin retrato.
 local CAST = {
 	{ Id = 156, Name = "builderman" },
 	{ Id = 261, Name = "Shedletsky" },
@@ -83,10 +84,11 @@ local CAST = {
 }
 function commands.Hall(_player, count)
 	local rows = {}
-	for index = 1, if type(count) == "number" then math.clamp(count, 0, #CAST) else #CAST do
+	for index = 1, if type(count) == "number" then math.clamp(count, 0, HallConfig.Board) else #CAST do
+		local who = CAST[index] or { Id = -index, Name = CAST[index % #CAST + 1].Name .. index }
 		table.insert(rows, {
-			Id = CAST[index].Id,
-			Name = CAST[index].Name,
+			Id = who.Id,
+			Name = who.Name,
 			Wins = math.floor(30 / index ^ 1.4) + 1,
 			At = 1_798_000_000 + (index * 7 % 11) * 50_000,
 		})

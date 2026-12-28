@@ -84,7 +84,7 @@ end
 
 -- Armas en exhibición ----------------------------------------------------------------------------
 
-type Show = { Pedestal: BasePart, Pieces: { Piece }, Spin: number, Lift: number, Pose: CFrame }
+type Show = { Pedestal: BasePart, Pieces: { Piece }, Spin: number?, Lift: number, Pose: CFrame }
 local shows: { [BasePart]: Show } = {}
 
 local function exhibit(pedestal: BasePart)
@@ -93,10 +93,11 @@ local function exhibit(pedestal: BasePart)
 		return
 	end
 	local weapon = WeaponModels.create(id, true)
-	-- Con el atributo Show: pieza de vitrina, más grande y de pie.
-	local scale = pedestal:GetAttribute("Show") :: number?
-	if scale then
-		weapon.Model:ScaleTo(scale)
+	-- En la tienda del lobby, a lo largo que diga Length: colgada en la pared (Wall) o de pie, dando vueltas.
+	local length = pedestal:GetAttribute("Length") :: number?
+	local wall = pedestal:GetAttribute("Wall") == true
+	if length then
+		weapon.Model:ScaleTo(length / weapon.Model:GetExtentsSize().Z)
 	end
 	local center = weapon.Model:GetBoundingBox()
 	local size = weapon.Model:GetExtentsSize()
@@ -111,10 +112,15 @@ local function exhibit(pedestal: BasePart)
 	shows[pedestal] = {
 		Pedestal = pedestal,
 		Pieces = list,
-		Spin = math.random() * TAU,
-		Lift = (if scale then size.Z else size.Y) / 2 + 2.2,
-		Pose = if scale then A(math.pi / 2, 0, 0) else A(0, 0, 0.12),
+		Spin = if wall then nil else math.random() * TAU,
+		Lift = if length then 0 else size.Y / 2 + 2.2,
+		Pose = if length then A(math.pi / 2, 0, 0) else A(0, 0, 0.12),
 	}
+	if wall then
+		for _, piece in list do
+			piece.Part.CFrame = pedestal.CFrame * piece.Offset
+		end
+	end
 	-- La vitrina puede descargarse al alejarse y volver después.
 	pedestal.AncestryChanged:Connect(function()
 		weapon.Model.Parent = if pedestal:IsDescendantOf(Workspace) then Make.Folder else nil
@@ -490,10 +496,11 @@ local function step(dt: number)
 
 	-- Exhibición
 	for _, show in shows do
-		if (show.Pedestal.Position - eye).Magnitude < 260 then
-			show.Spin += dt * 1.1
-			local base = CFrame.new(show.Pedestal.Position + UP * (show.Lift + math.sin(now * 1.8 + show.Spin) * 0.25))
-			move(show.Pieces, base * A(0, show.Spin, 0) * show.Pose, parts, frames)
+		local spin = show.Spin
+		if spin and (show.Pedestal.Position - eye).Magnitude < 260 then
+			show.Spin = spin + dt * 1.1
+			local base = CFrame.new(show.Pedestal.Position + UP * (show.Lift + math.sin(now * 1.8 + spin) * 0.25))
+			move(show.Pieces, base * A(0, spin, 0) * show.Pose, parts, frames)
 		end
 	end
 

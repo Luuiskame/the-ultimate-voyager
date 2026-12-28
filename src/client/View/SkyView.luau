@@ -22,17 +22,17 @@ type Look = { [string]: any }
 
 -- Cada ambiente, solo con lo que cambia.
 local LOOKS: { [string]: Look } = {
-	-- El lobby: el mismo día, con más nubes y una luz más blanda
+	-- El lobby: una tarde morada, con las nubes lilas y los faroles encendidos
 	Lobby = {
-		Brightness = 2.85,
-		Ambient = rgb(148, 144, 148),
-		OutdoorAmbient = rgb(126, 132, 148),
-		FogColor = rgb(100, 143, 179),
-		FogEnd = 3000,
-		Saturation = -0.03,
-		Cover = 0.72,
-		Density = 0.65,
-		Clouds = rgb(224, 229, 240),
+		Brightness = 2.7,
+		Ambient = rgb(156, 150, 166),
+		OutdoorAmbient = rgb(152, 148, 172),
+		FogColor = rgb(122, 142, 186),
+		FogEnd = 2800,
+		Hour = 15.4,
+		Cover = 0.78,
+		Density = 0.62,
+		Clouds = rgb(176, 168, 206),
 	},
 	Nublado = {
 		Brightness = 1.8,
