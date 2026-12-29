@@ -1,0 +1,390 @@
+{
+ "total": 95963,
+ "piezas": 375,
+ "modulos": [
+  {
+   "nombre": "Salon",
+   "tris": 17668,
+   "veces": 1,
+   "mallas": 30
+  },
+  {
+   "nombre": "Tienda",
+   "tris": 17374,
+   "veces": 1,
+   "mallas": 36
+  },
+  {
+   "nombre": "Muelle",
+   "tris": 8128,
+   "veces": 1,
+   "mallas": 13
+  },
+  {
+   "nombre": "RocaA",
+   "tris": 924,
+   "veces": 4,
+   "mallas": 3
+  },
+  {
+   "nombre": "Humo5",
+   "tris": 3052,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Humo3",
+   "tris": 3052,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Guirnaldas",
+   "tris": 2960,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "Farola",
+   "tris": 348,
+   "veces": 8,
+   "mallas": 3
+  },
+  {
+   "nombre": "RocaB",
+   "tris": 924,
+   "veces": 3,
+   "mallas": 2
+  },
+  {
+   "nombre": "Palma1",
+   "tris": 532,
+   "veces": 5,
+   "mallas": 4
+  },
+  {
+   "nombre": "Pita2",
+   "tris": 256,
+   "veces": 9,
+   "mallas": 1
+  },
+  {
+   "nombre": "Palma2",
+   "tris": 532,
+   "veces": 4,
+   "mallas": 4
+  },
+  {
+   "nombre": "Seco2",
+   "tris": 1022,
+   "veces": 2,
+   "mallas": 1
+  },
+  {
+   "nombre": "RocaC",
+   "tris": 616,
+   "veces": 3,
+   "mallas": 2
+  },
+  {
+   "nombre": "TablonTop10",
+   "tris": 1792,
+   "veces": 1,
+   "mallas": 4
+  },
+  {
+   "nombre": "CampoDeTiro",
+   "tris": 1580,
+   "veces": 1,
+   "mallas": 4
+  },
+  {
+   "nombre": "Pita1",
+   "tris": 208,
+   "veces": 7,
+   "mallas": 1
+  },
+  {
+   "nombre": "TablonFuera",
+   "tris": 1432,
+   "veces": 1,
+   "mallas": 4
+  },
+  {
+   "nombre": "Hoguera",
+   "tris": 1280,
+   "veces": 1,
+   "mallas": 7
+  },
+  {
+   "nombre": "Seco1",
+   "tris": 1022,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "MarcosPrimeros",
+   "tris": 880,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "Circuito",
+   "tris": 748,
+   "veces": 1,
+   "mallas": 5
+  },
+  {
+   "nombre": "MacetaT",
+   "tris": 356,
+   "veces": 2,
+   "mallas": 2
+  },
+  {
+   "nombre": "Banco",
+   "tris": 160,
+   "veces": 4,
+   "mallas": 3
+  },
+  {
+   "nombre": "Barril",
+   "tris": 204,
+   "veces": 3,
+   "mallas": 2
+  },
+  {
+   "nombre": "Caja",
+   "tris": 572,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "HiedraT1",
+   "tris": 522,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Losa6",
+   "tris": 40,
+   "veces": 13,
+   "mallas": 1
+  },
+  {
+   "nombre": "Losa5",
+   "tris": 35,
+   "veces": 14,
+   "mallas": 1
+  },
+  {
+   "nombre": "Losa2",
+   "tris": 40,
+   "veces": 12,
+   "mallas": 1
+  },
+  {
+   "nombre": "coronaE2",
+   "tris": 456,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "coronaE1",
+   "tris": 456,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "coronaE0",
+   "tris": 456,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "HiedraS-1",
+   "tris": 452,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Losa3",
+   "tris": 45,
+   "veces": 10,
+   "mallas": 1
+  },
+  {
+   "nombre": "HiedraS1",
+   "tris": 424,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Losa1",
+   "tris": 40,
+   "veces": 9,
+   "mallas": 1
+  },
+  {
+   "nombre": "MacetaS19",
+   "tris": 356,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "MacetaS-19",
+   "tris": 356,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "MacetaE1",
+   "tris": 356,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "MacetaE-1",
+   "tris": 356,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "HiedraT2",
+   "tris": 316,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Losa4",
+   "tris": 45,
+   "veces": 7,
+   "mallas": 1
+  },
+  {
+   "nombre": "HiedraM1",
+   "tris": 298,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "hacha",
+   "tris": 292,
+   "veces": 1,
+   "mallas": 6
+  },
+  {
+   "nombre": "HiedraM0",
+   "tris": 290,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "HiedraS3",
+   "tris": 264,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "HiedraT3",
+   "tris": 198,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Aro2",
+   "tris": 192,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Aro1",
+   "tris": 192,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Aro0",
+   "tris": 192,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Jard12",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Jard11",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Jard10",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Jard-12",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Jard-11",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "Jard-10",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 1
+  },
+  {
+   "nombre": "CartelMuelle",
+   "tris": 176,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "tituloTOP 50",
+   "tris": 88,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "tituloLOS PRIMEROS EN PASAR EL JUEGO",
+   "tris": 88,
+   "veces": 1,
+   "mallas": 2
+  },
+  {
+   "nombre": "Cartel37",
+   "tris": 88,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Cartel36",
+   "tris": 88,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "Cartel35",
+   "tris": 88,
+   "veces": 1,
+   "mallas": 3
+  },
+  {
+   "nombre": "TablonTop50",
+   "tris": 56,
+   "veces": 1,
+   "mallas": 2
+  }
+ ]
+}

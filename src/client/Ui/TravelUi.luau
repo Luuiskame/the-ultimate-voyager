@@ -30,10 +30,10 @@ local curtain: Curtain? = nil
 local shownAt = 0
 
 local TEXTS: { [string]: { string } } = {
-	Mar = { "¡Zarpando!", "Un mar entero para tu tripulación" },
-	Puerto = { "Rumbo al puerto", "El lobby está a la vuelta de la ola" },
-	Llegada = { "¡Mar a la vista!", "Preparando la isla..." },
-	Entrada = { "¡A bordo!", "Preparando el puerto..." },
+	Mar = { "Setting sail!", "A whole sea just for your crew" },
+	Puerto = { "Back to port", "The lobby is just past the next wave" },
+	Llegada = { "Sea ahoy!", "Getting the island ready..." },
+	Entrada = { "All aboard!", "Getting the port ready..." },
 }
 
 local function build(kind: string): Curtain
@@ -159,14 +159,21 @@ local function hide()
 	end)
 end
 
+-- ¿Está puesta? (tapa todo lo demás: lo que no se puede perder, que espere)
+function TravelUi.isUp(): boolean
+	return curtain ~= nil
+end
+
 -- ¿Ya está de pie en alguna parte?
 local function landed(): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	return humanoid ~= nil
-		and humanoid.Health > 0
-		and player:GetAttribute("Traveling") == nil
-		and humanoid.FloorMaterial ~= Enum.Material.Air
+	if player:GetAttribute("Traveling") ~= nil then
+		return false
+	end
+	-- Quien vuelve a entrar sin vidas se queda mirando: no pisa nada.
+	return player:GetAttribute("Out") == true
+		or humanoid ~= nil and humanoid.Health > 0 and humanoid.FloorMaterial ~= Enum.Material.Air
 end
 
 function TravelUi.start()

@@ -1,11 +1,12 @@
 --!strict
--- Lo que vive alrededor de la mira: cruz, marca de impacto, de dónde te pegan, viñeta de daño y la
--- flecha que señala el objetivo.
+-- Lo que vive alrededor de la mira: cruz, marca de impacto, de dónde te pegan, viñeta de daño, lo que te
+-- estás tomando para curarte y la flecha que señala el objetivo.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
+local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
@@ -13,6 +14,11 @@ local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local WeaponView = require(script.Parent.Parent.View.WeaponView)
+local Actions = require(script.Parent.Actions)
+local DialogueUi = require(script.Parent.DialogueUi)
+local Edge = require(script.Parent.Edge)
+local Hud = require(script.Parent.Hud)
+local ItemIcon = require(script.Parent.ItemIcon)
 local Kit = require(script.Parent.Kit)
 
 local player = Players.LocalPlayer
@@ -20,6 +26,7 @@ local C = Kit.Colors
 local make = Kit.make
 
 local AimUi = {}
+AimUi.Marker = nil :: Frame? -- la flecha del objetivo, para que las caras de los compañeros no se le pongan encima
 
 local screen: ScreenGui
 local cross: { Frame } = {}
@@ -59,7 +66,7 @@ local function stepCross(now: number, dt: number)
 	local slot = humanoid and (humanoid:GetAttribute("Slot") :: number?) or 0
 	local id = WeaponStats.idOfSlot(slot)
 	local alive = humanoid ~= nil and humanoid.Health > 0
-	local show = alive and not Input.MenuOpen and id ~= nil
+	local show = alive and not Input.MenuOpen and id ~= nil and not Actions.sip()
 	local stats = id and WeaponStats.base(id)
 	local melee = stats ~= nil and stats.Kind == "Melee"
 	local seq = humanoid and (humanoid:GetAttribute("Seq") :: number?) or 0
@@ -71,7 +78,8 @@ local function stepCross(now: number, dt: number)
 	local base = if stats and stats.Kind == "Hitscan" then 6 + stats.Spread * 3.2 else 9
 	local gap = base + bloom
 	local target = WeaponView.Target
-	local color = if target and target.Def.Behavior ~= "Dummy" then C.Red elseif target then C.Orange else C.White
+	local prop = target ~= nil and MonsterConfig.Props[target.Def.Behavior] == true
+	local color = if prop then C.Orange elseif target then C.Red else C.White
 	local offsets =
 		{ Vector2.new(-gap - 5, 0), Vector2.new(gap + 5, 0), Vector2.new(0, -gap - 5), Vector2.new(0, gap + 5) }
 	for index, frame in cross do
@@ -186,6 +194,56 @@ local function stepPain(dt: number)
 	end
 end
 
+-- Curándose ----------------------------------------------------------------------------------------------
+
+-- Qué se está tomando y cuánto le falta. Mientras se ve, no hay cruz: así no se puede disparar.
+local sip: Frame
+local sipIcon: ViewportFrame
+local sipText: TextLabel
+local sipBar: Kit.Bar
+
+local function buildSip()
+	sip = Kit.panel({
+		Name = "Curandose",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.5, 48),
+		Size = UDim2.fromOffset(226, 56),
+		BackgroundTransparency = 0.3,
+		Visible = false,
+		Parent = screen,
+	})
+	Kit.scaled(sip, 0.8, 1.2)
+	sipIcon = ItemIcon.create(nil, {
+		Position = UDim2.fromOffset(6, 5),
+		Size = UDim2.fromOffset(46, 46),
+		Parent = sip,
+	})
+	sipText = Kit.label({
+		Position = UDim2.fromOffset(60, 6),
+		Size = UDim2.fromOffset(156, 22),
+		TextSize = 17,
+		Parent = sip,
+	})
+	sipBar =
+		Kit.bar({ Position = UDim2.fromOffset(60, 33), Size = UDim2.fromOffset(152, 12), Parent = sip }, C.Green, 12)
+end
+
+local function stepSip()
+	local id, done, left = Actions.sip()
+	sip.Visible = id ~= nil and not Input.MenuOpen
+	if id then
+		-- Debajo de la mira, salvo que ahí esté hablando alguien: entonces, arriba, debajo del objetivo. (Esta pantalla llega hasta los
+		-- bordes y la del marcador no: cada una cuenta desde su esquina.)
+		local corner = if Hud.Screen then Hud.Screen.AbsolutePosition.Y - screen.AbsolutePosition.Y else 0
+		sip.Position = if DialogueUi.busy()
+			then UDim2.new(0.5, 0, 0, corner + Hud.topEdge())
+			else UDim2.new(0.5, 0, 0.5, 48)
+		ItemIcon.set(sipIcon, id)
+		sipText.Text = `{if ItemConfig.Items[id].Drink then "Drinking" else "Eating"}  {string.format("%.1f", left)} s`
+		sipBar.Set(done, "")
+	end
+end
+
 -- Flecha del objetivo -------------------------------------------------------------------------------
 
 local marker: Frame
@@ -201,6 +259,7 @@ local function buildMarker()
 		Parent = screen,
 	})
 	Kit.scaled(marker, 0.75, 1.2)
+	AimUi.Marker = marker
 	arrow = Kit.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -224,7 +283,9 @@ local function buildMarker()
 	})
 end
 
-local function stepMarker(state: Instance, now: number)
+local aside = Vector2.zero -- cuánto se aparta ahora mismo
+
+local function stepMarker(state: Instance, now: number, dt: number)
 	local target = state:GetAttribute("Marker")
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -246,35 +307,21 @@ local function stepMarker(state: Instance, now: number)
 		marker.Visible = false
 		return
 	end
+	local fresh = not marker.Visible
 	marker.Visible = true
-	local camera = Workspace.CurrentCamera
-	local size = camera.ViewportSize
-	local spot = camera:WorldToViewportPoint(point)
-	local x, y = spot.X, spot.Y
-	local center = size / 2
-	local margin = Vector2.new(size.X * 0.08, size.Y * 0.14)
-	local inside = spot.Z > 0 and x > margin.X and x < size.X - margin.X and y > margin.Y and y < size.Y - margin.Y
-	if inside then
-		arrow.Rotation = 0
-		y -= 22 + math.sin(now * 5) * 5
-	else
-		-- Fuera de pantalla: se queda en el borde señalando hacia allá.
-		local offset = Vector2.new(x, y) - center
-		if spot.Z <= 0 then
-			offset = -offset
-			if math.abs(offset.Y) < size.Y * 0.3 then
-				offset = Vector2.new(offset.X, size.Y * 0.4)
-			end
-		end
-		local direction = if offset.Magnitude > 1 then offset.Unit else Vector2.new(0, 1)
-		local limit = center - margin
-		local reach =
-			math.min(limit.X / math.max(math.abs(direction.X), 0.001), limit.Y / math.max(math.abs(direction.Y), 0.001))
-		local edge = center + direction * reach
-		x, y = edge.X, edge.Y
-		arrow.Rotation = math.deg(math.atan2(direction.Y, direction.X)) - 90
+	local spot = Edge.find(screen, point)
+	local place = if spot.Inside then spot.Place - Vector2.new(0, 22) else spot.Place
+	local facing = spot.Way
+	local side = marker.AbsoluteSize.X / 2 -- los metros van encima de la punta
+	local apart = Edge.dodge(screen, place, side, side * 1.35, side * 0.8) - place
+	aside = if fresh then apart else aside:Lerp(apart, 1 - math.exp(-14 * dt))
+	place += aside
+	if spot.Inside then
+		facing = spot.Place - place -- si se aparta, sigue señalando al sitio
+		place -= Vector2.new(0, math.sin(now * 5) * 5)
 	end
-	marker.Position = UDim2.fromOffset(x, y)
+	arrow.Rotation = math.deg(math.atan2(facing.Y, facing.X)) - 90
+	marker.Position = UDim2.fromOffset(place.X, place.Y)
 	-- La flecha del rumbo (GuideUi) ya dice los metros cuando las dos señalan lo mismo.
 	local guide = state:GetAttribute("Guide")
 	local repeated = typeof(guide) == "Vector3" and (guide - target).Magnitude < 60
@@ -285,6 +332,7 @@ function AimUi.start()
 	screen = Kit.screen("Mira", 6, true)
 	buildVignette()
 	buildCross()
+	buildSip()
 	buildMarker()
 	table.insert(WeaponView.Hit, function(crit: boolean)
 		if crit or os.clock() - hitAt > 0.12 then
@@ -298,7 +346,8 @@ function AimUi.start()
 		local now = os.clock()
 		stepCross(now, dt)
 		stepPain(dt)
-		stepMarker(state, now)
+		stepSip()
+		stepMarker(state, now, dt)
 	end)
 end
 

@@ -1,5 +1,6 @@
 --!strict
 -- Piezas decorativas del cliente: sin física, sin consultas y sin coste para la simulación.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 export type Look = {
@@ -64,6 +65,16 @@ function Make.attachment(parent: Instance, cframe: CFrame, name: string?): Attac
 	return attachment
 end
 
+-- Une dos piezas para girarlas en marcha con `joint.Transform` (`rest` = dónde va la segunda, en reposo). Si van en la mano de
+-- alguien, no vale un Weld: al cambiarle la C0, Roblox rehace el cuerpo entero y, nadando, la predicción se cree fuera del agua en
+-- cada cuadro (chapotea sin parar).
+function Make.joint(from: BasePart, to: BasePart, rest: CFrame): Motor6D
+	local joint = Instance.new("Motor6D")
+	joint.Part0, joint.Part1, joint.C0 = from, to, rest
+	joint.Parent = to
+	return joint
+end
+
 function Make.light(parent: Instance, color: Color3, range: number, brightness: number): PointLight
 	local light = Instance.new("PointLight")
 	light.Color = color
@@ -72,6 +83,34 @@ function Make.light(parent: Instance, color: Color3, range: number, brightness: 
 	light.Shadows = false
 	light.Parent = parent
 	return light
+end
+
+-- Modelo propio de la carpeta assets, o nil si toca dibujar el genérico.
+local warned: { [string]: boolean } = {}
+function Make.asset(group: string, name: string): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local shelf = assets and assets:FindFirstChild(group)
+	local found = shelf and shelf:FindFirstChild(name)
+	if not found or not found:IsA("Model") then
+		return nil
+	end
+	-- Rojo, en vivo, pierde el PrimaryPart: los de blender/taller lo tienen siempre en la pieza "Mango".
+	local grip = found:FindFirstChild("Mango")
+	if not found.PrimaryPart and grip and grip:IsA("BasePart") then
+		found.PrimaryPart = grip
+	end
+	if found.PrimaryPart then
+		return found
+	end
+	local key = `{group}/{name}`
+	if not warned[key] then
+		warned[key] = true
+		warn(
+			`[Modelos] assets/{key} no tiene PrimaryPart: se ve el genérico. `
+				.. "Si en su archivo sí lo tiene, pulsa Disconnect y Connect en el plugin de Rojo."
+		)
+	end
+	return nil
 end
 
 return Make

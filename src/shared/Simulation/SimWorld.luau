@@ -4,6 +4,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local BoatConfig = require(script.Parent.Parent.Config.BoatConfig)
 local GameConfig = require(script.Parent.Parent.Config.GameConfig)
 
 local SimWorld = {}
@@ -67,6 +68,19 @@ function SimWorld.velocityAt(part: BasePart, position: Vector3): Vector3
 	local yaw = part.AssemblyAngularVelocity.Y
 	local linear = part.AssemblyLinearVelocity
 	return Vector3.new(linear.X + yaw * arm.Z, 0, linear.Z - yaw * arm.X)
+end
+
+-- Media manga del casco a esa altura de la eslora (la planta de BoatConfig).
+function SimWorld.beamAt(z: number): number
+	local outline = BoatConfig.Outline
+	for index = 2, #outline do
+		local front, back = outline[index - 1], outline[index]
+		if z <= back.Y then
+			local t = math.clamp((z - front.Y) / (back.Y - front.Y), 0, 1)
+			return front.X + (back.X - front.X) * t
+		end
+	end
+	return outline[#outline].X
 end
 
 -- Marco "al costado" del barco: solo rumbo y posición horizontal, sin el balanceo.

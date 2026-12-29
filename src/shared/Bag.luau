@@ -21,10 +21,17 @@ function Bag.slot(player: Player, index: number): (string?, number)
 	return id, tonumber(count) or 0
 end
 
--- Lo que gasta la tecla de curarse: el primer hueco con algo dentro.
+-- ¿Sirve para curarse?
+function Bag.heals(id: string): boolean
+	local item = ItemConfig.Items[id]
+	return item ~= nil and item.Heal > 0
+end
+
+-- Lo que gasta la tecla de curarse: el primer hueco con una curación.
 function Bag.first(player: Player): number?
 	for index = 1, ItemConfig.Slots do
-		if Bag.slot(player, index) then
+		local id = Bag.slot(player, index)
+		if id and Bag.heals(id) then
 			return index
 		end
 	end

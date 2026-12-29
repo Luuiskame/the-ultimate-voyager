@@ -21,7 +21,8 @@
         "CharacterJumpPower": 58,
         "CharacterWalkSpeed": 28,
         "CharacterMaxSlopeAngle": 75,
-        "EnableMouseLockOption": false
+        "EnableMouseLockOption": false,
+        "DevTouchCameraMovementMode": "Classic"
       },
       "StarterPlayerScripts": {
         "Client": {
@@ -77,7 +78,8 @@
           0.525,
           0.588
         ],
-        "Brightness": 2,
+        "Brightness": 3.1333864,
+        "Technology": "Voxel",
         "ClockTime": 14.2,
         "GeographicLatitude": 28,
         "EnvironmentDiffuseScale": 0.4,
@@ -112,6 +114,12 @@
           "Intensity": 0.25,
           "Size": 16,
           "Threshold": 1.8
+        }
+      },
+      "ColorGrading": {
+        "$className": "ColorGradingEffect",
+        "$properties": {
+          "TonemapperPreset": "Retro"
         }
       }
     },

@@ -1,19 +1,19 @@
 --!strict
--- La bolsa (B, cruceta abajo o su botón en táctil): curaciones, armas y barriles que llevas encima.
--- Se elige algo y abajo aparece lo que se puede hacer con ello. Aquí solo se pide: qué se puede y qué
--- no lo decide el servidor (server/Services/Items).
+-- La bolsa (B, cruceta abajo o su botón en táctil): curaciones y barriles, y debajo las armas que llevas.
+-- Se elige algo y a la derecha aparece lo que se puede hacer con ello. Las armas no se sueltan: tocar una la
+-- pone en la mano. Aquí solo se pide: qué se puede y qué no lo decide el servidor (server/Services/Items).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Bag = require(ReplicatedStorage.Shared.Bag)
-local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local Input = require(script.Parent.Parent.Controllers.Input)
+local ItemIcon = require(script.Parent.ItemIcon)
 local Kit = require(script.Parent.Kit)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
@@ -21,18 +21,24 @@ local player = Players.LocalPlayer
 local C = Kit.Colors
 local make, label = Kit.make, Kit.label
 
-type Tile = { Button: TextButton, Border: UIStroke, Icon: TextLabel?, Count: TextLabel }
-type Pick = { Kind: "Item" | "Weapon" | "Fuel", Slot: number, Weapon: string }
+type Tile = { Button: TextButton, Border: UIStroke, Count: TextLabel }
+type Pick = { Slot: number, Weapon: string? } -- un hueco de la bolsa o un arma
 
 local BagUi = {}
 
+local WIDTH, HEIGHT = 880, 346
+local CELL, GAP = 94, 10
+local COLUMN = ItemConfig.Slots * (CELL + GAP) - GAP -- ancho de los huecos
+
+local screen: ScreenGui
 local panel: Frame
 local fit: UIScale
 local goalScale = 1
+local titleText: TextLabel
 local hint: TextLabel
 local slots: { Tile } = {}
+local icons: { ViewportFrame } = {}
 local weapons: { [string]: Tile } = {}
-local fuel: Tile
 local nameText: TextLabel
 local infoText: TextLabel
 local useButton: TextButton
@@ -47,106 +53,82 @@ local function send(...: any)
 	Net.event("ItemAction"):FireServer(...)
 end
 
--- El revólver y el sable son de inicio y el hacha es de pago: esas van siempre contigo.
-local function canDrop(weapon: string): boolean
-	return WeaponConfig.Weapons[weapon].Pass == nil and table.find(GameConfig.StartingWeapons, weapon) == nil
-end
-
-local function carriedFuel(): number
-	return player:GetAttribute("CarryFuel") :: number? or 0
-end
-
--- Sigue teniendo lo que había elegido?
-local function stillThere(pick: Pick): boolean
-	if pick.Kind == "Item" then
-		return Bag.slot(player, pick.Slot) ~= nil
-	elseif pick.Kind == "Weapon" then
-		return Input.owns(WeaponConfig.Weapons[pick.Weapon].Slot)
-	end
-	return carriedFuel() > 0
+local function mark(tile: Tile, color: Color3, strong: boolean)
+	tile.Border.Color = color
+	tile.Border.Thickness = if strong then 2.5 else 1.5
 end
 
 local function refresh()
 	local pick = picked
-	if pick and not stillThere(pick) then
-		picked, moving = nil, false
-		pick = nil
+	if pick and not pick.Weapon and not Bag.slot(player, pick.Slot) then
+		picked, moving, pick = nil, false, nil
 	end
 	local first = Bag.first(player)
 	for index, tile in slots do
 		local id, count = Bag.slot(player, index)
-		local item = if id then ItemConfig.Items[id] else nil
-		local icon = tile.Icon :: TextLabel
-		icon.Text = if item then item.Icon else ""
+		ItemIcon.set(icons[index], id)
 		tile.Count.Text = if count > 1 then `x{count}` else ""
-		local chosen = pick ~= nil and pick.Kind == "Item" and pick.Slot == index
-		tile.Border.Color = if chosen
-			then C.Yellow
-			elseif moving then C.Teal
-			elseif index == first then C.Green
-			else C.Line
-		tile.Border.Thickness = if chosen or moving then 2.5 else 1.5
+		local chosen = pick ~= nil and not pick.Weapon and pick.Slot == index
+		local color = if chosen then C.Yellow elseif moving then C.Teal elseif index == first then C.Green else C.Line
+		mark(tile, color, chosen or moving or index == first)
 	end
+	local inHand = WeaponConfig.Order[Input.currentSlot()]
 	for id, tile in weapons do
 		tile.Button.Visible = Input.owns(WeaponConfig.Weapons[id].Slot)
-		local chosen = pick ~= nil and pick.Kind == "Weapon" and pick.Weapon == id
-		tile.Border.Color = if chosen then C.Yellow else C.Line
-		tile.Border.Thickness = if chosen then 2.5 else 1.5
+		mark(tile, if id == inHand then C.White else C.Line, id == inHand)
 	end
-	local barrels = carriedFuel()
-	fuel.Button.Visible = barrels > 0
-	fuel.Count.Text = `x{barrels}`
-	fuel.Border.Color = if pick and pick.Kind == "Fuel" then C.Yellow else C.Line
 
-	local droppable = false
-	if not pick then
-		nameText.Text = "Elige algo"
-		infoText.Text = "Lo que sueltes se queda en el suelo: lo puede recoger cualquiera de la tripulación."
-	elseif pick.Kind == "Item" then
-		local item = ItemConfig.Items[Bag.slot(player, pick.Slot) :: string]
-		nameText.Text = item.Name
-		infoText.Text = if moving then "¿A qué hueco? Toca otro para cambiarlo de sitio." else item.Text
-		droppable = true
-	elseif pick.Kind == "Weapon" then
+	local item: ItemConfig.Item? = nil
+	if pick and pick.Weapon then
 		local def = WeaponConfig.Weapons[pick.Weapon]
 		nameText.Text = def.Name
-		droppable = canDrop(pick.Weapon)
-		infoText.Text = if droppable then def.Tagline else "Esta va siempre contigo."
+		infoText.Text = `{def.Tagline}\n\n<font color="#FFCB48">{def.Alt.Name}:</font> {def.Alt.Text}`
+	elseif pick then
+		local held = ItemConfig.Items[Bag.slot(player, pick.Slot) :: string]
+		item = held
+		nameText.Text = held.Name
+		infoText.Text = if moving
+			then "Which slot? Tap another one."
+			elseif held.Fuel then held.Text
+			else `{held.Text}.\nTakes {held.Use} seconds: attacking cancels it.`
 	else
-		nameText.Text = "Barril de combustible"
-		infoText.Text = "Llévalo al barco y se vacía solo en el tanque."
-		droppable = true
+		nameText.Text = "Pick something"
+		infoText.Text =
+			"Whatever you drop stays on the ground, for anyone who wants it.\n\nWeapons always stay with you."
 	end
-	useButton.Visible = pick ~= nil and pick.Kind == "Item" and not moving
-	moveButton.Visible = pick ~= nil and pick.Kind == "Item"
-	moveButton.Text = if moving then "Cancelar" else "Mover"
-	dropButton.Visible = droppable and not moving
+	useButton.Visible = item ~= nil and not moving
+	moveButton.Visible = item ~= nil
+	dropButton.Visible = item ~= nil and not moving
+	moveButton.Text = if moving then "Cancel" else "Move"
+	if item then
+		useButton.Text = if item.Fuel then "Into the boiler" else "Use"
+		useButton.TextSize = if item.Fuel then 17 else 20
+		useButton.BackgroundColor3 = if item.Fuel then C.Orange else C.Green
+	end
 	hint.Text = if Input.isTouch()
-		then "El botón de curarte gasta lo primero"
-		elseif Input.isGamepad() then "Y gasta lo primero"
-		else "F gasta lo primero"
+		then "The heal button uses the one with the green edge"
+		elseif Input.isGamepad() then "Y uses the one with the green edge"
+		else "F uses the one with the green edge"
 end
 
-local function choose(pick: Pick)
+local function choose(slot: number)
 	Audio.play("Click")
 	local before = picked
-	if moving and before and pick.Kind == "Item" then
-		if pick.Slot ~= before.Slot then
-			send("Swap", before.Slot, pick.Slot)
+	if moving and before then
+		if slot ~= before.Slot then
+			send("Swap", before.Slot, slot)
 		end
 		moving, picked = false, nil
-	elseif pick.Kind == "Item" and not Bag.slot(player, pick.Slot) then
-		moving, picked = false, nil
 	else
-		moving, picked = false, pick
+		moving, picked = false, if Bag.slot(player, slot) then { Slot = slot } else nil
 	end
 	refresh()
 end
 
-local function tile(parent: Instance, order: number, size: number, onClick: () -> ()): Tile
+local function tile(parent: Instance, order: number, onClick: () -> ()): Tile
 	local button = make("TextButton", {
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(size, size),
+		Size = UDim2.fromOffset(CELL, CELL),
 		BackgroundColor3 = C.InkSoft,
 		BackgroundTransparency = 0.35,
 		AutoButtonColor = false,
@@ -162,9 +144,9 @@ local function tile(parent: Instance, order: number, size: number, onClick: () -
 		Count = label({
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -6, 1, -2),
-			Size = UDim2.fromOffset(50, 22),
+			Size = UDim2.fromOffset(50, 24),
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = 20,
+			TextSize = 22,
 			FontFace = Kit.NumberFont,
 			ZIndex = 3,
 			Outline = 2,
@@ -174,161 +156,165 @@ local function tile(parent: Instance, order: number, size: number, onClick: () -
 	}
 end
 
-local function row(y: number, height: number): Frame
-	return make("Frame", {
-		Position = UDim2.fromOffset(24, y),
-		Size = UDim2.new(1, -48, 0, height),
-		BackgroundTransparency = 1,
-		Parent = panel,
-	}, { Kit.list(Enum.FillDirection.Horizontal, 10) })
-end
-
-local function icon(text: string, size: number, parent: Instance): TextLabel
-	return label({
-		Size = UDim2.fromScale(1, 1),
-		Text = text,
-		TextSize = size,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Parent = parent,
-	})
-end
-
-local function build()
-	local screen = Kit.screen("Bolsa", 31)
-	panel = Kit.panel({
+local function portrait(): { [string]: any }
+	return {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(662, 398),
-		BackgroundTransparency = 0.04,
-		Visible = false,
-		Parent = screen,
-	})
-	fit = Kit.scaled(panel)
-	label({
-		Position = UDim2.fromOffset(26, 12),
-		Size = UDim2.fromOffset(200, 34),
-		Text = "BOLSA",
-		TextSize = 32,
-		FontFace = Kit.NumberFont,
-		Parent = panel,
-	})
-	hint = label({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -78, 0, 18),
-		Size = UDim2.fromOffset(360, 24),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextSize = 15,
-		TextColor3 = C.Green,
-		Parent = panel,
-	})
-	Kit.close({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 9),
-		Parent = panel,
-	}, function()
-		Audio.play("Click")
-		BagUi.close()
-	end)
+		Size = UDim2.fromScale(0.92, 0.92),
+	}
+end
 
-	local top = row(60, 94)
-	for index = 1, ItemConfig.Slots do
-		local made = tile(top, index, 94, function()
-			choose({ Kind = "Item", Slot = index, Weapon = "" })
-		end)
-		made.Icon = icon("", 50, made.Button)
-		slots[index] = made
-	end
-	label({
-		Position = UDim2.fromOffset(26, 164),
-		Size = UDim2.fromOffset(300, 24),
-		Text = "ARMAS Y CARGA",
-		TextSize = 14,
-		TextColor3 = C.Muted,
-		Parent = panel,
-	})
-	local bottom = row(190, 68)
-	for order, id in WeaponConfig.Order do
-		local made = tile(bottom, order, 68, function()
-			choose({ Kind = "Weapon", Slot = 0, Weapon = id })
-		end)
-		WeaponIcon.create(id, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.94, 0.94),
-			Parent = made.Button,
-		})
-		weapons[id] = made
-	end
-	fuel = tile(bottom, 99, 68, function()
-		choose({ Kind = "Fuel", Slot = 0, Weapon = "" })
-	end)
-	icon("🛢️", 38, fuel.Button)
-
+local function buildCard()
 	local card = make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.new(1, -36, 0, 112),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 60),
+		Size = UDim2.new(0, WIDTH - COLUMN - 24 - 32, 1, -76),
 		BackgroundColor3 = C.InkSoft,
 		BackgroundTransparency = 0.35,
 		BorderSizePixel = 0,
 		Parent = panel,
 	}, { Kit.corner(8) })
 	nameText = label({
-		Position = UDim2.fromOffset(18, 10),
-		Size = UDim2.fromOffset(250, 28),
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.new(1, -28, 0, 28),
 		TextSize = 20,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = card,
 	})
 	infoText = label({
-		Position = UDim2.fromOffset(18, 40),
-		Size = UDim2.fromOffset(236, 66),
-		TextSize = 16,
+		Position = UDim2.fromOffset(14, 38),
+		Size = UDim2.new(1, -24, 1, -44),
+		TextSize = 17,
 		FontFace = Kit.BodyFont,
 		TextColor3 = C.Muted,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = card,
 	})
-	local actions = make("Frame", {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.fromOffset(350, 60),
-		BackgroundTransparency = 1,
-		Parent = card,
-	}, {
-		Kit.list(Enum.FillDirection.Horizontal, 10, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center),
-	})
-	local function action(order: number, text: string, color: Color3, onClick: (Pick) -> ()): TextButton
+	-- Usar, arriba y grande; mover y soltar, debajo.
+	local function action(
+		text: string,
+		color: Color3,
+		position: UDim2,
+		size: UDim2,
+		onClick: (number) -> ()
+	): TextButton
 		return Kit.button({
-			LayoutOrder = order,
-			Size = UDim2.fromOffset(108, 54),
+			AnchorPoint = Vector2.new(0, 1),
+			Position = position,
+			Size = size,
 			Text = text,
 			TextSize = 17,
 			BackgroundColor3 = color,
-			Parent = actions,
+			Parent = card,
 		}, function()
 			Audio.play("Click")
 			if picked then
-				onClick(picked)
+				onClick(picked.Slot)
 			end
 			refresh()
 		end)
 	end
-	useButton = action(1, "Usar", C.Green, function(pick)
-		send("Use", pick.Slot)
-	end)
-	moveButton = action(2, "Mover", C.Blue, function()
-		moving = not moving
-	end)
-	dropButton = action(3, "Soltar", C.Orange, function(pick)
-		if pick.Kind == "Item" then
-			send("Drop", "Item", pick.Slot)
-		elseif pick.Kind == "Weapon" then
-			send("Drop", "Weapon", pick.Weapon)
-		else
-			send("Drop", "Fuel")
+	useButton = action("Use", C.Green, UDim2.new(0, 10, 1, -72), UDim2.new(1, -20, 0, 58), function(slot)
+		local id = Bag.slot(player, slot)
+		send("Use", slot)
+		if id and Bag.heals(id) then
+			BagUi.close() -- que se vea cómo se lo toma, y lo que se le acerca mientras tanto
 		end
 	end)
+	moveButton = action("Move", C.Blue, UDim2.new(0, 10, 1, -10), UDim2.new(0.5, -14, 0, 54), function()
+		moving = not moving
+	end)
+	dropButton = action("Drop", C.Orange, UDim2.new(0.5, 4, 1, -10), UDim2.new(0.5, -14, 0, 54), function(slot)
+		send("Drop", slot)
+	end)
+end
+
+local function build()
+	screen = Kit.menuScreen("Bolsa", 31)
+	panel = Kit.panel({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(WIDTH, HEIGHT),
+		BackgroundTransparency = 0.04,
+		Visible = false,
+		Parent = screen,
+	})
+	fit = Kit.scaled(panel, nil, nil, Vector2.new(WIDTH, HEIGHT))
+	titleText = label({
+		Position = UDim2.fromOffset(24, 10),
+		Size = UDim2.fromOffset(120, 36),
+		Text = "BAG",
+		TextSize = 32,
+		FontFace = Kit.NumberFont,
+		Parent = panel,
+	})
+	hint = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromOffset(24 + COLUMN, 16),
+		Size = UDim2.fromOffset(380, 26),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextSize = 16,
+		TextColor3 = C.Green,
+		Parent = panel,
+	})
+	Kit.close({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 10),
+		Parent = panel,
+	}, function()
+		Audio.play("Click")
+		BagUi.close()
+	end)
+
+	local top = make("Frame", {
+		Position = UDim2.fromOffset(24, 60),
+		Size = UDim2.fromOffset(COLUMN, CELL),
+		BackgroundTransparency = 1,
+		Parent = panel,
+	}, { Kit.list(Enum.FillDirection.Horizontal, GAP) })
+	for index = 1, ItemConfig.Slots do
+		local made = tile(top, index, function()
+			choose(index)
+		end)
+		local props = portrait()
+		props.Parent = made.Button
+		icons[index] = ItemIcon.create(nil, props)
+		slots[index] = made
+	end
+	label({
+		Position = UDim2.fromOffset(24, 158),
+		Size = UDim2.fromOffset(COLUMN, 22),
+		Text = "WEAPONS · tap one to hold it",
+		TextSize = 14,
+		TextColor3 = C.Muted,
+		Parent = panel,
+	})
+	local bottom = make("Frame", {
+		Position = UDim2.fromOffset(24, 184),
+		Size = UDim2.new(0, COLUMN + 1, 1, -184),
+		BackgroundTransparency = 1,
+		Parent = panel,
+	}, {
+		make("UIGridLayout", {
+			CellSize = UDim2.fromOffset(CELL, 68),
+			CellPadding = UDim2.fromOffset(GAP, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for order, id in WeaponConfig.Order do
+		local made = tile(bottom, order, function()
+			Audio.play("Click")
+			moving, picked = false, { Slot = 0, Weapon = id }
+			Input.selectSlot(WeaponConfig.Weapons[id].Slot)
+			refresh()
+		end)
+		local props = portrait()
+		props.Parent = made.Button
+		WeaponIcon.live(id, props)
+		weapons[id] = made
+	end
+	buildCard()
 end
 
 function BagUi.close()
@@ -355,6 +341,7 @@ function BagUi.toggle()
 	refresh()
 	panel.Visible = true
 	goalScale = Kit.baseScale(fit)
+	titleText.Position = UDim2.fromOffset(Kit.titleInset(screen, WIDTH, goalScale), 10)
 	fit.Scale = goalScale * 0.5
 	Kit.tween(fit, 0.25, { Scale = goalScale }, Enum.EasingStyle.Back)
 	Input.setMenu("Bolsa", true)

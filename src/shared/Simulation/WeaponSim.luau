@@ -1,11 +1,13 @@
 --!strict
--- Armas dentro de la simulación: cadencia, munición, recarga, combos y los poderes que te mueven.
+-- Armas dentro de la simulación: cadencia, recarga, combos y los poderes que te mueven.
 -- Aquí NO se decide a quién le pegas: eso lo ve el cliente (View/WeaponView) y lo valida el
 -- servidor (server/Services/Combat) contra el registro de disparos que sale de aquí.
 --
 -- Atributos en el Humanoid:
---   Slot · EquipAt · NextFire · ReloadEnd · Mag1..7 · Res1..7 · Alt1..7 (enfriamientos)
---   Combo · ComboUntil · Fan · SpinUntil · SpinHit
+--   Slot · EquipAt · NextFire · ReloadEnd · Mag<n> · Alt<n> (enfriamientos), con n = hueco del arma
+--   Combo · ComboUntil · Fan (balas que faltan de la ráfaga) · SpinUntil · SpinHit
+--   SipId · SipFrom · SipUntil: lo que se está comiendo o bebiendo (los pone server/Services/Items)
+-- Una instancia admite 64 atributos. Con 8 armas de fuego (2 cada una) y 5 de filo (1) van unos 33.
 --   Seq  (número de ataque)  y  Shot = tipo*10 + paso del combo   -> los leen los efectos
 local Workspace = game:GetService("Workspace")
 
@@ -26,6 +28,9 @@ local WeaponSim = {}
 
 -- Tipos de ataque (Shot // 10)
 WeaponSim.Kind = { Primary = 1, Alt = 2, Impact = 3 }
+
+-- Poderes que te mueven: pegado a una telaraña no salen.
+local LEAPS = { Bash = true, Grapple = true, DashSlash = true, Slam = true }
 
 export type Shot = {
 	Player: Player,
@@ -84,32 +89,19 @@ local function startReload(frame: Frame, stats: Stats, delay: number)
 	if number(humanoid, "Mag" .. stats.Slot, 0) >= stats.Mag then
 		return
 	end
-	local infinite = stats.InfiniteReserve or frame.Player:GetAttribute("FreeAmmo") == true
-	if not infinite and number(humanoid, "Res" .. stats.Slot, 0) <= 0 then
-		return
-	end
 	set(humanoid, "ReloadEnd", frame.Now + delay + stats.ReloadTime)
-	set(humanoid, "Fan", false)
+	set(humanoid, "Fan", 0)
 end
 
 local function finishReload(frame: Frame, stats: Stats)
 	local humanoid = frame.Humanoid
-	local magName, reserveName = "Mag" .. stats.Slot, "Res" .. stats.Slot
-	local missing = stats.Mag - number(humanoid, magName, 0)
-	if stats.InfiniteReserve or frame.Player:GetAttribute("FreeAmmo") == true then
-		set(humanoid, magName, stats.Mag)
-	else
-		local reserve = number(humanoid, reserveName, 0)
-		local taken = math.min(missing, reserve)
-		set(humanoid, magName, stats.Mag - missing + taken)
-		set(humanoid, reserveName, reserve - taken)
-	end
+	set(humanoid, "Mag" .. stats.Slot, stats.Mag)
 	set(humanoid, "ReloadEnd", 0)
 end
 
 -- El retroceso solo te mueve en el aire: en el suelo sería molesto.
 local function recoil(frame: Frame, stats: Stats)
-	if not frame.Airborne or frame.AtHelm then
+	if not frame.Airborne or frame.AtHelm or frame.Caught then
 		return
 	end
 	local delta = -frame.Look * stats.SelfPush
@@ -155,7 +147,7 @@ local function swing(frame: Frame, stats: Stats)
 	-- Estocada: fuerte si avanzas, suave si estás quieto (para no tirarte del barco).
 	local moving = frame.Move.Magnitude > 0.1
 	local look = flat(frame.Look)
-	if look.Magnitude > 0.05 and not frame.Swimming then
+	if look.Magnitude > 0.05 and not frame.Swimming and not frame.Caught then
 		local strength = step.Lunge * (if moving then 1 else 0.3)
 		MovementSim.burst(frame, look.Unit * strength, 0.11)
 		if frame.Airborne and frame.Root.AssemblyLinearVelocity.Y < 12 then
@@ -176,14 +168,66 @@ end
 
 local ALT: { [string]: (Frame, Stats) -> () } = {}
 
+-- Ráfaga: suelta de corrido las balas que diga el arma (o todas las que queden).
 function ALT.Fan(frame, stats)
-	if number(frame.Humanoid, "Mag" .. stats.Slot, 0) > 0 then
-		set(frame.Humanoid, "Fan", true)
+	local mag = number(frame.Humanoid, "Mag" .. stats.Slot, 0)
+	if mag > 0 then
+		altUsed(frame, stats)
+		set(frame.Humanoid, "Fan", math.min(mag, stats.Alt.Count or mag))
 		set(frame.Humanoid, "ReloadEnd", 0)
 	else
 		startReload(frame, stats, 0)
 	end
 end
+
+-- Tiro perforante: gasta una bala.
+function ALT.Pierce(frame, stats)
+	local humanoid = frame.Humanoid
+	local magName = "Mag" .. stats.Slot
+	local mag = number(humanoid, magName, 0)
+	if mag <= 0 then
+		startReload(frame, stats, 0)
+		return
+	end
+	altUsed(frame, stats)
+	set(humanoid, magName, mag - 1)
+	set(humanoid, "ReloadEnd", 0)
+	set(humanoid, "NextFire", frame.Now + stats.FireDelay)
+	register(frame, stats, WeaponSim.Kind.Alt, 0)
+	recoil(frame, stats)
+	if mag - 1 <= 0 then
+		startReload(frame, stats, 0.15)
+	end
+end
+
+-- Culatazo: un empujón hacia delante con el arma por delante.
+function ALT.Bash(frame, stats)
+	if frame.AtHelm then
+		return
+	end
+	altUsed(frame, stats)
+	set(frame.Humanoid, "NextFire", frame.Now + 0.3)
+	register(frame, stats, WeaponSim.Kind.Alt, 0)
+	local look = flat(frame.Look)
+	if look.Magnitude > 0.05 and not frame.Swimming then
+		MovementSim.burst(frame, look.Unit * stats.Alt.Speed, 0.12)
+	end
+end
+
+-- Tajo que sale volando. En el aire te sostiene un instante mientras lo lanzas.
+function ALT.Wave(frame, stats)
+	altUsed(frame, stats)
+	set(frame.Humanoid, "NextFire", frame.Now + 0.42)
+	set(frame.Humanoid, "Combo", 0)
+	register(frame, stats, WeaponSim.Kind.Alt, 0)
+	local velocity = frame.Root.AssemblyLinearVelocity
+	if frame.Airborne and velocity.Y < 18 and not frame.Caught then
+		frame.Root.AssemblyLinearVelocity = Vector3.new(velocity.X, 18, velocity.Z)
+	end
+end
+
+-- El Fénix se lanza igual que la luna; que además vuelva es cosa de quien lo dibuja y de Combat.
+ALT.Phoenix = ALT.Wave
 
 function ALT.Blast(frame, stats)
 	local humanoid = frame.Humanoid
@@ -198,7 +242,7 @@ function ALT.Blast(frame, stats)
 	set(humanoid, "ReloadEnd", 0)
 	set(humanoid, "NextFire", frame.Now + stats.FireDelay)
 	register(frame, stats, WeaponSim.Kind.Alt, shells)
-	if not frame.AtHelm then
+	if not frame.AtHelm and not frame.Caught then
 		-- Sales disparado en sentido contrario al disparo.
 		local power = stats.Alt.Speed * (if shells >= 2 then 1 else 0.7)
 		local relative = frame.Root.AssemblyLinearVelocity - frame.Platform
@@ -327,7 +371,7 @@ local function slamStep(frame: Frame)
 		set(root, "Slam", 0)
 		set(root, "Boost", 0)
 		if not frame.Swimming then
-			local stats = WeaponStats.resolve("ancla", WeaponSim.item(frame.Player, 6))
+			local stats = WeaponStats.resolve("ancla", WeaponSim.item(frame.Player, WeaponStats.slotOf("ancla")))
 			register(frame, stats, WeaponSim.Kind.Impact, 0)
 		end
 	elseif elapsed > 4 then
@@ -348,7 +392,7 @@ function WeaponSim.step(frame: Frame, _dt: number)
 		set(humanoid, "Slot", slot)
 		set(humanoid, "EquipAt", now + stats.EquipTime)
 		set(humanoid, "ReloadEnd", 0)
-		set(humanoid, "Fan", false)
+		set(humanoid, "Fan", 0)
 		set(humanoid, "SpinUntil", 0)
 		set(humanoid, "Combo", 0)
 	end
@@ -363,6 +407,15 @@ function WeaponSim.step(frame: Frame, _dt: number)
 	if reloadEnd > 0 and now >= reloadEnd then
 		finishReload(frame, stats)
 		reloadEnd = 0
+	end
+
+	-- Comiendo o bebiendo: tener el botón apretado no hace nada, pero volver a apretarlo es soltarlo todo y atacar.
+	if now < number(humanoid, "SipUntil", 0) then
+		set(humanoid, "Fan", 0) -- lo que quedara de una ráfaga se pierde: si no, saldría sola al acabar
+		if bit32.btest(frame.Held, Bits.Menu) or not bit32.btest(frame.Pressed, Bits.Fire + Bits.Alt) then
+			return
+		end
+		set(humanoid, "SipUntil", 0)
 	end
 
 	if now < number(humanoid, "EquipAt", 0) or bit32.btest(frame.Held, Bits.Menu) then
@@ -381,23 +434,27 @@ function WeaponSim.step(frame: Frame, _dt: number)
 		return
 	end
 
-	-- Abanico en marcha: suelta el resto del tambor.
-	if humanoid:GetAttribute("Fan") == true then
-		local mag = number(humanoid, "Mag" .. slot, 0)
-		if mag <= 0 then
-			set(humanoid, "Fan", false)
-			startReload(frame, stats, 0.2)
-		elseif now >= number(humanoid, "NextFire", 0) then
-			set(humanoid, "Mag" .. slot, mag - 1)
-			set(humanoid, "NextFire", now + stats.Alt.Cooldown)
+	-- Ráfaga en marcha: suelta las balas que faltan.
+	local burst = number(humanoid, "Fan", 0)
+	if burst > 0 then
+		if now >= number(humanoid, "NextFire", 0) then
+			local mag = number(humanoid, "Mag" .. slot, 0) - 1
+			burst = if mag <= 0 then 0 else burst - 1
+			set(humanoid, "Mag" .. slot, math.max(mag, 0))
+			set(humanoid, "Fan", burst)
+			set(humanoid, "NextFire", now + (if burst > 0 then stats.Alt.Tick or 0.07 else stats.FireDelay))
 			register(frame, stats, WeaponSim.Kind.Alt, 0)
 			recoil(frame, stats)
+			if mag <= 0 then
+				startReload(frame, stats, 0.2)
+			end
 		end
 		return
 	end
 
 	local ready = now >= number(humanoid, "NextFire", 0)
-	if bit32.btest(frame.Pressed, Bits.Alt) and altReady(frame, stats) and (ready or not melee) then
+	local stuck = frame.Caught and LEAPS[stats.Alt.Kind] == true
+	if bit32.btest(frame.Pressed, Bits.Alt) and altReady(frame, stats) and (ready or not melee) and not stuck then
 		ALT[stats.Alt.Kind](frame, stats)
 		return
 	end

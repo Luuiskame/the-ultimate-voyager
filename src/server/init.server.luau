@@ -10,14 +10,18 @@ require(ReplicatedStorage.Shared.Net) -- crea los RemoteEvents antes de que entr
 local Services = script.Services
 local Boat = require(Services.Boat)
 local BoatDefenses = require(Services.BoatDefenses)
+local Champions = require(Services.Champions)
 local Combat = require(Services.Combat)
 local CrewPoses = require(Services.CrewPoses)
 local Crews = require(Services.Crews)
 local Dev = require(Services.Dev)
+local Gifts = require(Services.Gifts)
 local Health = require(Services.Health)
 local Items = require(Services.Items)
+local Logbook = require(Services.Logbook)
 local Loot = require(Services.Loot)
 local LobbyShop = require(Services.LobbyShop)
+local Lockers = require(Services.Lockers)
 local Monsters = require(Services.Monsters)
 local Practice = require(Services.Practice)
 local Profiles = require(Services.Profiles)
@@ -37,11 +41,14 @@ BoatDefenses.start()
 Items.start()
 Loot.start()
 Shop.start()
-Spawner.start()
 Trophies.start()
+Champions.start()
 LobbyShop.start()
+Gifts.start()
+Lockers.start()
 Travel.start()
 Voyage.start()
+Logbook.start()
 CrewPoses.start()
 Dev.start()
 
@@ -53,6 +60,7 @@ local function join(player: Player)
 	end
 	seen[player] = true
 	Profiles.setup(player)
+	Logbook.join(player)
 	if Travel.Role == "Voyage" then
 		Voyage.arrive(player)
 	else
@@ -75,4 +83,4 @@ Players.PlayerAdded:Connect(join)
 for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
 end
-World.start(role)
+World.start(role, Travel.StartAt)

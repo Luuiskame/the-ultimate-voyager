@@ -27,28 +27,48 @@ for _, module in
 		View.Mates,
 		View.Rigs,
 		View.BodyView,
+		View.SwimView,
 		View.MonsterView,
+		View.RingView,
+		View.SipView,
 		View.WeaponView,
 		View.CrownView,
+		View.RankView,
+		View.AuraView,
+		View.NameView,
+		View.NpcView,
 		View.DropView,
 		View.BoatView,
 		View.BossView,
 		View.WorldView,
+		View.Lanterns,
+		View.HallView,
+		View.PosterView,
+		View.ShopView,
+		View.SkyView,
 		View.FarView,
 		View.SeaView,
+		View.TrailView,
 		-- Interfaz
 		Ui.TravelUi,
 		Ui.CombatText,
 		Ui.Hud,
 		Ui.GuideUi,
 		Ui.AimUi,
+		Ui.HuntUi,
+		Ui.MateUi,
 		Ui.Notices,
 		Ui.DialogueUi,
 		Ui.CrewUi,
+		Ui.ReviveUi,
 		Ui.ShopUi,
 		Ui.LobbyShopUi,
 		Ui.BagUi,
+		Ui.GiftUi,
+		Ui.RewardUi,
 		Ui.HelpUi,
+		Ui.EndingUi,
+		Ui.CineUi,
 		Controllers.Touch,
 	}
 do
@@ -93,7 +113,8 @@ for _, kind in { Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGu
 	task.spawn(showCore, kind, false)
 end
 
--- En táctil las armas van arriba a la derecha, justo donde Roblox pone la lista de jugadores.
+-- La lista de jugadores de Roblox se queda con los toques de la esquina de arriba a la derecha aunque no se vea nada, y con el
+-- dedo ahí se gira la cámara: en táctil, fuera.
 local function playerList()
 	showCore(Enum.CoreGuiType.PlayerList, UserInputService.PreferredInput ~= Enum.PreferredInput.Touch)
 end

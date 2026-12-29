@@ -69,7 +69,7 @@ SimInput.Actions = {
 	},
 	-- Hay un menú abierto: los clics no disparan.
 	{ Name = "MenuOpenAction", Bit = 128, Type = Enum.InputActionType.Bool, Keys = {}, Scriptable = true },
-	-- Ranura de arma elegida (1-7); la dispara el cliente con teclas, rueda o toques.
+	-- Hueco del arma elegida (su Slot); lo dispara el cliente con teclas, rueda o toques.
 	{ Name = "WeaponSlotAction", Type = Enum.InputActionType.Direction1D, Keys = {}, Scriptable = true },
 } :: { ActionSpec }
 
@@ -153,7 +153,7 @@ function SimInput.weaponSlot(context: Instance): number
 	if type(value) ~= "number" or value ~= value then
 		return 0
 	end
-	return math.clamp(math.round(value), 0, 9)
+	return math.clamp(math.round(value), 0, 32)
 end
 
 return SimInput

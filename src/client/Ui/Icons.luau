@@ -74,6 +74,12 @@ local DRAWINGS: { [string]: { Shape } } = {
 		line(2.3, 8, 10.6, 4, 14.2, 4.6, 17.4),
 		line(1.6, 2, 21.4, 22, 21.4),
 	},
+	-- Olas y una flecha hacia el fondo: bucear.
+	Dive = {
+		line(2, 2.4, 5.6, 5.6, 3.6, 8.8, 5.6, 12, 3.6, 15.2, 5.6, 18.4, 3.6, 21.6, 5.6),
+		line(3.2, 12, 9, 12, 16),
+		solid(1.6, 6.2, 14.6, 17.8, 14.6, 12, 21.6),
+	},
 	Fire = {
 		arc(2, 12, 12, 6.8, 0, 360),
 		line(2.2, 12, 1.8, 12, 7),
@@ -88,6 +94,13 @@ local DRAWINGS: { [string]: { Shape } } = {
 		solid(1.6, 9.2, 1.6, 15.8, 5.2, 9.6, 9.2),
 	},
 	Heal = { box(12, 12, 6.4, 18, 1.4), box(12, 12, 18, 6.4, 1.4) },
+	-- Dos flechas que se cruzan: cambiar de arma.
+	Swap = {
+		line(2.8, 3.4, 8, 16, 8),
+		solid(1.5, 15, 3.4, 21, 8, 15, 12.6),
+		line(2.8, 20.6, 16.4, 8, 16.4),
+		solid(1.5, 9, 11.8, 3, 16.4, 9, 21),
+	},
 	Bag = {
 		loop(2.1, 6, 20.6, 6, 11, 8, 7.4, 16, 7.4, 18, 11, 18, 20.6),
 		line(2, 9.2, 7, 9.2, 4.4, 10.6, 3, 13.4, 3, 14.8, 4.4, 14.8, 7),
@@ -95,6 +108,24 @@ local DRAWINGS: { [string]: { Shape } } = {
 		line(1.8, 3.4, 13.4, 3.4, 18.6),
 		line(1.8, 20.6, 13.4, 20.6, 18.6),
 	},
+	-- Caja con su lazo: regalar armas.
+	Gift = {
+		loop(2, 4.6, 12.6, 19.4, 12.6, 19.4, 21, 4.6, 21),
+		loop(2, 3, 8.2, 21, 8.2, 21, 12.4, 3, 12.4),
+		line(2.2, 12, 8.4, 12, 20.8),
+		loop(1.9, 12, 7.8, 8, 7.2, 6.4, 5, 7.6, 2.9, 10, 3.6),
+		loop(1.9, 12, 7.8, 16, 7.2, 17.6, 5, 16.4, 2.9, 14, 3.6),
+	},
+	-- Cofre abierto: recompensas y taquilla.
+	Reward = {
+		loop(2, 3.4, 12.6, 20.6, 12.6, 20.6, 20.6, 3.4, 20.6),
+		loop(2, 4.6, 9, 6.6, 4.2, 17.4, 4.2, 19.4, 9),
+		box(12, 14.6, 4.4, 5, 1),
+		line(1.8, 8.6, 10.6, 9.6, 8.2),
+		line(1.8, 12, 10.4, 12, 7.4),
+		line(1.8, 15.4, 10.6, 14.4, 8.2),
+	},
+	Check = { line(3.4, 4, 12.8, 9.8, 18.6, 20.4, 5.8) },
 	Music = MUSIC,
 	MusicOff = { MUSIC[1], MUSIC[2], MUSIC[3], MUSIC[4], MUSIC[5], line(2.6, 3, 3, 21.5, 21.5) },
 	Help = {
@@ -253,7 +284,7 @@ function Icons.create(name: string, size: number, props: { [string]: any }?): Fr
 	end
 	Icons.set(icon, name)
 	if props and props.Parent then
-		icon.Parent = props.Parent
+		any.Parent = props.Parent
 	end
 	return icon
 end

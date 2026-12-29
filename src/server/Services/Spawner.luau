@@ -1,6 +1,5 @@
 --!strict
 -- Aparición de personajes (CharacterAutoLoads está apagado: aquí se decide cuándo y dónde).
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
@@ -15,7 +14,9 @@ Spawner.OnVoyageDeath = nil :: ((Player) -> ())?
 
 local lobbyIndex = 0
 
-local function prepare(player: Player, character: Model)
+local SHIELD = 2.5 -- segundos en los que nada daña a quien acaba de aparecer
+
+local function prepare(player: Player, character: Model, protection: number)
 	local function solid(part: Instance)
 		if part:IsA("BasePart") then
 			part.CollisionGroup = "Players"
@@ -32,8 +33,8 @@ local function prepare(player: Player, character: Model)
 	end
 
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	humanoid.MaxHealth = GameConfig.Health.Max
-	humanoid.Health = GameConfig.Health.Max
+	humanoid.MaxHealth = GameConfig.Health.Max + (player:GetAttribute("Hearts") :: number? or 0)
+	humanoid.Health = humanoid.MaxHealth
 	humanoid.BreakJointsOnDeath = false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	Profiles.equipCharacter(player, humanoid, player:GetAttribute("LastSlot") :: number? or 1)
@@ -41,13 +42,12 @@ local function prepare(player: Player, character: Model)
 	local shield = Instance.new("ForceField")
 	shield.Visible = false
 	shield.Parent = character
-	task.delay(2.5, function()
+	task.delay(protection, function()
 		shield:Destroy()
 	end)
 
 	humanoid.Died:Once(function()
 		player:SetAttribute("LastSlot", humanoid:GetAttribute("Slot"))
-		Profiles.rememberAmmo(player, humanoid)
 		if player:GetAttribute("InVoyage") then
 			if Spawner.OnVoyageDeath then
 				Spawner.OnVoyageDeath(player)
@@ -72,8 +72,13 @@ local function preload(player: Player, position: Vector3)
 	end)
 end
 
-function Spawner.at(player: Player, frame: CFrame)
-	preload(player, frame.Position)
+-- `where`: el sitio, o quien lo diga. Cargar un personaje puede tardar un par de segundos y el barco no espera: se pregunta otra vez
+-- cuando ya está.
+function Spawner.at(player: Player, where: CFrame | () -> CFrame, protection: number?)
+	local function place(): CFrame
+		return if typeof(where) == "CFrame" then where else where()
+	end
+	preload(player, place().Position)
 	if not player.Parent then
 		return
 	end
@@ -82,7 +87,8 @@ function Spawner.at(player: Player, frame: CFrame)
 	if not character then
 		return
 	end
-	prepare(player, character)
+	prepare(player, character, protection or SHIELD)
+	local frame = place()
 	character:PivotTo(frame + Vector3.new(0, 4, 0))
 	Net.event("LookAt"):FireClient(player, frame.LookVector)
 end
@@ -105,17 +111,14 @@ function Spawner.move(player: Player, frame: CFrame)
 		Spawner.at(player, frame)
 		return
 	end
-	for _, name in { "Slam", "GrapUntil", "BurstUntil", "DashUntil", "Boost" } do
+	for _, name in { "Slam", "GrapUntil", "BurstUntil", "DashUntil", "WebUntil", "PullUntil", "HaulUntil", "Boost" } do
 		root:SetAttribute(name, 0)
 	end
 	root:SetAttribute("SlideOn", false)
+	root:SetAttribute("Vault", Vector3.zero)
 	root.AssemblyLinearVelocity = Vector3.zero
 	character:PivotTo(frame + Vector3.new(0, 4, 0))
 	Net.event("LookAt"):FireClient(player, frame.LookVector)
-end
-
-function Spawner.start()
-	Players.PlayerRemoving:Connect(Profiles.remove)
 end
 
 return Spawner

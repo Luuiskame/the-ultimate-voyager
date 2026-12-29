@@ -92,7 +92,7 @@ function Kit.palm(parent: Instance, base: Vector3, rng: Random, scale: number?):
 	for index = 0, 7 do
 		local low = index % 3 == 2
 		local tone = if low then green:Lerp(C.Leaf, 0.55) else green
-		local options = { Material = M.LeafyGrass, CanCollide = false, CastShadow = not low } :: Build.Options
+		local options = { Material = M.Grass, CanCollide = false, CastShadow = not low } :: Build.Options
 		local stem = cf * A(0, index / 8 * TAU, 0) * A(if low then -0.45 else 0.24, 0, 0)
 		Build.part(model, Vector3.new(3.8, 0.5, 7.4) * s, stem * CFrame.new(0, 0, -3.7 * s), tone, options)
 		local bend = stem * CFrame.new(0, 0, -7 * s) * A(-0.62, 0, 0)
@@ -108,20 +108,19 @@ end
 function Kit.tree(parent: Instance, base: Vector3, rng: Random, scale: number?): Model
 	local s = scale or rng:NextNumber(0.85, 1.4)
 	local model = Build.model(parent, "Arbol")
-	local greens = { rgb(58, 104, 65), rgb(72, 118, 70), rgb(53, 96, 72) }
+	local greens = { rgb(62, 118, 72), rgb(76, 130, 76), rgb(54, 104, 72) }
 	local trunk = CFrame.new(base - UP * 3) * A(0, rng:NextNumber(0, TAU), 0) * A(rng:NextNumber(-0.05, 0.05), 0, 0)
 	Build.post(model, 2.6 * s, 41 * s, trunk, rgb(90, 74, 64), TIMBER)
 	local crown = trunk * CFrame.new(0, 42 * s, 0)
-	for index, leaf in
-		{
-			{ At = Vector3.new(0, 0, 0), Size = Vector3.new(25, 14, 23) },
-			{ At = Vector3.new(9, -6, 5), Size = Vector3.new(18, 10, 17) },
-			{ At = Vector3.new(-9, -4, -6), Size = Vector3.new(17, 11, 19) },
-		}
-	do
+	local crowns: { { At: Vector3, Size: Vector3 } } = {
+		{ At = Vector3.new(0, 0, 0), Size = Vector3.new(25, 14, 23) },
+		{ At = Vector3.new(9, -6, 5), Size = Vector3.new(18, 10, 17) },
+		{ At = Vector3.new(-9, -4, -6), Size = Vector3.new(17, 11, 19) },
+	}
+	for index, leaf in crowns do
 		local turn = A(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, TAU), rng:NextNumber(-0.25, 0.25))
 		Build.part(model, leaf.Size * s, crown * CFrame.new(leaf.At * s) * turn, pick(greens, rng), {
-			Material = M.LeafyGrass,
+			Material = M.Grass,
 			CanCollide = false,
 			CastShadow = index == 1,
 		})
@@ -157,7 +156,7 @@ function Kit.bush(parent: Instance, base: Vector3, rng: Random)
 				Vector3.new(0.5, rng:NextNumber(5, 8), 2),
 				CFrame.new(base) * A(0, yaw + index / 4 * TAU, 0) * A(0.42, 0, 0) * CFrame.new(0, 2.4, 0),
 				green:Lerp(C.StoneDark, 0.25),
-				{ Material = M.LeafyGrass, Shape = Shape.Wedge, CanCollide = false, CastShadow = false }
+				{ Material = M.Grass, Shape = Shape.Wedge, CanCollide = false, CastShadow = false }
 			)
 		end
 		return
@@ -246,9 +245,13 @@ end
 
 -- Madera: muelles, pisos, escaleras y puentes ---------------------------------------------------------
 
+local UNDER = 14 -- hasta dónde baja el tope de debajo de los muelles: por debajo del agua, también en el del lobby, que es más alto
+
 -- Tablas largas, oscuras y separadas. `frame` = centro de la superficie; las tablas corren a lo largo de
 -- su Z. Lo que se pisa es una placa invisible justo debajo: así nada se cuela por las rendijas (ni los
--- pies, ni los rayos de los bichos). Cuesta 1 pieza cada 4 studs de ancho, más la placa.
+-- pies, ni los rayos de los bichos). Y por debajo hay un tope, también invisible: quien llega nadando se queda en el
+-- borde, donde un salto lo sube, en vez de meterse debajo y darse con las tablas. Cuesta 1 pieza cada 4 studs de ancho, más
+-- esas dos.
 local function boards(parent: Instance, frame: CFrame, width: number, length: number)
 	local count = math.max(2, math.round(width / 4))
 	local step = width / count
@@ -265,6 +268,12 @@ local function boards(parent: Instance, frame: CFrame, width: number, length: nu
 	Build.part(parent, Vector3.new(width, 0.8, length), frame * CFrame.new(0, -0.43, 0), C.Plank, {
 		Name = "Suelo",
 		Transparency = 1,
+		CastShadow = false,
+	})
+	Build.part(parent, Vector3.new(width, UNDER, length), frame * CFrame.new(0, -0.83 - UNDER / 2, 0), C.Plank, {
+		Name = "Tope",
+		Transparency = 1,
+		CanQuery = false,
 		CastShadow = false,
 	})
 end
@@ -321,13 +330,6 @@ function Kit.quay(parent: Instance, frame: CFrame, width: number, length: number
 	return model
 end
 
--- Farolito colgado de una ménsula de hierro (3 piezas). `at` = punto del poste; sale hacia -Z.
-local function lantern(parent: Instance, at: CFrame)
-	Build.part(parent, Vector3.new(0.3, 0.3, 2.6), at * CFrame.new(0, 0, -1.3), C.Iron, IRON)
-	Build.part(parent, Vector3.new(1.2, 1.9, 1.2), at * CFrame.new(0, -1.9, -2.2), CANDLE, GLOW)
-	Build.part(parent, Vector3.new(1.7, 0.5, 1.7), at * CFrame.new(0, -0.8, -2.2), C.Iron, IRON)
-end
-
 -- Cartel con marco de madera colgado de dos cuerdas (4 piezas). `hook` = de dónde cuelga; se lee desde -Z.
 -- Devuelve el texto y el panel, por si hace falta escribir también por detrás.
 function Kit.hangingSign(
@@ -354,74 +356,6 @@ function Kit.hangingSign(
 		CastShadow = false,
 	})
 	return Build.label(panel, Enum.NormalId.Front, text, C.White), panel
-end
-
--- Muelle techado, 6 personajes de alto: postes finos, techo azul grisáceo a dos aguas, farolitos y
--- enredaderas. `floor` = centro del piso; la fachada mira a +Z (unas 55 piezas).
-function Kit.pavilion(parent: Instance, floor: CFrame, width: number, depth: number): Model
-	local model = Build.model(parent, "Pabellon")
-	local tall, rise, bays = 22, 8.5, 5
-	boards(model, floor * A(0, QUARTER, 0), depth, width)
-	for index = 0, bays do
-		local x = (index / bays - 0.5) * (width - 8)
-		Build.part(model, Vector3.new(1.4, 1.2, depth), floor * CFrame.new(x, -1.4, 0), C.WoodDark, TRIM)
-		for _, side in { -1, 1 } do
-			local post = floor * CFrame.new(x, 0, side * (depth / 2 - 2))
-			Build.post(model, 1.3, tall + 28, post * CFrame.new(0, -28, 0), C.WoodDark, TIMBER)
-			if side > 0 then
-				lantern(model, post * CFrame.new(0, tall - 6, 0.6) * A(0, math.pi, 0))
-			end
-		end
-	end
-	-- Por dentro, tablas rojizas
-	Build.part(
-		model,
-		Vector3.new(width + 6, 0.8, depth + 8),
-		floor * CFrame.new(0, tall + 0.4, 0),
-		rgb(116, 78, 62),
-		PLANK
-	)
-	for _, turn in { 0, math.pi } do
-		Build.part(
-			model,
-			Vector3.new(width + 6, rise, depth / 2 + 4),
-			floor * A(0, turn, 0) * CFrame.new(0, tall + 0.8 + rise / 2, -(depth / 4 + 2)),
-			C.Roof,
-			{ Material = M.WoodPlanks, Shape = Shape.Wedge, CastShadow = true }
-		)
-	end
-	Build.part(model, Vector3.new(width + 7, 1.2, 2.6), floor * CFrame.new(0, tall + 0.6 + rise, 0), C.Iron, TIMBER)
-	-- Enredaderas del alero: dejan libre el centro, que es donde se cuelga el cartel
-	for index, x in { -0.41, -0.2, 0.27, 0.44 } do
-		local vine = floor * CFrame.new(x * width, tall, depth / 2 + 3.4)
-		for strand = 0, 1 do
-			local long = 9 - strand * 3.4 - (index % 2) * 1.6
-			Build.part(
-				model,
-				Vector3.new(1.7, long, 0.5),
-				vine * CFrame.new(strand * 1.8, -long / 2, strand * 0.2),
-				C.Leaf,
-				{ Material = M.LeafyGrass, CanCollide = false, CastShadow = false }
-			)
-		end
-	end
-	return model
-end
-
--- Piso de tablones claros con canto grueso sobre columnas oscuras. `top` = centro de la superficie;
--- `drop` = cuánto bajan las columnas (5 piezas).
-function Kit.deck(parent: Instance, top: CFrame, width: number, depth: number, drop: number): Model
-	local model = Build.model(parent, "Piso")
-	Build.part(model, Vector3.new(width, 1.8, depth), top * CFrame.new(0, -0.9, 0), C.WoodLight, PLANK)
-	if drop > 0 then
-		for _, x in { -1, 1 } do
-			for _, z in { -1, 1 } do
-				local spot = top * CFrame.new(x * (width / 2 - 1.8), -drop - 1.6, z * (depth / 2 - 1.8))
-				Build.column(model, 1.1, drop, spot, C.WoodDark, TIMBER)
-			end
-		end
-	end
-	return model
 end
 
 -- Rampa de tablones con listones para no resbalar: sube de un piso a otro (3 piezas + 1 cada 8 studs).
@@ -506,20 +440,13 @@ local function ceilingLamp(parent: Instance, at: CFrame, range: number)
 end
 
 -- Una fila de ventanas encendidas con un solo marco (1 pieza + 1 por ventana). `at` = centro, mirando a -Z.
-local function windows(parent: Instance, at: CFrame, count: number, width: number, height: number)
+local function windows(parent: Instance, at: CFrame, count: number, width: number, height: number, glass: Color3?)
 	local step = width + 1.5
 	Build.part(parent, Vector3.new(step * count + 1.2, height + 1.8, 0.7), at, FRAME, TRIM)
 	for index = 1, count do
 		local x = (index - (count + 1) / 2) * step
-		Build.part(parent, Vector3.new(width, height, 1), at * CFrame.new(x, 0, 0), AMBER, GLOW)
+		Build.part(parent, Vector3.new(width, height, 1), at * CFrame.new(x, 0, 0), glass or AMBER, GLOW)
 	end
-end
-
--- Chimenea alta con humo oscuro (2 piezas). `roof` = punto del tejado.
-local function chimney(parent: Instance, roof: CFrame, tall: number)
-	Build.part(parent, Vector3.new(5, tall, 5), roof * CFrame.new(0, tall / 2, 0), C.Cream, WALL)
-	local cap = Build.part(parent, Vector3.new(6.6, 1.6, 6.6), roof * CFrame.new(0, tall, 0), C.StoneDark, STONE)
-	Kit.smoke(cap, 3, rgb(70, 68, 76))
 end
 
 -- Humo que sale por arriba de una pieza.
@@ -532,183 +459,6 @@ function Kit.smoke(part: BasePart, size: number, color: Color3)
 	puff.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
 	puff.SpreadAngle = Vector2.new(9, 9)
 	puff.Parent = part
-end
-
-export type HouseOptions = { Wall: Color3?, Accent: Color3?, Floors: number?, Width: number?, Depth: number? }
-
-local LOWER, UPPER = 16, 14 -- alto de cada piso
-
--- Lo que comparten todas las casas: zócalo, entramado oscuro, piso alto con ventanas, techo casi plano con
--- vuelo, chimenea con humo y hiedra (unas 20 piezas con dos pisos). Devuelve la altura del tejado.
-local function frame(model: Model, base: CFrame, w: number, d: number, floors: number, wall: Color3): number
-	local walls = 1 + LOWER + (if floors > 1 then UPPER else 0)
-	Build.part(model, Vector3.new(w + 3, 5, d + 3), base * CFrame.new(0, -1.5, 0), C.StoneDark, STONE)
-	for _, x in { -1, 1 } do
-		for _, z in { -1, 1 } do
-			Build.post(model, 1.7, walls, base * CFrame.new(x * (w / 2 - 0.4), 0, z * (d / 2 - 0.4)), C.WoodDark, TRIM)
-		end
-	end
-	if floors > 1 then
-		Build.part(
-			model,
-			Vector3.new(w + 0.6, UPPER, d + 0.6),
-			base * CFrame.new(0, 1 + LOWER + UPPER / 2, 0),
-			wall:Lerp(C.White, 0.12),
-			WALL
-		)
-		-- Cornisa entre pisos, con un vuelo que da sombra a la entrada
-		Build.part(
-			model,
-			Vector3.new(w + 2.4, 1.1, d + 6),
-			base * CFrame.new(0, 1 + LOWER, -1.8),
-			C.WoodDark,
-			{ Material = M.WoodPlanks, CanCollide = false }
-		)
-		windows(model, base * CFrame.new(0, 1.4 + LOWER + UPPER / 2, -d / 2 - 0.5), 5, w * 0.13, 7.6)
-	end
-	Build.part(model, Vector3.new(w + 7, 1.6, d + 7), base * CFrame.new(0, walls + 0.8, 0), C.WoodDark, PLANK)
-	chimney(model, base * CFrame.new(w * 0.3, walls + 1.4, d * 0.2), 14)
-	-- Hiedra en una esquina y en la chimenea
-	local ivy = { Material = M.LeafyGrass, CanCollide = false, CastShadow = false } :: Build.Options
-	Build.part(
-		model,
-		Vector3.new(4.6, 10, 1),
-		base * CFrame.new(w / 2 - 1.6, walls - 5, -d / 2 - 0.6) * A(0, 0, 0.08),
-		C.Leaf,
-		ivy
-	)
-	Build.part(
-		model,
-		Vector3.new(1, 8, 7),
-		base * CFrame.new(w / 2 + 0.6, walls - 4, d * 0.1) * A(0.1, 0, 0),
-		C.Leaf:Lerp(C.Grass, 0.4),
-		ivy
-	)
-	return walls + 1.6
-end
-
--- Casa maciza de uno o dos pisos, para hacer bulto: no se entra. La puerta mira a -Z (20 o 27 piezas).
-function Kit.house(parent: Instance, base: CFrame, options: HouseOptions): Model
-	local model = Build.model(parent, "Casa")
-	local w, d = options.Width or 42, options.Depth or 32
-	local wall = options.Wall or C.Cream
-	frame(model, base, w, d, options.Floors or 2, wall)
-	Build.part(model, Vector3.new(w, LOWER, d), base * CFrame.new(0, 1 + LOWER / 2, 0), wall, WALL)
-	local front = -d / 2
-	Build.part(model, Vector3.new(8, 11.6, 0.8), base * CFrame.new(0, 6.6, front - 0.2), C.WoodDark, TRIM)
-	Build.part(
-		model,
-		Vector3.new(6, 10, 1.2),
-		base * CFrame.new(0, 6, front - 0.3),
-		options.Accent or C.Roof,
-		{ Material = M.WoodPlanks, CanCollide = false }
-	)
-	for _, side in { -1, 1 } do
-		windows(model, base * CFrame.new(side * w * 0.32, 8.6, front - 0.3), 1, 7, 6)
-	end
-	return model
-end
-
--- Tienda: un edificio de dos pisos con la planta baja abierta. Se entra andando, y dentro está el mostrador
--- (unas 55 piezas). Quien compra llega desde -Z. Devuelve el mostrador, el sitio de quien atiende y el centro
--- del tejado, por si lleva adorno.
-function Kit.shop(parent: Instance, base: CFrame, name: string, color: Color3): (Model, BasePart, CFrame, CFrame)
-	local model = Build.model(parent, "Tienda")
-	local w, d = 44, 34
-	local open, tall = 24, 11.5 -- hueco de la entrada
-	local wall = C.Cream:Lerp(color, 0.1)
-	local roof = frame(model, base, w, d, 2, wall)
-	local front = -d / 2
-	-- Planta baja: suelo, tres paredes y la fachada con el hueco
-	Build.part(model, Vector3.new(w - 1, 0.5, d - 1), base * CFrame.new(0, 1.05, 0), C.WoodLight, PLANK)
-	Build.part(model, Vector3.new(w, LOWER, 1.4), base * CFrame.new(0, 1 + LOWER / 2, d / 2 - 0.7), wall, WALL)
-	for _, side in { -1, 1 } do
-		Build.part(
-			model,
-			Vector3.new(1.4, LOWER, d),
-			base * CFrame.new(side * (w / 2 - 0.7), 1 + LOWER / 2, 0),
-			wall,
-			WALL
-		)
-		local pier = (w - open) / 2
-		Build.part(
-			model,
-			Vector3.new(pier, LOWER, 1.4),
-			base * CFrame.new(side * (open + pier) / 2, 1 + LOWER / 2, front + 0.7),
-			wall,
-			WALL
-		)
-		windows(model, base * CFrame.new(side * (open + pier) / 2, 8.4, front - 0.2), 1, 5.4, 6)
-	end
-	Build.part(
-		model,
-		Vector3.new(open, LOWER - tall, 1.4),
-		base * CFrame.new(0, 1 + (LOWER + tall) / 2, front + 0.7),
-		wall,
-		WALL
-	)
-	-- Letrero sobre la entrada y toldo
-	local sign = base * CFrame.new(0, 1 + (LOWER + tall) / 2 - 0.2, front - 1)
-	Build.part(model, Vector3.new(open + 9, 5.6, 0.9), sign, C.WoodDark, TRIM)
-	local board = Build.part(model, Vector3.new(open + 7.6, 4.4, 1.3), sign, color:Lerp(C.Panel, 0.45), {
-		Material = M.Wood,
-		CanCollide = false,
-		CastShadow = false,
-	})
-	Build.label(board, Enum.NormalId.Front, name, C.White)
-	Build.part(
-		model,
-		Vector3.new(open + 3, 0.5, 6),
-		base * CFrame.new(0, tall + 0.1, front - 3.4) * A(-0.3, 0, 0),
-		color,
-		{ Material = M.Fabric, CanCollide = false }
-	)
-	-- Dentro: mostrador, estantes con género y una lámpara
-	local counter = Build.part(
-		model,
-		Vector3.new(18, 2.6, 3),
-		base * CFrame.new(0, 2.6, front + 15),
-		color:Lerp(C.WoodDark, 0.35),
-		{ Name = "Mostrador", Material = M.WoodPlanks }
-	)
-	Build.part(
-		model,
-		Vector3.new(19, 0.6, 4),
-		base * CFrame.new(0, 4.2, front + 15),
-		C.WoodLight,
-		{ Material = M.WoodPlanks, CastShadow = false }
-	)
-	for level = 0, 1 do
-		Build.part(
-			model,
-			Vector3.new(30, 0.6, 3),
-			base * CFrame.new(0, 6 + level * 4.6, d / 2 - 2.8),
-			C.WoodDark,
-			{ Material = M.WoodPlanks, CastShadow = false }
-		)
-		for index = 0, 2 do
-			local tone = if (index + level) % 2 == 0 then color else C.Rope
-			Build.part(
-				model,
-				Vector3.new(3.4 + index % 2, 2.6 - index * 0.3, 2),
-				base * CFrame.new((index - 1) * 9.4 + level * 2, 7.6 - index * 0.15 + level * 4.6, d / 2 - 2.8),
-				tone,
-				{ Material = M.Wood, CanCollide = false, CastShadow = false }
-			)
-		end
-	end
-	ceilingLamp(model, base * CFrame.new(0, LOWER + 1, front + 11), 36)
-	-- Remates de las vigas bajo el alero
-	for index = 0, 5 do
-		Build.part(
-			model,
-			Vector3.new(1.3, 1.3, 1.8),
-			base * CFrame.new((index / 5 - 0.5) * (w - 4), roof - 2.6, front - 1),
-			C.WoodDark,
-			{ Material = M.Wood, CanCollide = false, CastShadow = false }
-		)
-	end
-	return model, counter, base * CFrame.new(0, 1.3, front + 19.5), base * CFrame.new(-3, roof, 0)
 end
 
 -- Adorno gigante para el tejado de una tienda: se sabe qué vende desde el otro lado del canal (4 a 7
@@ -734,9 +484,9 @@ local EMBLEMS: { [string]: (Model, CFrame, Color3) -> () } = {
 		end
 	end,
 	-- Corazón de bloques
-	enfermeria = function(model, at, color)
-		local soft = { Material = M.Fabric, CanCollide = false, CastShadow = true } :: Build.Options
-		local red = color:Lerp(C.Red, 0.7)
+	enfermeria = function(model, at)
+		local soft = { Material = M.SmoothPlastic, CanCollide = false, CastShadow = true } :: Build.Options
+		local red = C.Red
 		for _, side in { -1, 1 } do
 			Build.part(model, Vector3.new(5.4, 3, 3.6), at * CFrame.new(side * 4.2, 14.4, 0), red, soft)
 		end
@@ -801,25 +551,6 @@ function Kit.emblem(parent: Instance, roof: CFrame, kind: string, color: Color3)
 	end
 end
 
--- Cartel colgado de un brazo de hierro, perpendicular a la fachada: se lee viniendo por la calle (4 piezas).
--- `corner` = punto de la pared, mirando hacia fuera (-Z).
-function Kit.bracketSign(parent: Instance, corner: CFrame, text: string, color: Color3)
-	Build.part(parent, Vector3.new(0.5, 0.5, 10), corner * CFrame.new(0, 0, -5), C.Iron, IRON)
-	Build.part(parent, Vector3.new(0.4, 0.4, 5), corner * CFrame.new(0, -1.7, -1.9) * A(0.75, 0, 0), C.Iron, IRON)
-	local middle = corner * CFrame.new(0, -3.6, -5.6)
-	Build.part(parent, Vector3.new(0.7, 5.6, 8), middle, C.Maroon, TRIM)
-	local panel = Build.part(parent, Vector3.new(1, 4.4, 6.8), middle, color:Lerp(C.Panel, 0.3), {
-		CanCollide = false,
-		CastShadow = false,
-	})
-	for _, face in { Enum.NormalId.Left, Enum.NormalId.Right } do
-		-- Una franja baja: así el texto no parte la palabra en dos líneas.
-		local label = Build.label(panel, face, text, C.White)
-		label.AnchorPoint, label.Position = Vector2.new(0, 0.5), UDim2.fromScale(0, 0.5)
-		label.Size = UDim2.fromScale(1, 0.36)
-	end
-end
-
 -- Altura entre pisos de las casas en las que se entra. Los bloques de relieve usan la misma, para que el
 -- piso alto, el tejado y las cimas queden al mismo nivel.
 Kit.STOREY = 14
@@ -833,7 +564,7 @@ export type Cabin = {
 
 -- Casa en la que se entra a buscar botín. La puerta mira a -Z. Con dos pisos se sube por una rampa de dentro,
 -- y arriba hay otra puerta detrás, a un piso del suelo, para enganchar un puente (17 o 31 piezas).
-function Kit.cabin(parent: Instance, base: CFrame, floors: number, wall: Color3?): Cabin
+function Kit.cabin(parent: Instance, base: CFrame, floors: number, wall: Color3?, glass: Color3?): Cabin
 	local model = Build.model(parent, "Cabana")
 	local w, d, thick = 38, 30, 1.4
 	local storey = Kit.STOREY
@@ -880,7 +611,7 @@ function Kit.cabin(parent: Instance, base: CFrame, floors: number, wall: Color3?
 	sides(1)
 	Build.part(model, Vector3.new(w, tall, thick), base * CFrame.new(0, 1 + tall / 2, (d - thick) / 2), tone, WALL)
 	for _, side in { -1, 1 } do
-		windows(model, base * CFrame.new(side * 12.4, 7.2, -d / 2 - 0.1), 1, 5.4, 5)
+		windows(model, base * CFrame.new(side * 12.4, 7.2, -d / 2 - 0.1), 1, 5.4, 5, glass)
 	end
 	local loot = {
 		(base * CFrame.new(11, 1.2, 7)).Position,
@@ -928,7 +659,7 @@ function Kit.cabin(parent: Instance, base: CFrame, floors: number, wall: Color3?
 		sides(storey)
 		local door = 8
 		doorway(base * CFrame.new(0, storey, (d - thick) / 2), w, 9, door)
-		windows(model, base * CFrame.new(0, storey + 6.4, -d / 2 - 0.1), 3, 6, 5.4)
+		windows(model, base * CFrame.new(0, storey + 6.4, -d / 2 - 0.1), 3, 6, 5.4, glass)
 		table.insert(loot, (base * CFrame.new(12, storey, -8)).Position)
 		table.insert(loot, (base * CFrame.new(1, storey, -8)).Position)
 		exit = (base * CFrame.new(door, storey, d / 2)).Position
@@ -962,53 +693,57 @@ function Kit.cabin(parent: Instance, base: CFrame, floors: number, wall: Color3?
 	}
 end
 
--- Farola de 4 personajes de alto: poste negro y linterna cálida arriba (5 piezas). Devuelve su punta.
-function Kit.lamp(parent: Instance, base: Vector3): Vector3
-	local cf = CFrame.new(base)
-	Build.post(parent, 1.9, 3, cf * CFrame.new(0, -0.6, 0), C.Iron, { Material = M.Metal })
-	Build.post(parent, 0.9, 15, cf * CFrame.new(0, -0.6, 0), C.Iron, { Material = M.Metal })
-	Build.part(parent, Vector3.new(2.6, 0.6, 2.6), cf * CFrame.new(0, 14.4, 0), C.Iron, IRON)
-	Build.part(parent, Vector3.new(2.2, 3.2, 2.2), cf * CFrame.new(0, 16.2, 0), CANDLE, GLOW)
-	Build.part(parent, Vector3.new(3.2, 0.8, 3.2), cf * CFrame.new(0, 18.2, 0), C.Iron, IRON)
-	Build.part(parent, Vector3.new(1.3, 1.2, 1.3), cf * CFrame.new(0, 19.1, 0), C.Iron, IRON)
-	return base + UP * 19.4
-end
-
--- Tablón gigante granate con bombillas: 8 personajes de alto. Se lee desde -Z (unas 20 piezas).
-function Kit.board(parent: Instance, base: CFrame, width: number, height: number): TextLabel
+-- Tablón granate con bombillas (unas 20 piezas). Se lee desde -Z. `lift` = del suelo al papel. Devuelve el papel, para
+-- escribir en él, y, con `header`, también la placa de encima, para el título.
+function Kit.board(
+	parent: Instance,
+	base: CFrame,
+	width: number,
+	height: number,
+	lift: number,
+	header: boolean?
+): (Part, Part?)
 	local model = Build.model(parent, "Tablon")
-	local lift = 8
+	local edge = math.clamp(height * 0.13, 2, 3.2) -- marco
+	local crest = if header then 6 else 0
+	local size = Vector3.new(width + edge * 2, height + edge * 2 + crest, 1.6)
+	local middle = base * CFrame.new(0, lift - edge + size.Y / 2, 0)
 	for _, side in { -1, 1 } do
-		local post = base * CFrame.new(side * (width / 2 + 1), -1, 1.4)
-		Build.post(model, 2.4, lift + height + 6, post, C.Maroon, TIMBER)
-		Build.post(model, 3.2, 3, post * CFrame.new(0, lift + height + 6, 0), C.Rust, { Material = M.CorrodedMetal })
+		local post = base * CFrame.new(side * (width / 2 + edge * 0.3), -1, 1.4)
+		local tall = lift - edge + size.Y + 2
+		Build.post(model, 2.4, tall, post, C.Maroon, TIMBER)
+		Build.post(model, 3.2, 1.6, post * CFrame.new(0, tall, 0), C.Rust, { Material = M.CorrodedMetal })
 	end
-	local middle = base * CFrame.new(0, lift + height / 2, 0)
-	Build.part(model, Vector3.new(width + 7, height + 7, 1.6), middle, C.Maroon, TIMBER)
+	Build.part(model, size, middle, C.Maroon, TIMBER)
 	local function bulb(x: number, y: number)
 		Build.part(
 			model,
-			Vector3.new(1.5, 1.5, 0.8),
+			Vector3.new(edge * 0.43, edge * 0.43, 0.8),
 			middle * CFrame.new(x, y, -1) * A(0, 0, math.pi / 4),
 			rgb(212, 108, 62),
 			GLOW
 		)
 	end
-	for index = 0, 4 do
-		for _, side in { -1, 1 } do
-			bulb((index / 4 - 0.5) * (width + 3.6), side * (height / 2 + 1.8))
+	for _, side in { -1, 1 } do
+		for index = 0, 4 do
+			bulb((index / 4 - 0.5) * (size.X - edge), side * (size.Y - edge) / 2)
+		end
+		for index = 1, 2 do
+			bulb(side * (size.X - edge) / 2, (index / 3 - 0.5) * (size.Y - edge))
 		end
 	end
-	for index = 1, 2 do
-		for _, side in { -1, 1 } do
-			bulb(side * (width / 2 + 1.8), (index / 3 - 0.5) * (height + 3.6))
-		end
-	end
-	local panel = Build.part(model, Vector3.new(width, height, 0.6), middle * CFrame.new(0, 0, -0.9), C.White, {
-		CanCollide = false,
-		CastShadow = false,
-	})
-	return Build.label(panel, Enum.NormalId.Front, "", C.Panel)
+	local flat = { CanCollide = false, CastShadow = false } :: Build.Options
+	local paper = base * CFrame.new(0, lift + height / 2, -0.9)
+	local plate = if header
+		then Build.part(
+			model,
+			Vector3.new(width * 0.72, crest - 0.4, 0.6),
+			paper * CFrame.new(0, (height + crest) / 2, 0),
+			C.Panel,
+			flat
+		)
+		else nil
+	return Build.part(model, Vector3.new(width, height, 0.6), paper, C.White, flat), plate
 end
 
 -- Letrero de madera a la altura de la vista, con marco (3 piezas).
@@ -1032,103 +767,20 @@ function Kit.arch(parent: Instance, base: CFrame, width: number, front: string, 
 	Build.label(panel, Enum.NormalId.Back, back, C.White)
 end
 
--- Cuerda con banderines grandes entre dos puntos (1 pieza + 1 cada 9 studs).
-function Kit.flags(parent: Instance, from: Vector3, to: Vector3)
-	Build.beam(parent, from, to, 0.3, 0.3, C.Rope, SOFT)
-	local along = (to - from).Unit
-	local count = math.max(2, math.floor((to - from).Magnitude / 9))
-	for index = 1, count do
-		local spot = from:Lerp(to, (index - 0.5) / count) - UP * 1.9
-		Build.part(
-			parent,
-			Vector3.new(0.3, 3.8, 4),
-			CFrame.lookAlong(spot, along) * A(math.pi, 0, 0),
-			Build.Festive[(index - 1) % #Build.Festive + 1],
-			{ Material = M.Fabric, CanCollide = false, Shape = Shape.Wedge, CastShadow = false }
-		)
-	end
-end
-
-function Kit.post(parent: Instance, base: Vector3, height: number): Vector3
-	Build.post(parent, 1.3, height + 2, CFrame.new(base - UP * 2), C.WoodDark, TIMBER)
-	return base + UP * (height - 0.6)
-end
-
--- Puesto con toldo a rayas, de adorno (14 piezas). Se atiende hacia -Z. Devuelve el sitio de quien atiende.
-function Kit.stall(parent: Instance, base: CFrame, name: string, color: Color3): CFrame
-	local model = Build.model(parent, "Puesto")
-	local w, d, tall = 30, 20, 18
-	Build.part(model, Vector3.new(w, 1.4, d), base * CFrame.new(0, 0.2, 0), C.WoodLight, PLANK)
-	Build.part(
-		model,
-		Vector3.new(w - 2, tall, 1.2),
-		base * CFrame.new(0, tall / 2, d / 2 - 1),
-		C.Cream:Lerp(color, 0.2),
-		PLANK
-	)
-	for _, x in { -1, 1 } do
-		Build.post(model, 1.4, tall, base * CFrame.new(x * (w / 2 - 1), 0, -d / 2 + 1), C.WoodDark, TIMBER)
-	end
-	Build.part(model, Vector3.new(w - 6, 3.8, 3), base * CFrame.new(0, 2.4, -d / 2 + 4.5), color, PLANK)
-	Build.part(
-		model,
-		Vector3.new(w - 5, 0.7, 4),
-		base * CFrame.new(0, 4.6, -d / 2 + 4.5),
-		C.WoodLight,
-		{ Material = M.WoodPlanks, CastShadow = false }
-	)
-	local stripes = 5
-	for index = 0, stripes - 1 do
-		Build.part(
-			model,
-			Vector3.new((w + 3) / stripes, 0.8, d + 5),
-			base * CFrame.new((index - (stripes - 1) / 2) * (w + 3) / stripes, tall + 1, -1.2) * A(-0.12, 0, 0),
-			if index % 2 == 0 then color else C.Cream,
-			{ Material = M.Fabric, CanCollide = false, CastShadow = true }
-		)
-	end
-	local sign =
-		Build.part(model, Vector3.new(w - 2, 6.4, 1), base * CFrame.new(0, tall + 5.6, -d / 2 + 1), C.WoodDark, TRIM)
-	Build.label(sign, Enum.NormalId.Front, name, C.White)
-	return base * CFrame.new(0, 0.9, 1)
-end
-
--- Personajito genérico con proporciones de Roblox (9 piezas). Se sustituirá por modelos con su propia
--- personalidad. Se choca con él, pero los rayos lo atraviesan: ni los bichos se le suben encima ni tapa
--- los disparos.
-function Kit.npc(parent: Instance, base: CFrame, name: string, shirt: Color3, hat: Color3): Model
-	local model = Build.model(parent, name)
-	local skin, cloth = rgb(206, 162, 126), { Material = M.Fabric, CanCollide = false } :: Build.Options
-	local solid = { Material = M.Fabric, CanQuery = false } :: Build.Options
-	for _, x in { -1, 1 } do
-		Build.part(model, Vector3.new(0.95, 2, 1), base * CFrame.new(x * 0.5, 1, 0), rgb(62, 66, 84), cloth)
-		Build.part(
-			model,
-			Vector3.new(0.9, 2, 0.95),
-			base * CFrame.new(x * 1.5, 2.95, -0.1) * A(0.14, 0, x * 0.1),
-			shirt:Lerp(C.White, 0.12),
-			cloth
-		)
-	end
-	local body = Build.part(model, Vector3.new(2, 2, 1), base * CFrame.new(0, 3, 0), shirt, solid)
-	body.Name = "Cuerpo"
-	model.PrimaryPart = body
-	local head = Build.part(
-		model,
-		Vector3.new(1.3, 1.25, 1.2),
-		base * CFrame.new(0, 4.65, 0),
-		skin,
-		{ Material = M.SmoothPlastic, CanQuery = false }
-	)
-	head.Name = "Cabeza"
-	local face = Instance.new("Decal")
-	face.Texture = "rbxasset://textures/face.png"
-	face.Face = Enum.NormalId.Front
-	face.Parent = head
-	Build.part(model, Vector3.new(2.3, 0.25, 2.2), base * CFrame.new(0, 5.35, 0), hat, cloth)
-	Build.part(model, Vector3.new(1.4, 0.8, 1.35), base * CFrame.new(0, 5.8, 0), hat, cloth)
-	Build.billboard(head, name, UDim2.fromOffset(130, 22), Vector3.new(0, 2.7, 0), 60)
-	return model
+-- Alguien de las islas, de pie en `base`. Aquí solo va lo que importa al servidor: dónde está, con quién se
+-- choca y su nombre. Cómo es y cómo se mueve lo pone el cliente (View/NpcModels y View/NpcView).
+-- Los rayos lo atraviesan: ni los bichos se le suben encima ni tapa los disparos.
+function Kit.npc(parent: Instance, base: CFrame, name: string): Part
+	local mark = Build.part(parent, Vector3.new(2.6, 5.2, 1.6), base * CFrame.new(0, 2.6, 0), C.White, {
+		Name = name,
+		Transparency = 1,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	mark:SetAttribute("Npc", name)
+	mark:AddTag("Npc")
+	Build.billboard(mark, name, UDim2.new(2.2, 60, 0.36, 10), Vector3.new(0, 4.9, 0), 60)
+	return mark
 end
 
 -- Barcaza amarrada, solo para verla: la silueta del barco de verdad (World/BoatModel) con pocas piezas (16).
@@ -1245,40 +897,6 @@ function Kit.mushroom(parent: Instance, base: Vector3, radius: number, color: Co
 		)
 	end
 	return model
-end
-
--- Géiser: un charco que te dispara hasta `target` (6 piezas).
-function Kit.geyser(parent: Instance, base: Vector3, target: Vector3)
-	local from = base + UP * 0.7
-	local power = Kit.powerFor(from, target)
-	for index = 0, 3 do
-		local angle = index / 4 * TAU
-		Build.part(
-			parent,
-			Vector3.new(5, 4, 4),
-			CFrame.new(base + Vector3.new(math.cos(angle) * 6.6, 0, math.sin(angle) * 6.6)) * A(0.2, -angle, 0.3),
-			C.StoneDark,
-			STONE
-		)
-	end
-	local pools = plate(parent, CFrame.new(base - UP * 0.3), 5.4, 1, rgb(120, 190, 210), {
-		Material = M.Neon,
-		Name = "Geiser",
-		CastShadow = false,
-	})
-	for _, pool in pools do
-		pool:SetAttribute("Bounce", power)
-		pool:SetAttribute("BounceDir", Kit.aim(from, power, target))
-	end
-	local steam = Instance.new("ParticleEmitter")
-	steam.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	steam.Rate, steam.Speed = 8, NumberRange.new(24, 38)
-	steam.Lifetime = NumberRange.new(0.8, 1.3)
-	steam.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 9) })
-	steam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
-	steam.EmissionDirection = Enum.NormalId.Top
-	steam.SpreadAngle = Vector2.new(8, 8)
-	steam.Parent = pools[1]
 end
 
 -- La lava quema... y del susto sales volando.
@@ -1403,30 +1021,28 @@ function Kit.gull(parent: Instance, base: CFrame, scale: number): Model
 	return model
 end
 
--- Hongo gigante de adorno: da sombra a media isla (8 piezas).
-function Kit.bigMushroom(parent: Instance, base: Vector3, scale: number, color: Color3): Model
-	local s = scale
-	local model = Build.model(parent, "HongoGigante")
-	local cloth = { Material = M.Fabric, CastShadow = true } :: Build.Options
-	Build.post(model, 10.5 * s, 52 * s, CFrame.new(base - UP * 4), C.Cream, { Material = M.Wood, CastShadow = true })
-	plate(model, CFrame.new(base + UP * 47 * s), 30 * s, 7 * s, color, cloth)
-	plate(
-		model,
-		CFrame.new(base + UP * 54 * s) * A(0, 0.4, 0),
-		21 * s,
-		6 * s,
-		color:Lerp(C.White, 0.1),
-		{ Material = M.Fabric, CanCollide = false }
-	)
+-- Telarañas ----------------------------------------------------------------------------------------
+
+local SILK = rgb(196, 200, 206)
+
+-- Telaraña: tres hilos que se cruzan y dos anillos de seis lados (15 piezas). `at` = su centro, de cara a
+-- Z. Es solo adorno: ni choca, ni para los tiros, ni estorba a la cámara. `rings` = más anillos en las grandes.
+function Kit.web(parent: Instance, at: CFrame, radius: number, rings: number?): Model
+	local model = Build.model(parent, "Telarana")
+	local thick = math.clamp(radius * 0.022, 0.22, 0.55)
+	local silk = { Material = M.SmoothPlastic, CanCollide = false, CastShadow = false } :: Build.Options
 	for index = 0, 2 do
-		local angle = index / 3 * TAU + 0.5
-		Build.part(
-			model,
-			Vector3.new(8, 1.6, 8) * s,
-			CFrame.new(base + Vector3.new(math.cos(angle) * 11, 60, math.sin(angle) * 11) * s) * A(0, angle, 0),
-			C.White,
-			SOFT
-		)
+		local thread = at * A(0, 0, index / 6 * TAU)
+		Build.part(model, Vector3.new(radius * 2, thick, thick), thread, SILK, silk)
+	end
+	local count = rings or 2
+	for ring = 1, count do
+		-- En un hexágono, cada lado mide lo mismo que del centro a la esquina.
+		local side = radius * (0.2 + 0.62 * ring / count)
+		for index = 0, 5 do
+			local middle = at * A(0, 0, index / 6 * TAU) * CFrame.new(0, side * 0.866, 0)
+			Build.part(model, Vector3.new(side, thick * 0.8, thick * 0.8), middle, SILK, silk)
+		end
 	end
 	return model
 end

@@ -5,7 +5,7 @@
 -- que caber.
 
 return table.freeze({
-	Name = "La Patita Valiente",
+	Name = "The Brave Duckling",
 
 	Hull = Vector3.new(44, 6, 130),
 	RideHeight = 1.4, -- altura del centro del casco sobre el agua
@@ -37,6 +37,19 @@ return table.freeze({
 		Vector3.new(-16, 3, 52),
 		Vector3.new(16, 3, 52),
 	},
+	-- Cañones de la batalla final: tres por banda (la izquierda primero). Los monta el último puerto, y disparan solos cuando
+	-- el Tragamares queda de costado: ahí está la gracia de llevar el timón.
+	CannonSlots = {
+		Vector3.new(-18.6, 3, -23),
+		Vector3.new(-18.6, 3, -11),
+		Vector3.new(-18.6, 3, 21),
+		Vector3.new(18.6, 3, -23),
+		Vector3.new(18.6, 3, -11),
+		Vector3.new(18.6, 3, 21),
+	},
+	-- Arc = grados a cada lado del costado. Speed = lo que corre la bala. Damage va con la vida del Tragamares (MonsterConfig):
+	-- entre los seis hacen casi la mitad del trabajo.
+	Cannon = { Range = 290, Arc = 34, Damage = 150, Reload = 3.1, Stagger = 0.14, Speed = 300 },
 
 	-- Puntos del borde que "tocan fondo": empujan el barco lejos de islas y muelles.
 	Bumpers = {
@@ -65,8 +78,17 @@ return table.freeze({
 		RowSpeed = 15, -- sin combustible: a remar
 		Accel = 30,
 		Brake = 24,
-		TurnRate = 0.6,
+		TurnRate = 0.65,
+		RudderRate = 4, -- la pala tarda 1/4 de segundo en ir del centro a un lado
 		SideGrip = 2.6,
+	},
+
+	-- La cola de timonazos (Shared/Simulation/BoatSim explica por qué existe).
+	Helmsman = {
+		Rate = 30, -- apuntes por segundo
+		Size = 9, -- cuántos se guardan
+		-- Con cuántos apuntes de retraso se obedece si va alguien más a bordo: 6 son 0,2 segundos. A solas, ninguno.
+		CrewDelay = 6,
 	},
 
 	Fuel = {

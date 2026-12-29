@@ -2,11 +2,9 @@
 -- Cuerpo y movimiento: volteretas, deslizarse, inclinarse al correr y los efectos de cada acción.
 -- Solo LEE los atributos de la simulación; nunca escribe en ellos.
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Fx = require(script.Parent.Fx)
@@ -31,16 +29,6 @@ local function feet(rig: Rig): Vector3
 	return rig.Root.Position - UP * (rig.Humanoid.HipHeight + rig.Root.Size.Y / 2 - 0.2)
 end
 
--- Velocidad respecto al barco si va encima.
-local function relativeVelocity(rig: Rig): Vector3
-	local velocity = rig.Root.AssemblyLinearVelocity
-	local _, boat = SimWorld.getBoat()
-	if boat and rig.Root:GetAttribute("OnBoat") == true then
-		velocity -= SimWorld.velocityAt(boat, rig.Root.Position)
-	end
-	return velocity
-end
-
 local on: { [string]: (Rig, number) -> () } = {}
 
 function on.JumpSeq(rig)
@@ -51,7 +39,7 @@ end
 function on.AirJumpSeq(rig, now)
 	rig.Data.FlipAt = now
 	-- Voltereta hacia donde te mueves.
-	local direction = rig.Root.CFrame:VectorToObjectSpace(flat(relativeVelocity(rig)))
+	local direction = rig.Root.CFrame:VectorToObjectSpace(flat(Rigs.velocity(rig)))
 	rig.Data.FlipAxis = if direction.Magnitude > 6
 		then Vector3.new(direction.Z, 0, -direction.X).Unit
 		else Vector3.new(-1, 0, 0)
@@ -150,7 +138,7 @@ local function step(rig: Rig, now: number, dt: number)
 			end
 		end
 	end
-	local velocity = relativeVelocity(rig)
+	local velocity = Rigs.velocity(rig)
 	local airborne = root:GetAttribute("Air") == true
 	if airborne then
 		data.Fall = velocity.Y
@@ -176,6 +164,13 @@ local function step(rig: Rig, now: number, dt: number)
 
 	local pose = A(data.Lean.Y, 0, -data.Lean.X)
 	local pivot = 0.9
+
+	-- Colgado de unos hilos (View/RingView): patalea como un títere.
+	local haul = root:GetAttribute("HaulUntil")
+	local hanging = type(haul) == "number" and haul > 0 and time() < haul
+	if hanging then
+		pose = A(0.25 + math.sin(now * 9) * 0.12, 0, math.sin(now * 13) * 0.3)
+	end
 
 	-- Dash: se tira de cabeza hacia ese lado.
 	local dashAge = now - (data.DashAt or -9)
@@ -218,6 +213,12 @@ local function step(rig: Rig, now: number, dt: number)
 			data.Dust = 0
 			Fx.emit("Dust", feet(rig), 2, nil, 1.5)
 		end
+	elseif hanging then
+		local kick = math.sin(now * 21)
+		rig.Override.RightHip = A(0.5 + kick * 0.8, 0, 0.15)
+		rig.Override.LeftHip = A(0.5 - kick * 0.8, 0, -0.15)
+		rig.Override.RightKnee = A(-0.7 + kick * 0.4, 0, 0)
+		rig.Override.LeftKnee = A(-0.7 - kick * 0.4, 0, 0)
 	elseif rig.Override.RightHip then
 		table.clear(rig.Override)
 	end

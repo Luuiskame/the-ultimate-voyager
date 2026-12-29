@@ -1,15 +1,19 @@
 --!strict
 -- Lo vistoso del barco: estela, humo, timón y hélices que giran, aguja del combustible, fuego de la
--- caldera, chimenea que se aparta cuando conduces, torretas y motor. El casco lo mueve la simulación.
+-- caldera, chimenea que se aparta cuando conduces, torretas, cañones y motor. El casco lo mueve la simulación.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SimInput = require(ReplicatedStorage.Shared.Simulation.SimInput)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
+local Input = require(script.Parent.Parent.Controllers.Input)
+local Cannons = require(script.Parent.Cannons)
 local Fx = require(script.Parent.Fx)
 local Make = require(script.Parent.Make)
 local MonsterView = require(script.Parent.MonsterView)
@@ -17,6 +21,7 @@ local MonsterView = require(script.Parent.MonsterView)
 local rgb = Color3.fromRGB
 local A = CFrame.Angles
 local METAL = { Material = Enum.Material.Metal } :: Make.Look
+local player = Players.LocalPlayer
 
 type Piece = { Part: BasePart, Offset: CFrame }
 type Turret = { Slot: CFrame, Fixed: { Piece }, Head: { Piece }, Look: Vector3, FiredAt: number, Side: number }
@@ -40,6 +45,7 @@ type View = {
 	Engine: AudioPlayer?,
 	Wake: { Holder: Part, Trails: { Trail } },
 	Turrets: { Turret },
+	Guns: Cannons.Battery?,
 	Foam: number,
 }
 
@@ -147,10 +153,12 @@ local function create(model: Model, root: BasePart): View
 	folder.Name = "Barco"
 	folder.Parent = Make.Folder
 	local tall: { BasePart } = {}
-	local tube = model:FindFirstChild("Tubo")
-	for _, part in if tube then tube:GetDescendants() else {} do
-		if part:IsA("BasePart") then
-			table.insert(tall, part)
+	for _, name in { "Tubo", "Tablones" } do
+		local group = model:FindFirstChild(name)
+		for _, part in if group then group:GetDescendants() else {} do
+			if part:IsA("BasePart") then
+				table.insert(tall, part)
+			end
 		end
 	end
 	local wheel, pivot = lift(model:FindFirstChild("Timon"), root, folder)
@@ -197,6 +205,7 @@ local function create(model: Model, root: BasePart): View
 		Engine = Audio.loop("Motor", root),
 		Wake = buildWake(folder),
 		Turrets = {},
+		Guns = nil,
 		Foam = 0,
 	}
 end
@@ -219,8 +228,9 @@ local function step(v: View, dt: number)
 	local throttle = math.abs(number(root, "Throttle"))
 	local boosting = root:GetAttribute("Boosting") == true
 
-	-- Timón
-	v.WheelAngle += (-number(root, "Steer") * 2.6 - v.WheelAngle) * (1 - math.exp(-7 * dt))
+	-- Timón: a quien lo lleva le contesta al momento, aunque el barco tarde un poco en obedecer.
+	local steer = if Input.atHelm() then SimInput.move(player).X else number(root, "Rudder")
+	v.WheelAngle += (-steer * 2.6 - v.WheelAngle) * (1 - math.exp(-9 * dt))
 	push(v.Wheel, frame * v.WheelPivot * A(0, 0, v.WheelAngle))
 
 	-- Hélices
@@ -312,8 +322,25 @@ local function step(v: View, dt: number)
 		local recoil = math.max(1 - (now - turret.FiredAt) / 0.12, 0)
 		push(turret.Head, head * CFrame.new(0, 0, recoil * 0.55))
 	end
+	if number(root, "Cannons") > 0 then
+		local guns = v.Guns or Cannons.create(v.Folder)
+		v.Guns = guns
+		Cannons.step(guns, frame, now, dt, push)
+	end
 
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Dispara un cañón: `flight` = lo que tarda su bala en llegar al bicho `id`.
+function BoatView.cannon(slot: number, id: number, flight: number)
+	if view and view.Guns then
+		Cannons.fire(view.Guns, view.Root.CFrame, slot, id, flight)
+	end
+end
+
+-- Le tocaba disparar, pero está atascado. Devuelve dónde está el cañón.
+function BoatView.jam(slot: number): Vector3?
+	return if view and view.Guns then Cannons.jam(view.Guns, view.Root.CFrame, slot) else nil
 end
 
 function BoatView.start()

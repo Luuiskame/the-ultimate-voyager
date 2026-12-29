@@ -5,13 +5,17 @@ local WeaponConfig = require(script.Parent.Config.WeaponConfig)
 
 export type Stats = WeaponConfig.WeaponDef
 
-local INTEGER_FIELDS: { [string]: boolean } = { Mag = true, Pellets = true, ReserveMax = true, ReserveStart = true }
+local INTEGER_FIELDS: { [string]: boolean } = { Mag = true, Pellets = true }
 
 local WeaponStats = {}
 local cache: { [string]: Stats } = {}
 
 function WeaponStats.idOfSlot(slot: number): string?
 	return WeaponConfig.Order[slot]
+end
+
+function WeaponStats.slotOf(id: string): number
+	return WeaponConfig.Weapons[id].Slot
 end
 
 function WeaponStats.base(id: string): Stats?
@@ -39,6 +43,11 @@ local function apply(stats: any, modifier: UpgradeConfig.Modifier)
 			stats.Alt.Damage *= factor
 			for _, step in stats.Combo do
 				step.Damage *= factor
+			end
+			for _, extra in { "Chain", "Burn", "Burst" } do
+				if stats[extra] then
+					stats[extra].Damage *= factor
+				end
 			end
 		end
 	end
@@ -86,6 +95,28 @@ function WeaponStats.resolve(id: string, item: Instance?): Stats
 	end
 	cache[key] = stats
 	return stats
+end
+
+-- Daño por segundo sin fallar y con las recargas, de cerca: las cuentas de la sección 6 del GDD.
+function WeaponStats.sustained(id: string): number
+	local def = WeaponConfig.Weapons[id]
+	if #def.Combo == 0 then
+		local cycle = (def.Mag - 1) * def.FireDelay + math.min(def.FireDelay, 0.15) + def.ReloadTime
+		local direct = if def.Radius > 0 then 1.55 else 1 -- a quien le da de lleno le toca también el estallido
+		return def.Mag * def.Damage * def.Pellets * direct / cycle
+	end
+	local damage, time = 0, 0
+	for _, step in def.Combo do
+		damage += step.Damage
+		time += step.Delay
+	end
+	return (damage + (if def.Burst then def.Burst.Damage else 0)) / time
+		+ (if def.Burn then def.Burn.Damage / def.Burn.Interval else 0)
+end
+
+-- Cuántas veces pega lo que Chispa. Lo enseñan las tiendas.
+function WeaponStats.power(id: string): number
+	return WeaponStats.sustained(id) / WeaponStats.sustained(WeaponConfig.Starter)
 end
 
 -- Daño según la distancia.

@@ -29,14 +29,25 @@ local rack = Instance.new("Folder")
 rack.Name = "Audio"
 rack.Parent = SoundService
 
+-- Todo pasa por un limitador: en plena batalla se juntan tantos golpes que, sin él, el altavoz de un móvil distorsiona.
 local output = Instance.new("AudioDeviceOutput")
 output.Parent = rack
+local master = Instance.new("AudioLimiter")
+master.MaxLevel = -1
+master.Release = 0.12
+master.Parent = rack
+wire(master, output)
+-- Lo que se oye en el mundo pasa además por aquí: con la cabeza bajo el agua, llega apagado (la música y la interfaz, no).
+local muffler = Instance.new("AudioEqualizer")
+muffler.MidRange = NumberRange.new(300, 2200)
+muffler.Parent = rack
+wire(muffler, master)
 local flatBus = Instance.new("AudioFader") -- efectos sin posición
 flatBus.Parent = rack
-wire(flatBus, output)
+wire(flatBus, master)
 local musicBus = Instance.new("AudioFader")
 musicBus.Parent = rack
-wire(musicBus, output)
+wire(musicBus, master)
 
 local pools: { [string]: { Voice } } = {}
 local cursors: { [string]: number } = {}
@@ -125,6 +136,12 @@ function Audio.play(name: string, at: Vector3?, volume: number?, pitch: number?)
 	end
 end
 
+-- Cómo de apagado llega el mundo, de 0 a 1 (1 = bajo el agua).
+function Audio.muffle(amount: number)
+	muffler.HighGain = -42 * amount
+	muffler.MidGain = -13 * amount
+end
+
 -- Sonido continuo pegado a algo (motor del barco...). Devuelve el reproductor para modularlo.
 function Audio.loop(name: string, parent: Instance): AudioPlayer
 	local voice = newVoice(AudioConfig.Sfx[name], true)
@@ -136,7 +153,7 @@ function Audio.loop(name: string, parent: Instance): AudioPlayer
 	return voice.Player
 end
 
-type Track = { Name: string, Player: AudioPlayer, Target: number }
+type Track = { Name: string, Player: AudioPlayer, Target: number, Loud: number }
 local tracks: { Track } = {}
 local current = ""
 
@@ -166,13 +183,22 @@ function Audio.music(name: string)
 	player.Parent = rack
 	wire(player, musicBus)
 	player:Play()
-	table.insert(tracks, { Name = name, Player = player, Target = config.Volume })
+	table.insert(tracks, { Name = name, Player = player, Target = config.Volume, Loud = config.Volume })
 end
 
 function Audio.toggleMusic(): boolean
 	Audio.MusicEnabled = not Audio.MusicEnabled
 	musicBus.Volume = if Audio.MusicEnabled then 1 else 0
 	return Audio.MusicEnabled
+end
+
+-- Corta la música de golpe ese rato; con 0, que vuelva ya (la luz roja del Farolero, como en el juego de las estatuas).
+local hushedUntil = 0
+function Audio.hush(seconds: number)
+	hushedUntil = os.clock() + seconds
+	if seconds > 0 then
+		musicBus.Volume = 0
+	end
 end
 
 function Audio.start()
@@ -188,7 +214,7 @@ function Audio.start()
 		for index = #tracks, 1, -1 do
 			local track = tracks[index]
 			local volume = track.Player.Volume
-			local step = 0.3 * dt
+			local step = track.Loud * dt / 1.1 -- todos tardan lo mismo en entrar y en irse, suenen fuerte o flojo
 			volume += math.clamp(track.Target - volume, -step, step)
 			track.Player.Volume = volume
 			if track.Target == 0 and volume <= 0.001 then
@@ -196,10 +222,19 @@ function Audio.start()
 				table.remove(tracks, index)
 			end
 		end
+		if Audio.MusicEnabled and musicBus.Volume < 1 and os.clock() >= hushedUntil then
+			musicBus.Volume = math.min(musicBus.Volume + dt * 6, 1)
+		end
 		local camera = Workspace.CurrentCamera
 		if camera then
 			local height = math.max(camera.CFrame.Position.Y, 0)
 			sea.Volume = AudioConfig.MarineAmbience.Volume * math.clamp(1 - height / 160, 0.15, 1)
+			-- El oído lo pone Roblox en la cámara, enchufado a la salida: se le cambia el cable para que pase por lo nuestro.
+			local ear = camera:FindFirstChildOfClass("AudioListener")
+			local cable = ear and ear:FindFirstChildOfClass("Wire")
+			if cable and cable.TargetInstance ~= muffler then
+				cable.TargetInstance = muffler
+			end
 		end
 	end)
 end

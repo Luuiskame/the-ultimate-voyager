@@ -23,6 +23,7 @@ local MonsterView = require(script.Parent.MonsterView)
 local Projectiles = require(script.Parent.Projectiles)
 local Rigs = require(script.Parent.Rigs)
 local WeaponModels = require(script.Parent.WeaponModels)
+local WeaponMotion = require(script.Parent.WeaponMotion)
 
 type Rig = Rigs.Rig
 type Stats = WeaponStats.Stats
@@ -30,10 +31,12 @@ type Stats = WeaponStats.Stats
 local rgb = Color3.fromRGB
 local UP = Vector3.yAxis
 local TAU = math.pi * 2
+local PULL_RANGE = 90 -- más lejos, la mira ya no se deja llevar
 local A = CFrame.Angles
 local Kind = WeaponSim.Kind
 local Bits = SimInput.Bits
 local HAND = A(math.pi / 2, 0, 0) -- la mano "apunta" con su -Y
+local GRIP = CFrame.new(0, -0.1, 0) * HAND:Inverse() -- cómo va el arma en una mano que no apunta
 
 local WeaponView = {}
 -- (crítico, posición) cuando uno de tus golpes conecta
@@ -45,8 +48,11 @@ type Swing = { Kind: string, At: number, Time: number }
 type Held = {
 	Slot: number,
 	Id: string,
+	Skin: string?,
 	Weapon: WeaponModels.Weapon,
-	Weld: Weld,
+	Motion: WeaponMotion.Motion,
+	Lamps: { Color3 }, -- el color de cada pieza "Brillo", tal como viene
+	Grip: Motor6D, -- de la mano al arma
 	Trail: Trail?,
 	RightTarget: Attachment,
 	LeftTarget: Attachment,
@@ -65,6 +71,7 @@ type Held = {
 	Rope: { Beam: Beam, Hook: Part, End: Attachment }?,
 	Slash: { Until: number, Hit: { [number]: boolean }, Seq: number, Stats: Stats }?,
 	Whirl: number, -- radianes girados en el trompo del hacha (0 = quieto)
+	Aura: ParticleEmitter?, -- lo que desprende la hoja (ver AURAS)
 }
 
 local function flat(v: Vector3): Vector3
@@ -82,7 +89,28 @@ end
 type PoseDef = { At: Vector3, Turn: CFrame, Weight: number }
 type HoldDef = { Ready: PoseDef, Relaxed: PoseDef }
 
+-- Las de dos manos y culata larga se sostienen igual.
+local LONG_GUN: HoldDef = {
+	Ready = { At = Vector3.new(-0.3, -0.12, -0.66), Turn = CFrame.identity, Weight = 1 },
+	Relaxed = { At = Vector3.new(-0.05, -0.62, -0.4), Turn = A(0.42, 0.85, 0), Weight = 1 },
+}
+
+-- Las espadas largas. En guardia baja, la hoja va por delante y a un lado, para que se vea también desde la espalda.
+local LONG_BLADE: HoldDef = {
+	Ready = { At = Vector3.new(0.14, -0.34, -0.58), Turn = A(0.75, -0.3, 0.25), Weight = 1 },
+	Relaxed = { At = Vector3.new(0.34, -0.84, -0.2), Turn = A(-0.24, -0.62, 0) * A(0, 0, -0.5), Weight = 1 },
+}
+
 local Holds: { [string]: HoldDef } = {
+	pistola = {
+		Ready = { At = Vector3.new(-0.2, 0.02, -0.94), Turn = CFrame.identity, Weight = 1 },
+		Relaxed = { At = Vector3.new(0.1, -0.6, -0.55), Turn = A(0.5, 0.1, 0), Weight = 0 },
+	},
+	r15 = LONG_GUN,
+	ak47 = LONG_GUN,
+	rifle = LONG_GUN,
+	espada = LONG_BLADE,
+	espadafuego = LONG_BLADE,
 	revolver = {
 		Ready = { At = Vector3.new(-0.2, 0.02, -0.94), Turn = CFrame.identity, Weight = 1 },
 		Relaxed = { At = Vector3.new(0.1, -0.6, -0.55), Turn = A(0.5, 0.1, 0), Weight = 0 },
@@ -118,7 +146,20 @@ local Holds: { [string]: HoldDef } = {
 	},
 }
 
-local GLOW_LOW, GLOW_HIGH = rgb(44, 140, 226), rgb(120, 214, 255)
+local VIOLET, LILAC = rgb(104, 40, 214), rgb(190, 140, 255)
+local FLAME, EMBER = rgb(214, 74, 8), rgb(255, 150, 60)
+-- Entre qué dos colores late el grabado de cada arma, y a qué ritmo.
+local GLOWS: { [string]: { Color3 } } = {
+	hacha = { rgb(44, 140, 226), rgb(120, 214, 255) },
+	espada = { rgb(78, 18, 168), rgb(150, 70, 250) },
+	espadafuego = { rgb(150, 34, 2), rgb(236, 112, 14) },
+}
+local BEATS: { [string]: number } = { espada = 3.4, espadafuego = 5.2 }
+-- Lo que desprende la hoja: qué partículas y cuántas por segundo, en calma y al atacar.
+local AURAS: { [string]: { Kind: string, Color: Color3?, Calm: number, Lively: number } } = {
+	espada = { Kind = "Spark", Color = LILAC, Calm = 4, Lively = 26 },
+	espadafuego = { Kind = "Flame", Calm = 34, Lively = 90 },
+}
 local WHIRL_SPEED = 15 -- radianes por segundo
 local WATER = rgb(96, 196, 255)
 -- Color del tajo y de la estela de cada arma cuerpo a cuerpo.
@@ -126,6 +167,8 @@ local EDGES: { [string]: Color3 } = {
 	sable = rgb(170, 255, 246),
 	ancla = rgb(255, 224, 140),
 	hacha = rgb(150, 218, 255),
+	espada = VIOLET,
+	espadafuego = FLAME,
 }
 
 local function easeOut(t: number): number
@@ -139,7 +182,21 @@ end
 -- Devuelve posición de la mano (en brazos, desde el centro del pecho) y rotación del arma.
 local function swingPose(kind: string, t: number): (Vector3, CFrame)
 	local k = easeOut(math.clamp(t, 0, 1))
-	if kind == "derecha" or kind == "izquierda" then
+	if kind == "cruz" or kind == "reves" or kind == "luna" then
+		-- Tajos en diagonal: de arriba a la derecha hacia abajo a la izquierda, y su vuelta. "luna" es el mismo
+		-- gesto más amplio.
+		local wide = if kind == "luna" then 1.25 else 1
+		local along = if kind == "reves" then 1 - k else k
+		local yaw = math.rad(108 - 212 * along) * wide
+		local pitch = math.rad(52 - 92 * along)
+		local side = if kind == "reves" then -1 else 1
+		return direction(yaw, pitch * 0.75) * 0.92 + UP * 0.02,
+			CFrame.lookAlong(Vector3.zero, direction(yaw - side * 0.35, pitch)) * A(0, 0, math.rad(62))
+	elseif kind == "culata" then
+		-- El arma cruzada delante del pecho, que sale empujando y vuelve.
+		local out = math.sin(math.pi * math.min(t * 1.15, 1))
+		return Vector3.new(0.12, 0.02, -0.5 - out * 0.5), A(0, 1.35, 0.12) * A(0.1, 0, 0)
+	elseif kind == "derecha" or kind == "izquierda" then
 		local side = if kind == "derecha" then 1 else -1
 		local yaw = side * math.rad(118 - 225 * k)
 		local lead = yaw - side * 0.35
@@ -170,7 +227,7 @@ local function clearHeld(rig: Rig)
 	end
 	rig.Data.Held = nil
 	rig.Data.Spin = 0
-	h.Weapon.Model:Destroy()
+	h.Weapon.Model:Destroy() -- con él se va también el aura
 	h.RightTarget:Destroy()
 	h.LeftTarget:Destroy()
 	if h.RightIK then
@@ -200,6 +257,12 @@ local function reach(rig: Rig, hand: string, upper: string, target: Attachment):
 	return control
 end
 
+-- La skin que lleva puesta esa arma (server/Services/Locker).
+local function skinOf(rig: Rig, id: string): string?
+	local skin = rig.Player:GetAttribute("Skin_" .. id)
+	return if type(skin) == "string" and skin ~= "" then skin else nil
+end
+
 local function equip(rig: Rig, slot: number, previous: Held?)
 	clearHeld(rig)
 	local id = WeaponStats.idOfSlot(slot)
@@ -207,11 +270,13 @@ local function equip(rig: Rig, slot: number, previous: Held?)
 	if not id or not hand then
 		return
 	end
-	local weapon = WeaponModels.create(id, false)
-	local weld = Instance.new("Weld")
-	weld.Part0, weld.Part1 = hand, weapon.Handle
-	weld.C0 = CFrame.new(0, -0.1, 0) * HAND:Inverse()
-	weld.Parent = weapon.Handle
+	local skin = skinOf(rig, id)
+	local weapon = WeaponModels.create(id, false, skin)
+	local lamps: { Color3 } = {}
+	for index, part in weapon.Glow do
+		lamps[index] = part.Color
+	end
+	local grip = Make.joint(hand, weapon.Handle, GRIP)
 	weapon.Model.Parent = Make.Folder
 
 	local trail: Trail? = nil
@@ -227,14 +292,25 @@ local function equip(rig: Rig, slot: number, previous: Held?)
 		created.Parent = weapon.Handle
 		trail = created
 	end
+	local aura: ParticleEmitter? = nil
+	local gives = AURAS[id]
+	if gives then
+		-- Si el modelo trae una pieza "Llama", sale de toda ella; si no, de la mitad de la hoja.
+		local spot = weapon.Model:FindFirstChild("Llama")
+			or Make.attachment(weapon.Handle, CFrame.new(0, 0, -3.6), "Aura")
+		aura = Fx.stream(gives.Kind, spot, gives.Calm, gives.Color)
+	end
 	local right = Make.attachment(rig.Root, CFrame.new(rig.RightShoulder), "ObjetivoDerecho")
 	local left = Make.attachment(rig.Root, CFrame.new(rig.LeftShoulder), "ObjetivoIzquierdo")
 	local now = os.clock()
 	local h: Held = {
 		Slot = slot,
 		Id = id,
+		Skin = skin,
 		Weapon = weapon,
-		Weld = weld,
+		Motion = WeaponMotion.new(id, skin, weapon, now),
+		Lamps = lamps,
+		Grip = grip,
 		Trail = trail,
 		RightTarget = right,
 		LeftTarget = left,
@@ -253,6 +329,7 @@ local function equip(rig: Rig, slot: number, previous: Held?)
 		Rope = nil,
 		Slash = nil,
 		Whirl = 0,
+		Aura = aura,
 	}
 	rig.Data.Held = h
 	if rig.IsLocal and previous then
@@ -290,6 +367,19 @@ local function assistRadius(): number
 	return 0.35
 end
 
+-- Con el dedo o el mando, adónde se deja llevar la mira: al bicho más cercano a ella que esté a la vista.
+local function pullPoint(origin: Vector3, look: Vector3, range: number, melee: boolean): Vector3?
+	if not Input.isTouch() and not Input.isGamepad() then
+		return nil
+	end
+	local limit = if melee then range + 12 else math.min(range, PULL_RANGE)
+	local point = MonsterView.near(origin, look, limit, if Input.isTouch() then 0.1 else 0.06)
+	if point and not Workspace:Raycast(origin, point - origin, SimWorld.groundParams) then
+		return point
+	end
+	return nil
+end
+
 local function spreadLook(look: Vector3, degrees: number): Vector3
 	if degrees <= 0 then
 		return look
@@ -313,11 +403,78 @@ local function announce(crit: boolean)
 	end
 end
 
-local TRACERS: { [string]: Color3 } = {
-	revolver = rgb(255, 236, 150),
-	trabuco = rgb(255, 200, 110),
-	metralleta = rgb(255, 248, 190),
+-- Cómo suena y cómo se ve cada arma de fuego al disparar.
+type Voice = {
+	Sound: string,
+	Volume: number,
+	Pitch: number,
+	Flash: number, -- tamaño del fogonazo
+	Tracer: Color3,
+	Width: number?, -- grosor de la trazadora
+	Smoke: number?,
+	Quiet: boolean?, -- muchas balas por segundo: sus impactos suenan más bajito
+	Also: { Sound: string, Volume: number, Pitch: number, Every: number }?, -- otro sonido encima, uno de cada tantos tiros
 }
+local VOICES: { [string]: Voice } = {
+	revolver = { Sound = "Revolver", Volume = 1, Pitch = 1, Flash = 1.35, Tracer = rgb(255, 236, 150) },
+	pistola = { Sound = "Revolver", Volume = 0.85, Pitch = 1.22, Flash = 1.15, Tracer = rgb(255, 236, 150) },
+	trabuco = {
+		Sound = "Trabuco",
+		Volume = 1,
+		Pitch = 1,
+		Flash = 2.4,
+		Tracer = rgb(255, 200, 110),
+		Width = 0.2,
+		Smoke = 5,
+	},
+	r15 = { Sound = "Metralleta", Volume = 1.5, Pitch = 0.82, Flash = 1.15, Tracer = rgb(255, 244, 180), Quiet = true },
+	metralleta = { Sound = "Metralleta", Volume = 1, Pitch = 1, Flash = 1, Tracer = rgb(255, 248, 190), Quiet = true },
+	ak47 = { Sound = "Metralleta", Volume = 2, Pitch = 0.62, Flash = 1.6, Tracer = rgb(255, 190, 90), Quiet = true },
+	rifle = {
+		Sound = "Trabuco",
+		Volume = 0.9,
+		Pitch = 1.35,
+		Flash = 2,
+		Tracer = rgb(220, 240, 255),
+		Width = 0.4,
+		Smoke = 3,
+	},
+}
+
+-- Las skins que suenan o disparan a su manera. Lo que no digan, como el arma de siempre.
+local SKIN_VOICES: { [string]: { [string]: any } } = {
+	revolver_corcho = { Sound = "Pop", Volume = 1.7, Pitch = 1.15, Flash = 0.7, Tracer = rgb(228, 218, 192) },
+	revolver_canon = { Sound = "Canonazo", Volume = 1.1, Pitch = 1.8, Flash = 2, Tracer = rgb(255, 176, 90), Smoke = 3 },
+	pistola_botella = { Pitch = 1.34, Tracer = rgb(150, 224, 220) },
+	trabuco_acordeon = { Volume = 0.8, Also = { Sound = "Bocinazo", Volume = 0.8, Pitch = 0.62, Every = 1 } },
+	metralleta_pato = {
+		Tracer = rgb(255, 226, 110),
+		Also = { Sound = "Goma", Volume = 0.16, Pitch = 1.5, Every = 3 },
+	},
+	ak47_langosta = { Pitch = 0.7, Tracer = rgb(255, 150, 120) },
+	rifle_espada = { Tracer = rgb(150, 224, 220) },
+	r15_noche = { Tracer = rgb(255, 214, 120) },
+}
+
+local function voiceOf(h: Held): Voice
+	local own = h.Skin and SKIN_VOICES[h.Skin]
+	if not own then
+		return VOICES[h.Id]
+	end
+	local voice: any = table.clone(VOICES[h.Id])
+	for name, value in own do
+		voice[name] = value
+	end
+	return voice
+end
+
+local function speak(voice: Voice, at: Vector3, volume: number, pitch: number, seq: number)
+	Audio.play(voice.Sound, at, voice.Volume * volume, voice.Pitch * pitch)
+	local also = voice.Also
+	if also and seq % also.Every == 0 then
+		Audio.play(also.Sound, at, also.Volume * volume, also.Pitch * pitch)
+	end
+end
 
 type Reports = { [number]: { Count: number, Crits: number, View: MonsterView.View } }
 
@@ -327,7 +484,7 @@ local function bullets(rig: Rig, h: Held, stats: Stats, seq: number, count: numb
 	local muzzle = h.Weapon.Muzzle.WorldPosition
 	local assist = if rig.IsLocal then assistRadius() else 0.35
 	local reports: Reports = {}
-	local color = TRACERS[h.Id] or rgb(255, 240, 180)
+	local voice = voiceOf(h)
 	local dusted = 0
 	for index = 1, count do
 		local heading =
@@ -367,7 +524,7 @@ local function bullets(rig: Rig, h: Held, stats: Stats, seq: number, count: numb
 			end
 		end
 		if index <= 6 then
-			Fx.tracer(muzzle, finish, color, if h.Id == "trabuco" then 0.2 else 0.3)
+			Fx.tracer(muzzle, finish, voice.Tracer, voice.Width or 0.3)
 		end
 	end
 	if not rig.IsLocal then
@@ -384,7 +541,7 @@ local function bullets(rig: Rig, h: Held, stats: Stats, seq: number, count: numb
 	if #list > 0 then
 		Net.event("WeaponHit"):FireServer(seq, list)
 		announce(critical)
-		Audio.play(if critical then "Critico" else "Golpe", nil, if h.Id == "metralleta" then 0.6 else 1)
+		Audio.play(if critical then "Critico" else "Golpe", nil, if voice.Quiet then 0.6 else 1)
 	end
 end
 
@@ -434,13 +591,34 @@ local function meleeHits(
 	end
 end
 
+-- Inclinación del trazo de cada tajo.
+local SWEEP_TILT: { [string]: number } = {
+	derecha = 0.28 - math.pi,
+	izquierda = -0.28,
+	arriba = -math.pi / 2,
+	cruz = 0.72 - math.pi,
+	reves = 0.72,
+}
+
 local function swing(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
 	local combo = stats.Combo[math.max(step, 1)]
 	local now = os.clock()
 	local duration = math.min(combo.Delay * 1.05, if combo.Swing == "giro" then 0.42 else 0.3)
 	h.Swing = { Kind = combo.Swing, At = now, Time = duration }
 	local heavy = h.Id == "ancla"
-	Audio.play(if heavy then "AnclaGiro" else "Tajo", rig.Root.Position, nil, if step == 3 then 0.8 else 1)
+	local last = step == #stats.Combo
+	Audio.play(if heavy then "AnclaGiro" else "Tajo", rig.Root.Position, nil, if last then 0.8 else 1)
+	if h.Id == "espada" then
+		Audio.play("Chispazo", rig.Root.Position, if last then 0.6 else 0.25, 1.5 + step * 0.1)
+		if h.Weapon.Edge1 then
+			Fx.emit("Spark", h.Weapon.Edge1.WorldPosition, if last then 12 else 5, LILAC, if last then 1.5 else 1)
+		end
+	elseif h.Id == "espadafuego" then
+		Audio.play("Llamarada", rig.Root.Position, if last then 0.9 else 0.45, 1.2 + step * 0.1)
+		if h.Weapon.Edge1 then
+			Fx.emit("Fire", h.Weapon.Edge1.WorldPosition, if last then 9 else 4, nil, if last then 1.5 else 1)
+		end
+	end
 	local color = EDGES[h.Id] or rgb(255, 255, 255)
 	local root = rig.Root
 	local look = lookOf(rig)
@@ -450,15 +628,17 @@ local function swing(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
 		facing = if facing.Magnitude > 0.05 then facing.Unit else flat(root.CFrame.LookVector)
 		return CFrame.lookAlong(root.Position + UP * 0.6, facing) * A(pitch * 0.8, 0, 0)
 	end
+	-- El trazo sale de donde empieza el gesto y sigue al filo.
 	local radius = combo.Reach * 0.78
-	if combo.Swing == "arriba" then
-		Fx.slash(function()
-			return frame() * A(0, 0, math.pi / 2)
-		end, radius, 150, color, 0.24, 0)
-	elseif combo.Swing == "giro" then
-		Fx.slash(frame, radius, 350, color, 0.36, 0.06)
-	else
-		Fx.slash(frame, radius, combo.Arc + 20, color, 0.2, if combo.Swing == "derecha" then 0.28 else math.pi - 0.28)
+	local arc, lasts, tilt = combo.Arc + 20, 0.2, SWEEP_TILT[combo.Swing] or 0
+	if combo.Swing == "giro" then
+		arc, lasts, tilt = 350, 0.36, 0.06
+	elseif combo.Swing == "arriba" then
+		arc, lasts = 150, 0.24
+	end
+	Fx.slash(frame, radius, arc, color, lasts, tilt)
+	if h.Id == "espadafuego" then
+		Fx.slash(frame, radius * 0.8, arc, EMBER, lasts * 1.2, tilt, true) -- el corazón de la llama
 	end
 	if not rig.IsLocal then
 		return
@@ -468,13 +648,12 @@ local function swing(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
 	task.delay(if heavy then 0.11 else 0.045, function()
 		if root.Parent then
 			local facing = lookOf(rig)
-			meleeHits(
-				rig,
-				seq,
-				MonsterView.inArc(root.Position, facing, combo.Reach, combo.Arc),
-				facing,
-				combo.Knockback
-			)
+			local struck = MonsterView.inArc(root.Position, facing, combo.Reach, combo.Arc)
+			meleeHits(rig, seq, struck, facing, combo.Knockback)
+			local burst = stats.Burst
+			if burst and step == burst.Step and #struck > 0 then
+				Fx.explosion(struck[1].Center, burst.Radius, "Blaze")
+			end
 		end
 	end)
 end
@@ -526,14 +705,13 @@ attack[Kind.Primary] = function(rig: Rig, h: Held, stats: Stats, seq: number, st
 				else nil
 		)
 	else
+		local voice = voiceOf(h)
+		local muzzle = h.Weapon.Muzzle.WorldPosition
 		bullets(rig, h, stats, seq, stats.Pellets, stats.Spread, stats.Range)
-		muzzleFlash(rig, h, if h.Id == "trabuco" then 2.4 elseif h.Id == "metralleta" then 1 else 1.35)
-		Audio.play(
-			if h.Id == "revolver" then "Revolver" elseif h.Id == "trabuco" then "Trabuco" else "Metralleta",
-			h.Weapon.Muzzle.WorldPosition
-		)
-		if h.Id == "trabuco" then
-			Fx.emit("Smoke", h.Weapon.Muzzle.WorldPosition, 5)
+		muzzleFlash(rig, h, voice.Flash)
+		speak(voice, muzzle, 1, 1, seq)
+		if voice.Smoke then
+			Fx.emit("Smoke", muzzle, voice.Smoke)
 		end
 		kick(rig, h, stats.Kick)
 	end
@@ -543,10 +721,130 @@ attack[Kind.Alt] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: 
 	local alt = stats.Alt
 	local muzzle = h.Weapon.Muzzle.WorldPosition
 	if alt.Kind == "Fan" then
+		local voice = voiceOf(h)
 		bullets(rig, h, stats, seq, 1, alt.Radius, alt.Range)
-		muzzleFlash(rig, h, 1.5)
-		Audio.play("Revolver", muzzle, 0.85, 1.12)
+		muzzleFlash(rig, h, voice.Flash * 1.1)
+		speak(voice, muzzle, 0.85, 1.12, seq)
 		kick(rig, h, stats.Kick * 0.8)
+	elseif alt.Kind == "Pierce" then
+		-- Atraviesa a todos los que haya en línea hasta la primera pared.
+		local look = lookOf(rig)
+		local origin = aimOrigin(rig, look)
+		local wall = Workspace:Raycast(origin, look * alt.Range, SimWorld.groundParams)
+		local limit = if wall then wall.Distance else alt.Range
+		Fx.beam(muzzle, origin + look * limit, rgb(120, 190, 255), 1.3, 0.4)
+		muzzleFlash(rig, h, 3)
+		Fx.emit("Smoke", muzzle, 8, nil, 1.5)
+		if wall then
+			Fx.emit("Dust", wall.Position, 8, nil, 1.5)
+		end
+		Audio.play("TrabucoDoble", muzzle, 0.9, 1.25)
+		kick(rig, h, stats.Kick * 1.8)
+		if rig.IsLocal then
+			CameraController.shake(0.45)
+			CameraController.punch(8)
+			meleeHits(rig, seq, MonsterView.inLine(origin, look, limit, alt.Radius + assistRadius() * 0.5), look, 45)
+		end
+	elseif alt.Kind == "Bash" then
+		local root = rig.Root
+		h.Swing = { Kind = "culata", At = os.clock(), Time = 0.32 }
+		Audio.play("AnclaGiro", root.Position, 0.8, 1.7)
+		Fx.slash(function()
+			return CFrame.lookAlong(root.Position + UP * 0.6, flat(lookOf(rig)))
+		end, alt.Range * 0.7, alt.Radius, rgb(200, 196, 184), 0.2, -0.05, true)
+		if rig.IsLocal then
+			CameraController.kick(-1.4)
+			task.delay(0.05, function()
+				if root.Parent then
+					local facing = lookOf(rig)
+					meleeHits(
+						rig,
+						seq,
+						MonsterView.inArc(root.Position, facing, alt.Range, alt.Radius),
+						facing,
+						alt.Knockback
+					)
+				end
+			end)
+		end
+	elseif alt.Kind == "Wave" then
+		-- Luna violeta: un tajo amplio que se desprende de la hoja.
+		local root = rig.Root
+		h.Swing = { Kind = "luna", At = os.clock(), Time = 0.42 }
+		Audio.play("TajoRelampago", root.Position, 1, 0.82)
+		Audio.play("Chispazo", root.Position, 0.7, 0.9)
+		Fx.emit("Star", root.Position, 8, LILAC)
+		if rig.IsLocal then
+			CameraController.punch(9)
+		end
+		task.delay(0.1, function()
+			if not root.Parent then
+				return
+			end
+			local look = lookOf(rig)
+			-- Un poco hacia el suelo o hacia arriba sí; en picado, no.
+			local heading = Vector3.new(look.X, 0, look.Z)
+			heading = if heading.Magnitude > 0.05 then heading.Unit else flat(root.CFrame.LookVector).Unit
+			heading = (heading + UP * math.clamp(look.Y, -0.3, 0.7)).Unit
+			local struck: { [number]: boolean } = {}
+			Fx.ring(root.Position - UP * 2, 2, 12, LILAC, 0.3, 1.4)
+			Projectiles.moon(
+				root.Position + UP * 0.4 + heading * 2,
+				heading,
+				alt.Speed,
+				alt.Range,
+				alt.Radius,
+				carriedVelocity(rig),
+				0.5,
+				if rig.IsLocal
+					then function(views)
+						if #views > 0 then
+							meleeHits(rig, seq, views, heading, alt.Knockback, struck)
+						end
+					end
+					else nil
+			)
+			if rig.IsLocal then
+				CameraController.shake(0.35)
+			end
+		end)
+	elseif alt.Kind == "Phoenix" then
+		-- Fénix: sale de la hoja hacia donde miras, da la vuelta y vuelve a tu mano.
+		local root = rig.Root
+		h.Swing = { Kind = "luna", At = os.clock(), Time = 0.42 }
+		Audio.play("LlamaGrande", root.Position, 1, 1.15)
+		Audio.play("Tajo", root.Position, 1, 0.7)
+		Fx.emit("Fire", root.Position, 10, nil, 1.5)
+		if rig.IsLocal then
+			CameraController.punch(9)
+		end
+		task.delay(0.1, function()
+			if not root.Parent then
+				return
+			end
+			local heading = lookOf(rig)
+			local going: { [number]: boolean }, coming: { [number]: boolean } = {}, {}
+			Fx.ring(root.Position - UP * 2, 2, 12, FLAME, 0.3, 1.4)
+			Projectiles.phoenix({
+				From = root.Position + UP * 0.6 + heading * 3,
+				Heading = heading,
+				Speed = alt.Speed,
+				Range = alt.Range,
+				Radius = alt.Radius,
+				Carry = carriedVelocity(rig),
+				Home = function(): Vector3?
+					return if root.Parent then root.Position + UP * 0.5 else nil
+				end,
+				Touch = if rig.IsLocal
+					then function(views: { MonsterView.View }, back: boolean)
+						meleeHits(rig, seq, views, heading, alt.Knockback, if back then coming else going)
+					end
+					else nil,
+			})
+			if rig.IsLocal then
+				CameraController.shake(0.35)
+			end
+		end)
 	elseif alt.Kind == "Blast" then
 		bullets(rig, h, stats, seq, stats.Pellets * math.max(step, 1), alt.Radius, alt.Range)
 		muzzleFlash(rig, h, 3.6)
@@ -678,11 +976,12 @@ end
 
 -- Bucle ------------------------------------------------------------------------------------------
 
-local function hold(rig: Rig, h: Held, now: number, dt: number)
+local function hold(rig: Rig, h: Held, now: number, dt: number, near: boolean)
 	local root = rig.Root
 	local poses = Holds[h.Id]
 	local buttons = root:GetAttribute("InHeld") :: number? or 0
-	local pressing = bit32.btest(buttons, Bits.Fire) and not bit32.btest(buttons, Bits.Menu)
+	local busy = rig.Data.Sip ~= nil -- comiendo o bebiendo (SipView): la mano izquierda no está para el arma
+	local pressing = bit32.btest(buttons, Bits.Fire) and not bit32.btest(buttons, Bits.Menu) and not busy
 	local wantsReady = pressing or now - h.AttackAt < 1.3 or h.Reloading
 	local rate = if wantsReady then 22 else 5
 	h.Ready += ((if wantsReady then 1 else 0) - h.Ready) * (1 - math.exp(-rate * dt))
@@ -759,12 +1058,56 @@ local function hold(rig: Rig, h: Held, now: number, dt: number)
 		rotation = turned * rotation
 	end
 
-	-- El hacha se mece apenas en la mano y su grabado late como el agua.
-	local glow = h.Weapon.Glow
-	if glow then
-		local calm = 1 - h.Ready
-		rotation *= A(math.sin(now * 1.5) * 0.045 * calm, 0, math.sin(now * 1.1 + 1) * 0.06 * calm)
-		glow.Color = GLOW_LOW:Lerp(GLOW_HIGH, if h.Whirl > 0 then 1 else 0.5 + math.sin(now * 1.8) * 0.5)
+	local swimming = rig.Humanoid:GetState() == Enum.HumanoidStateType.Swimming
+
+	-- Respira, lo que cuelga se balancea y, en calma, hace su gracia.
+	local velocity = root.AssemblyLinearVelocity - carriedVelocity(rig)
+	local speed = flat(velocity).Magnitude
+	local motion = WeaponMotion.step(h.Motion, {
+		Now = now,
+		Dt = dt,
+		Ready = h.Ready,
+		Shot = now - h.AttackAt,
+		Shots = h.Seq,
+		Load = if h.Reloading then now - h.ReloadAt else nil,
+		Quiet = not wantsReady
+			and not busy
+			and not swimming
+			and h.Swing == nil
+			and h.Whirl == 0
+			and slam == 0
+			and speed < 3
+			and now - h.EquipAt > 1,
+		Speed = speed,
+		Velocity = velocity,
+		Near = near,
+	})
+	if motion.Pose then
+		rotation = rotation:Lerp(motion.Pose, motion.Blend)
+	end
+	position += motion.At * arm
+	rotation *= motion.Turn
+	weight = math.max(weight, motion.Weight)
+
+	-- El grabado de las que lo llevan late; las luces de las demás parpadean como un farol.
+	local glows = if h.Skin then nil else GLOWS[h.Id]
+	if not glows and near then
+		for index, part in h.Weapon.Glow do
+			local flame = 0.86 + math.sin(now * 7 + index) * 0.06 + math.sin(now * 17 + index * 3) * 0.05
+			local base = h.Lamps[index]
+			part.Color = Color3.new(base.R * flame, base.G * flame, base.B * flame)
+		end
+	elseif glows then
+		local lively = h.Whirl > 0 or h.Swing ~= nil
+		-- Los de las espadas chisporrotean: cada tramo va a su aire.
+		local beat = BEATS[h.Id] or 1.8
+		for index, part in h.Weapon.Glow do
+			part.Color = glows[1]:Lerp(glows[2], if lively then 1 else 0.5 + math.sin(now * beat + index * 1.9) * 0.5)
+		end
+	end
+	local gives = AURAS[h.Id]
+	if h.Aura and gives then
+		h.Aura.Rate = if h.Whirl > 0 or h.Swing ~= nil then gives.Lively else gives.Calm
 	end
 
 	-- Sacar el arma: sube desde la cadera con un giro.
@@ -788,7 +1131,6 @@ local function hold(rig: Rig, h: Held, now: number, dt: number)
 	position -= rotation.LookVector * math.clamp(h.Kick, -10, 30) * 0.02
 
 	-- Nadando se guarda la pose salvo que estés atacando.
-	local swimming = rig.Humanoid:GetState() == Enum.HumanoidStateType.Swimming
 	if swimming then
 		weight *= h.Ready
 	end
@@ -802,9 +1144,8 @@ local function hold(rig: Rig, h: Held, now: number, dt: number)
 		h.RightIK.Enabled = weight > 0.01
 	end
 	-- La muñeca sigue al brazo; el arma, al objetivo.
-	local free = CFrame.new(0, -0.1, 0) * HAND:Inverse()
 	local locked = CFrame.new(0, -0.1, 0) * (handFrame.Rotation:Inverse() * rotation)
-	h.Weld.C0 = free:Lerp(locked, weight)
+	h.Grip.Transform = GRIP:Inverse() * (GRIP:Lerp(locked, weight) * motion.Loose)
 
 	local leftSpot = h.Weapon.Left
 	if h.LeftIK and leftSpot then
@@ -816,7 +1157,10 @@ local function hold(rig: Rig, h: Held, now: number, dt: number)
 			toward,
 			if math.abs(toward.Y) > 0.98 then Vector3.zAxis else UP
 		) * HAND
-		local both = if h.Id == "ancla" then (if h.Swing ~= nil or slam ~= 0 then 1 else h.Ready * 0.6) else weight
+		local both = if busy
+			then 0
+			elseif h.Id == "ancla" then (if h.Swing ~= nil or slam ~= 0 then 1 else h.Ready * 0.6)
+			else weight
 		h.LeftIK.Weight = both
 		h.LeftIK.Enabled = both > 0.01
 	end
@@ -838,11 +1182,11 @@ end
 
 local emptyAt = 0
 
-local function step(rig: Rig, now: number, dt: number)
+local function step(rig: Rig, now: number, dt: number, near: boolean)
 	local humanoid = rig.Humanoid
 	local slot = humanoid:GetAttribute("Slot") :: number? or 0
 	local h = held(rig)
-	if slot > 0 and (not h or h.Slot ~= slot) then
+	if slot > 0 and (not h or h.Slot ~= slot or h.Skin ~= skinOf(rig, h.Id)) then
 		equip(rig, slot, h)
 		h = held(rig)
 	end
@@ -878,7 +1222,7 @@ local function step(rig: Rig, now: number, dt: number)
 	end
 
 	rope(rig, h)
-	hold(rig, h, now, dt)
+	hold(rig, h, now, dt, near)
 
 	-- Tajo relámpago: golpea a todo lo que atraviesa.
 	local slash = h.Slash
@@ -913,6 +1257,7 @@ local function step(rig: Rig, now: number, dt: number)
 		local wall = Workspace:Raycast(origin, look * range, SimWorld.groundParams)
 		local under = MonsterView.raycast(origin, look, if wall then wall.Distance else range, assistRadius())
 		WeaponView.Target = if under then under.View else nil
+		CameraController.Pull = pullPoint(origin, look, range, stats.Kind == "Melee")
 	end
 end
 
@@ -922,8 +1267,9 @@ function WeaponView.start()
 		local now = os.clock()
 		local eye = Workspace.CurrentCamera.CFrame.Position
 		for _, rig in Rigs.All do
-			if rig.IsLocal or (rig.Root.Position - eye).Magnitude < 450 then
-				step(rig, now, dt)
+			local away = (rig.Root.Position - eye).Magnitude
+			if rig.IsLocal or away < 450 then
+				step(rig, now, dt, away < 90)
 			elseif held(rig) then
 				clearHeld(rig)
 			end
@@ -931,6 +1277,7 @@ function WeaponView.start()
 		if not Rigs.All[Players.LocalPlayer] then
 			WeaponView.Target = nil
 			CameraController.FaceCamera = false
+			CameraController.Pull = nil
 		end
 	end)
 end

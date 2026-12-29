@@ -1,173 +1,333 @@
 --!strict
--- Cangrejal: una base amplia y plana, y todo lo que sube lo hace en bloques, con cimas a 21, 35 y 49.
--- Los vecinos se fueron por los cangrejos y dejaron las casas abiertas: se entra a buscar botín.
+-- Cangrejal: un pueblo que vivía de pescar cangrejos, hasta que las nasas se levantaron y se pusieron a pescar ellas. Los
+-- vecinos se fueron con lo puesto: las luces siguen encendidas y las casas, abiertas. Se entra a buscar botín.
 --
--- Se sube por rampas de tablones, por dentro de las casas de dos pisos o a saltos; y arriba todo está
--- unido con puentes. En lo más alto del macizo del oeste, el cofre.
---
--- Es la isla de prueba de este relieve (docs/GDD.md, R39 a R41): las demás siguen como estaban.
+-- Una base amplia y llana, y todo lo que sube lo hace en bloques (docs/GDD.md, R39 a R41), con cimas a 21, 35 y 49. La terraza
+-- del oeste es el pesquero de Cap'n Crabtree (R110), que pesca personas. Detrás de él, en lo más alto, el cofre hace de cebo
+-- dentro de la nasa más grande de todas.
 local RouteConfig = require(game:GetService("ReplicatedStorage").Shared.Config.RouteConfig)
 local Build = require(script.Parent.Parent.Build)
 local Common = require(script.Parent.Common)
 local Kit = require(script.Parent.Parent.Kit)
+local Layout = require(script.Parent.Layout)
 local T = require(script.Parent.Parent.TerrainBuilder)
+local Village = require(script.Parent.Parent.Village)
 
 type Stop = RouteConfig.Stop
 
 local M = Enum.Material
+local Tones = Village.Tones
+local at3, A = CFrame.new, CFrame.Angles
+local EAST, WEST, SOUTH, NORTH = Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis
 
 local GROUND = 7
-local STOREY = Kit.STOREY
--- Altura de cada nivel de cimas.
-local ONE, TWO, THREE = GROUND + STOREY, GROUND + STOREY * 2, GROUND + STOREY * 3
+local HALF = GROUND + Kit.STOREY / 2
+local ONE, TWO, THREE = GROUND + Kit.STOREY, GROUND + Kit.STOREY * 2, GROUND + Kit.STOREY * 3
 
--- Bloques grandes: centro (x, z), ancho, fondo y nivel de su cima. Los de nivel 2 y 3 van encima de otro.
-local BLOCKS = {
-	-- Macizo del oeste, en tres escalones
-	{ -90, -64, 168, 156, 1 },
-	{ -108, -88, 108, 96, 2 },
-	{ -120, -100, 60, 60, 3 },
-	-- Torre del norte
-	{ 60, -90, 72, 64, 1 },
-	{ 54, -98, 40, 40, 2 },
-	{ 85, -108, 22, 16, 2 },
-	-- Junto al muelle
-	{ 150, -60, 48, 48, 1 },
-	-- Sur
-	{ -70, 128, 60, 48, 1 },
-	{ -84, 134, 32, 32, 2 },
-	{ 120, 168, 44, 40, 1 },
-	-- Suroeste
-	{ -186, 118, 40, 36, 1 },
-}
--- Medios escalones y piedras sueltas: centro, ancho, fondo y alto desde el suelo. Los de 7 pegados a un
--- bloque grande sirven para subirlo de dos saltos.
-local STEPS = {
-	{ 4, 22, 26, 22, 7 },
-	{ -184, -20, 26, 30, 7 },
-	{ -132, -152, 32, 26, 7 },
-	{ -114, 142, 28, 22, 7 },
-	{ 184, -72, 24, 26, 7 },
-	{ 150, 162, 20, 26, 7 },
-	{ 108, -114, 26, 22, 7 },
-	{ 206, 92, 26, 22, 9 },
-	{ 24, 224, 34, 24, 10 },
-	{ -226, -76, 22, 34, 12 },
-	{ 176, -146, 30, 24, 11 },
-	{ 14, -226, 28, 22, 8 },
+-- Donde se esconde Cap'n Crabtree (RouteConfig)
+local HOME = Vector2.new(-102, -88)
+
+local PLAN: Layout.Plan = {
+	Blocks = {
+		-- Macizo del oeste, en tres escalones: el de en medio es la arena
+		{ -100, -64, 188, 156, ONE },
+		{ -124, -88, 140, 96, TWO },
+		{ -173, -88, 42, 56, THREE },
+		-- Torre del norte
+		{ 60, -90, 72, 64, ONE },
+		{ 54, -98, 40, 40, TWO },
+		{ 85, -108, 22, 16, TWO },
+		-- Junto al muelle
+		{ 150, -60, 48, 48, ONE },
+		-- Sur y suroeste
+		{ -70, 128, 60, 48, ONE },
+		{ -84, 134, 32, 32, TWO },
+		{ 120, 168, 44, 40, ONE },
+		{ -186, 118, 40, 36, ONE },
+		-- Medios escalones
+		{ -206, -20, 26, 30, HALF, GROUND },
+		{ -166, -126, 22, 20, TWO + 7, TWO },
+		{ -132, -152, 32, 26, HALF, GROUND },
+		{ -114, 142, 28, 22, HALF, GROUND },
+		{ 184, -72, 24, 26, HALF, GROUND },
+		{ 150, 162, 20, 26, HALF, GROUND },
+		{ 108, -114, 26, 22, HALF, GROUND },
+	},
+	Crags = {
+		{ 4, 24, 26, 22, 7, 0.24 },
+		{ 206, 92, 26, 22, 9, -0.32 },
+		{ 24, 224, 34, 24, 10, 0.2 },
+		{ -226, -76, 22, 34, 12, 0.16 },
+		{ 176, -146, 30, 24, 11, -0.24 },
+		{ 14, -226, 28, 22, 8, 0.4 },
+	},
+	Ramps = {
+		{ 26, -30, -6, -30, 20 },
+		{ -24, -62, -54, -62, 16 },
+		{ 50, -28, 50, -58, 18 },
+		{ 85, -70, 85, -100, 14 },
+		{ -52, 74, -52, 104, 16 },
+	},
+	Bridges = {
+		{ -54, -92, 34, -92 }, -- del macizo a la torre
+		{ 126, -66, 96, -66 }, -- de la torre al bloque del muelle
+		{ -72, 104, -72, 14 }, -- del macizo al sur
+	},
+	Lodges = {
+		{
+			X = 150,
+			Z = -18.5,
+			Door = SOUTH,
+			Floors = 1,
+			Wall = 1,
+			Paint = Tones.Teal,
+			Note = "BACK SOON. PROBABLY.",
+		},
+		{
+			X = -140,
+			Z = -22.5,
+			Door = SOUTH,
+			Floors = 1,
+			Wall = 2,
+			Paint = Tones.Maroon,
+			Note = "THE POTS STARTED IT",
+		},
+		{
+			X = -22.5,
+			Z = 126,
+			Door = EAST,
+			Floors = 1,
+			Wall = 3,
+			Paint = Tones.Maroon,
+			Mirror = true,
+			Note = "WE MOVED. SO DID THE TRAPS.",
+		},
+		{
+			X = -148.5,
+			Z = 118,
+			Door = EAST,
+			Floors = 1,
+			Wall = 4,
+			Paint = Tones.Navy,
+			Note = "SPARE KEY: UNDER THE CRAB",
+		},
+		{
+			X = -60,
+			Z = -169,
+			Door = NORTH,
+			Floors = 2,
+			Wall = 5,
+			Paint = Tones.Teal,
+			Bridge = { -52, -142 },
+			Note = "DO NOT FEED THE FURNITURE",
+		},
+		{
+			X = 58,
+			Z = 168,
+			Door = WEST,
+			Floors = 2,
+			Wall = 4,
+			Paint = Tones.Maroon,
+			Mirror = true,
+			Bridge = { 98, 160 },
+			Note = "LAST ONE OUT: RUN",
+		},
+	},
+	-- Premio por subir: algo en las dos cimas que no tienen casa
+	Loot = { { 48, -106 }, { -86, 138 } },
+	Paths = {
+		{ 208, 30, 112, 22, 10 },
+		{ 104, 18, 44, -20, 10 },
+		-- Por las terrazas, de una rampa a la siguiente y hasta las puertas
+		{ -14, -34, -26, -56, 8.4 },
+		{ -30, -30, -128, 4, 8.4 },
+		{ -72, 6, -74, -22, 8.4 },
+		{ -62, -66, -64, -98, 8.4 },
+		{ 52, -64, 78, -68, 8.4 },
+		{ 134, -66, 150, -56, 8.4 },
+		{ -70, 110, -56, 112, 8.4 },
+	},
+	Fences = {
+		{ { -8, -44 }, { -8, -56 }, { -8, -68 }, { -8, -80 } },
+		{ { -84, 12 }, { -96, 12 }, { -108, 12 } },
+		{ { 36, -80 }, { 48, -80 }, { 60, -80 }, { 72, -80 } },
+		{ { 172, -40 }, { 172, -52 }, { 172, -64 }, { 172, -76 } },
+	},
+	Beds = {
+		{ -16, -52 },
+		{ -46, 6 },
+		{ -60, -50 },
+		{ 64, -110 },
+		{ 132, -78 },
+		{ -54, 146 },
+		{ 132, 154 },
+		{ 172, 12 },
+		{ 126, 2 },
+		{ -6, 142 },
+		{ -78, -196 },
+	},
+	Pots = {
+		{ 200, -12, 5 },
+		{ 128, 48, 6 },
+		{ 66, 26, 4 },
+		{ 34, 66, 5 },
+		{ -60, 40, 6 },
+		{ -140, 60, 5 },
+		{ 118, -146, 5 },
+		{ 24, 118, 4 },
+		{ 30, -112, 3 },
+		{ -152, -46, 4 },
+	},
+	Nets = { { 96, 62, 22, 0.3 }, { -20, 52, 20, -0.5 }, { -200, 88, 18, 1.2 } },
+	Boats = {
+		{ 236, -22, -1.19, Tones.Teal, false },
+		{ 226, -44, -2.68, Tones.Maroon, true },
+		{ -20, 246, -2.85, Tones.Mustard, false },
+		{ -246, 30, 1.86, Tones.Teal, true },
+	},
+	Lamps = { { 186, 44, -0.4 }, { 134, 10, 2.8 }, { 74, 22, -0.6 }, { 6, 60, 0.5 }, { -170, 78, -1.4 } },
+	Barrels = { { -14, 4, 1.1 }, { 140, -78, 1.2 } },
+	Crates = { { -20, 2, 4.4, 0.4 }, { 146, -77, 3.8, -0.3 } },
+	Clay = { { -54, 124, 1.1 } },
+	Trees = { { 66, -86, 1.2 }, { -92, 126, 1 }, { 130, 178, 1.3 }, { -196, 124, 1.1 }, { -187, -129, 1.4 } }, -- arriba: hacen silueta
+	Laundry = { { -96, 4, -122, 2 } }, -- se dejaron hasta la ropa tendida
+	Signs = { { 182, 6, -2.13, "DAYS WITHOUT A PINCH: 0" }, { -30, -46, -1.5, "CATCH OF THE DAY: YOU" } },
 }
 
-local Island = {}
+local Island: Common.Island = {} :: any
 
 Island.Top = 12
 
 function Island.height(stop: Stop): T.HeightFn
-	return function(x, z)
-		local h, edge = T.coast(x, z, stop.Radius, GROUND, 34, 5.1)
-		h = Common.pierGround(stop, x, z, h)
-		return h, if edge < 58 then M.Sand else M.Grass
+	return Layout.ground(stop, { Level = GROUND, Wobble = 34, Seed = 5.1, Beach = 58, Land = M.Grass })
+end
+
+-- La nasa más grande de todas, con el cofre de cebo (unas 40 piezas). `base` = su centro; la boca mira a -Z.
+local function bait(parent: Instance, base: CFrame)
+	local model = Build.model(parent, "NasaGigante")
+	local w, d, tall = 27, 25, 15
+	local plank = { Material = M.WoodPlanks } :: Build.Options
+	local loose = { Material = M.WoodPlanks, CanCollide = false } :: Build.Options
+	local timber = { Material = M.Wood } :: Build.Options
+	local cord = { Material = M.SmoothPlastic, CanCollide = false } :: Build.Options
+	local wood = Color3.fromRGB(142, 110, 78)
+	Build.part(model, Vector3.new(w, 1.4, d), base * at3(0, 0, 0), wood:Lerp(Tones.Ink, 0.3), plank)
+	for _, x in { -1, 1 } do
+		for _, z in { -1, 1 } do
+			Build.post(model, 1.9, tall, base * at3(x * (w / 2 - 1), 0, z * (d / 2 - 1)), Tones.Timber, timber)
+		end
+		-- Listones de los costados, con sus huecos
+		for row = 0, 2 do
+			local tone = if row % 2 == 0 then wood else wood:Lerp(Tones.Ink, 0.12)
+			local slat = base * at3(x * (w / 2 - 0.6), 3.4 + row * 4.4, 0) * A(0, 0, x * 0.03)
+			Build.part(model, Vector3.new(0.9, 2.4, d + 0.8), slat * A(row * 0.01 - 0.01, 0, 0), tone, plank)
+		end
 	end
+	for row = 0, 2 do
+		local tone = if row % 2 == 0 then wood else wood:Lerp(Tones.Ink, 0.12)
+		Build.part(model, Vector3.new(w + 0.8, 2.4, 0.9), base * at3(0, 3.4 + row * 4.4, d / 2 - 0.6), tone, plank)
+	end
+	Build.part(model, Vector3.new(w + 1.4, 1.5, 1.5), base * at3(0, tall - 0.4, -d / 2 + 1), Tones.Timber, loose)
+	-- La tapa, abierta y sujeta con un palo
+	local lid = base * at3(0, tall + 0.4, d / 2 - 0.6) * A(0.62, 0, 0)
+	for index = 0, 3 do
+		local tone = if index % 2 == 0 then wood else wood:Lerp(Tones.Ink, 0.12)
+		Build.part(model, Vector3.new(w + 2, 1, 5.8), lid * at3(0, 0.4, -3.2 - index * 6.5), tone, loose)
+	end
+	for _, side in { -1, 1 } do
+		Build.part(model, Vector3.new(1.8, 1, d + 1), lid * at3(side * 8, 1.3, -d / 2), Tones.Timber, loose)
+	end
+	local prop = lid * at3(w / 2 - 3, 0, -d + 1.6)
+	local foot = base * at3(w / 2 - 1, tall - 0.4, -d / 2 + 1)
+	Build.beam(model, foot.Position, prop.Position, 0.9, 0.9, Tones.Pale, loose)
+	-- De la tapa sale una cuerda muy sospechosa
+	local stake = base * at3(-w / 2 - 7, 0, -d / 2 - 4)
+	Build.post(model, 1.2, 5, stake * at3(0, -1, 0), Tones.Timber, timber)
+	local knot = (lid * at3(-w / 2 + 2, 0.4, -d + 1.6)).Position
+	Build.beam(model, knot, (stake * at3(0, 3.4, 0)).Position, 0.35, 0.35, Tones.Rope, cord)
+	-- Boya, faroles y el letrero
+	Village.buoy(model, base * at3(w / 2 + 1.2, 8, -d / 2 + 1) * A(0, 0, 0.2), Tones.Maroon)
+	for _, side in { -1, 1 } do
+		Village.lantern(model, base * at3(side * (w / 2 - 3.4), tall - 1, -d / 2 + 1), 1.4)
+	end
+	Village.plaque(model, base * at3(0, tall - 3.6, -d / 2 - 0.2) * A(0, 0, -0.05), 13, 3.6, "NOT A TRAP", Tones.Maroon)
+end
+
+-- El pesquero: el hoyo desde donde pesca, su silla con sombrilla, la cuerda con las botas que lleva pescadas y la tabla de
+-- medir (unas 45 piezas). Todo, por fuera del corro.
+local function camp(place: Layout.Layout, folder: Folder, home: Vector2)
+	local model = Build.model(folder, "Pesquero")
+	local flat = { CanCollide = false, Material = M.Sand } :: Build.Options
+	local wood = { Material = M.Wood } :: Build.Options
+	local cloth = { CanCollide = false, Material = M.Fabric } :: Build.Options
+	local hole = place:frame(home.X, home.Y)
+	for index = 0, 2 do
+		local size = 15 - index * 3.4
+		local tone = Color3.fromRGB(172, 152, 116):Lerp(Tones.Ink, index * 0.16)
+		Build.part(
+			model,
+			Vector3.new(size, 0.2, size),
+			hole * at3(0, 0.06 + index * 0.05, 0) * A(0, index * 0.5, 0),
+			tone,
+			flat
+		)
+	end
+
+	-- La silla, de cara a la arena, con su nevera
+	local seat = CFrame.lookAt(place:spot(home.X - 22, home.Y - 52), place:spot(home.X, home.Y))
+	local chair = CFrame.new(seat.Position) * A(0, 2.72, 0)
+	for _, side in { -1, 1 } do
+		Build.part(model, Vector3.new(0.5, 5, 0.5), chair * at3(side * 2, 2, 0) * A(0.5, 0, 0), Tones.Timber, wood)
+		Build.part(model, Vector3.new(0.5, 5, 0.5), chair * at3(side * 2, 2, 0) * A(-0.5, 0, 0), Tones.Timber, wood)
+	end
+	Build.part(model, Vector3.new(4.4, 0.4, 3), chair * at3(0, 2.6, -0.4), Tones.Teal, cloth)
+	Build.part(model, Vector3.new(4.4, 4, 0.4), chair * at3(0, 4.8, 1.6) * A(0.3, 0, 0), Tones.Teal, cloth)
+	Village.crate(model, chair * at3(5, 0, 0), 3)
+	Village.barrel(model, chair * at3(-5.4, 0, 1), 1.1)
+	Village.pots(model, chair * at3(-11, 0, 2), 3, Random.new(4))
+	place:keep(home.X - 22, home.Y - 52, 12)
+
+	-- Las botas que lleva pescadas, a secar
+	local tips = { place:spot(home.X - 6, home.Y + 45, 9), place:spot(home.X + 26, home.Y + 43, 9) }
+	for _, tip in tips do
+		Build.post(model, 1, 10.4, at3(tip - Vector3.yAxis * 10), Tones.Timber, wood)
+	end
+	Build.beam(model, tips[1], tips[2], 0.24, 0.24, Tones.Rope, { CanCollide = false })
+	for index = 1, 6 do
+		local tone = if index % 3 == 0 then Tones.Maroon elseif index % 2 == 0 then Tones.Teal else Tones.Iron
+		local hang = at3(tips[1]:Lerp(tips[2], index / 7)) * A(0, 1.5 + index * 0.3, 0)
+		Build.part(model, Vector3.new(1.4, 2.4, 1.4), hang * at3(0, -1.3, 0), tone, cloth)
+		Build.part(model, Vector3.new(1.5, 0.9, 2.4), hang * at3(0, -2.7, -0.5), tone:Lerp(Tones.Ink, 0.25), cloth)
+	end
+	place:clear(tips[1], tips[2], 9)
+
+	-- La tabla de medir: nadie da la talla
+	local board = place:frame(home.X + 38, home.Y + 38, -0.93)
+	Build.post(model, 1.4, 13, board * at3(0, -1, 0), Tones.Timber, wood)
+	for index = 0, 5 do
+		local tone = if index % 2 == 0 then Tones.Cream else Tones.Maroon
+		Build.part(
+			model,
+			Vector3.new(2.2, 1.7, 0.5),
+			board * at3(0, 1.6 + index * 1.7, -0.8),
+			tone,
+			{ Material = M.WoodPlanks, CanCollide = false }
+		)
+	end
+	Village.plaque(model, board * at3(0, 12.6, -0.9), 9, 2.8, "KEEPERS START HERE", Tones.Maroon)
+	place:keep(home.X + 38, home.Y + 38, 6)
 end
 
 function Island.decorate(stop: Stop, folder: Folder, refs: Common.Refs)
-	local function at(x: number, y: number, z: number): Vector3
-		return stop.Center + Vector3.new(x, y, z)
-	end
-	local avoid: { Kit.Zone } = {}
-	local function keep(x: number, z: number, radius: number)
-		table.insert(avoid, { X = x, Z = z, R = radius })
-	end
-	-- Nada de palmeras a lo largo de una rampa o de un puente.
-	local function clear(from: Vector3, to: Vector3, radius: number)
-		local steps = math.ceil((to - from).Magnitude / radius)
-		for index = 0, steps do
-			local point = from:Lerp(to, index / steps) - stop.Center
-			keep(point.X, point.Z, radius)
-		end
-	end
-
-	-- Relieve
-	local relief = Instance.new("Folder")
-	relief.Name = "Relieve"
-	relief.Parent = folder
-	for index, block in BLOCKS do
-		local foot = GROUND + (block[5] - 1) * STOREY
-		Kit.block(
-			relief,
-			CFrame.new(at(block[1], foot, block[2])),
-			Vector3.new(block[3], STOREY, block[4]),
-			index % 3 * 0.22
-		)
-	end
-	for index, block in STEPS do
-		Kit.block(
-			relief,
-			CFrame.new(at(block[1], GROUND, block[2])),
-			Vector3.new(block[3], block[5], block[4]),
-			0.15 + index % 2 * 0.3
-		)
-	end
-	Build.solidGround(relief)
-
-	-- Rampas
-	local function ramp(from: Vector3, to: Vector3, width: number)
-		Kit.stairs(folder, from, to, width)
-		clear(from, to, width)
-	end
-	ramp(at(26, GROUND, -30), at(-6, ONE, -30), 20)
-	ramp(at(-24, ONE, -62), at(-54, TWO, -62), 16)
-	ramp(at(-60, TWO, -104), at(-90, THREE, -104), 14)
-	ramp(at(50, GROUND, -28), at(50, ONE, -58), 18)
-	ramp(at(85, ONE, -70), at(85, TWO, -100), 14)
-	ramp(at(-52, GROUND, 74), at(-52, ONE, 104), 16)
-
-	-- Puentes
-	local function bridge(from: Vector3, to: Vector3)
-		Kit.bridge(folder, from, to, 10)
-		clear(from, to, 13)
-	end
-	bridge(at(-54, TWO, -92), at(34, TWO, -92)) -- del macizo a la torre
-	bridge(at(126, ONE, -66), at(96, ONE, -66)) -- de la torre al bloque del muelle
-	bridge(at(-72, ONE, 104), at(-72, ONE, 14)) -- del macizo al sur
-
-	-- Casas: { x, z, altura del suelo, hacia dónde mira la puerta, pisos }. Las de un piso tienen el tejado a ras
-	-- del bloque que llevan detrás; las de dos, una puerta arriba con su puente.
-	local east, west, south, north = Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis
-	local houses = {
-		{ X = 150, Z = -18.5, Y = GROUND, Door = south, Floors = 1 },
-		{ X = -140, Z = -22.5, Y = ONE, Door = south, Floors = 1 },
-		{ X = -22.5, Z = 126, Y = GROUND, Door = east, Floors = 1 },
-		{ X = -148.5, Z = 118, Y = GROUND, Door = east, Floors = 1 },
-		{ X = -60, Z = -169, Y = GROUND, Door = north, Floors = 2 },
-		{ X = 58, Z = 168, Y = GROUND, Door = west, Floors = 2 },
-	}
-	for index, house in houses do
-		local base = CFrame.lookAlong(at(house.X, house.Y, house.Z), house.Door)
-		local cabin = Kit.cabin(folder, base, house.Floors, Common.Walls[(index - 1) % #Common.Walls + 1])
-		table.insert(refs.Loot, cabin.Loot)
-		keep(house.X, house.Z, 30)
-		local front = base * CFrame.new(0, 0, -30)
-		keep(front.X - stop.Center.X, front.Z - stop.Center.Z, 16)
-	end
-	bridge(at(-52, ONE, -154), at(-52, ONE, -142))
-	bridge(at(73, ONE, 160), at(98, ONE, 160))
-	-- Premio por subir: algo en las dos cimas que no tienen casa
-	table.insert(refs.Loot, { at(48, TWO, -106) })
-	table.insert(refs.Loot, { at(-86, TWO, 138) })
-
-	-- Adornos: pocos, y arriba, que es donde hacen silueta
-	local rng = Random.new(12)
-	for _, tree in { { -138, THREE, -118 }, { 66, TWO, -86 }, { -92, TWO, 126 }, { 130, ONE, 178 }, { -196, ONE, 124 } } do
-		Kit.deadTree(folder, at(tree[1], tree[2], tree[3]), rng, rng:NextNumber(1, 1.4))
-	end
-	Kit.gull(folder, CFrame.new(at(158, ONE, -68)) * CFrame.Angles(0, -1.9, 0), 5)
-	Kit.stones(folder, at(212, GROUND, 30), at(112, GROUND, 22), rng)
-	Kit.stones(folder, at(112, GROUND, 22), at(46, GROUND, -16), rng)
-	keep(162, 26, 18)
-	keep(112, 22, 18)
-	keep(78, 4, 16)
-
-	Common.plant(stop, folder, 32, 44, 26, Common.busy(stop, avoid), { Palm = 0.42, Tree = 0, Bush = 0.36 })
+	local place = Layout.new(stop, folder, refs, 12)
+	place:keep(HOME.X, HOME.Y, 50)
+	place:keep(-175, -88, 20)
+	place:keep(214, 74, 16)
+	place:build(PLAN)
+	camp(place, folder, HOME)
+	bait(folder, CFrame.lookAlong(place:at(-176, THREE, -88), EAST))
+	Village.derrick(folder, CFrame.lookAlong(place:spot(214, 74), Vector3.new(1, 0, 0.2)))
+	place:plant(32, 44, 26, { Palm = 0.42, Tree = 0, Bush = 0.32, Dead = 0.08, Rock = Tones.Stone })
 end
 
 return Island

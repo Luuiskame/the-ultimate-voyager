@@ -2,8 +2,10 @@
 -- Un "rig" por personaje: articulaciones, medidas de los brazos y poses extra que se suman a las
 -- animaciones normales. Lo comparten BodyView (cuerpo) y WeaponView (armas).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Mates = require(script.Parent.Mates)
 
 export type Rig = {
@@ -109,6 +111,16 @@ function Rigs.localRig(): Rig?
 	return Rigs.All[Players.LocalPlayer]
 end
 
+-- A qué velocidad se mueve; si va en el barco, respecto a la cubierta.
+function Rigs.velocity(rig: Rig): Vector3
+	local velocity = rig.Root.AssemblyLinearVelocity
+	local _, boat = SimWorld.getBoat()
+	if boat and rig.Root:GetAttribute("OnBoat") == true then
+		velocity -= SimWorld.velocityAt(boat, rig.Root.Position)
+	end
+	return velocity
+end
+
 function Rigs.start()
 	RunService:BindToRenderStep("Rigs", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		for _, player in Players:GetPlayers() do
@@ -134,6 +146,20 @@ function Rigs.start()
 		end
 	end)
 	Players.PlayerRemoving:Connect(drop)
+
+	-- Desde que aparece, sin esperar a tener todas sus piezas.
+	local function watch(player: Player)
+		if player ~= Players.LocalPlayer then
+			player.CharacterAdded:Connect(Mates.ghost)
+			if player.Character then
+				Mates.ghost(player.Character)
+			end
+		end
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
 
 	-- Aplica las poses justo después de que las animaciones colocan las articulaciones.
 	-- Es solo apariencia: no toca nada de lo que decide la simulación.

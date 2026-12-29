@@ -14,8 +14,10 @@ export type Frame = {
 	-- Lo rellena MovementSim para WeaponSim:
 	Airborne: boolean,
 	Swimming: boolean,
+	Stroke: Vector3?, -- nadando: la velocidad a la que se quiere ir
 	Climbing: boolean,
 	AtHelm: boolean,
+	Caught: boolean, -- pegado a una telaraña: puede disparar, pero nada lo mueve
 	Platform: Vector3, -- velocidad del barco si vas encima
 	Driven: boolean, -- la velocidad la puso la simulación: el Humanoid no debe frenarla
 }

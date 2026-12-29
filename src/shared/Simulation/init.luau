@@ -126,8 +126,10 @@ local function step(dt: number)
 			Move = if still then Vector3.zero else SimInput.direction(player, camera.LookVector),
 			Airborne = false,
 			Swimming = false,
+			Stroke = nil,
 			Climbing = false,
 			AtHelm = false,
+			Caught = false,
 			Platform = Vector3.zero,
 			Driven = false,
 		}

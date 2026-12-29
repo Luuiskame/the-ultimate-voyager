@@ -18,6 +18,8 @@ local Boat = {}
 
 Boat.Model = nil :: Model?
 Boat.Root = nil :: BasePart?
+-- Alguien quiere echar combustible en la caldera (lo atiende Loot).
+Boat.OnFeed = nil :: ((Player) -> ())?
 
 local UPGRADES = { "Turret", "Spikes", "Mines", "Engine", "Tank" }
 
@@ -37,7 +39,13 @@ function Boat.dockFrame(stop: RouteConfig.Stop): CFrame
 	)
 end
 
-local function wireHelm(model: Model)
+local function wire(model: Model)
+	local feed = model:FindFirstChild("EcharCombustible", true) :: ProximityPrompt
+	feed.Triggered:Connect(function(player)
+		if Boat.OnFeed then
+			Boat.OnFeed(player)
+		end
+	end)
 	local prompt = model:FindFirstChild("TomarTimon", true) :: ProximityPrompt
 	prompt.Triggered:Connect(function(player)
 		local root = Boat.Root
@@ -55,6 +63,10 @@ function Boat.spawn(stop: RouteConfig.Stop)
 	root:SetAttribute("Throttle", 0)
 	root:SetAttribute("Steer", 0)
 	root:SetAttribute("Boosting", false)
+	root:SetAttribute("Helm", "")
+	root:SetAttribute("HelmAt", 0)
+	root:SetAttribute("HelmDelay", 0)
+	root:SetAttribute("Rudder", 0)
 	root:SetAttribute("Fuel", BoatConfig.Fuel.Start)
 	root:SetAttribute("FuelMax", BoatConfig.Fuel.Max)
 	root:SetAttribute("SpeedMul", 1)
@@ -63,7 +75,7 @@ function Boat.spawn(stop: RouteConfig.Stop)
 	end
 	model.Parent = Workspace:WaitForChild(GameConfig.Folders.Boats)
 	Boat.Model, Boat.Root = model, root
-	wireHelm(model)
+	wire(model)
 end
 
 function Boat.remove()
@@ -73,17 +85,54 @@ function Boat.remove()
 	Boat.Model, Boat.Root = nil, nil
 end
 
--- Vuelve a un puerto conservando mejoras (tras un naufragio).
-function Boat.returnTo(stop: RouteConfig.Stop)
-	local model, root = Boat.Model, Boat.Root
-	if not model or not root then
-		return
+-- Lo que solo dura una pelea (Shared/Simulation/BoatSim): la zona de la que no se sale...
+function Boat.leash(center: Vector3?, reach: number?)
+	if Boat.Root then
+		Boat.Root:SetAttribute("LeashAt", center)
+		Boat.Root:SetAttribute("LeashReach", reach)
 	end
-	root:SetAttribute("Driver", 0)
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
-	model:PivotTo(Boat.dockFrame(stop))
-	root:SetAttribute("Fuel", math.max(number("Fuel"), BoatConfig.Fuel.Start))
+end
+
+-- ...lo que lo frena quien se le echa encima...
+function Boat.drag(amount: number?)
+	if Boat.Root then
+		Boat.Root:SetAttribute("Drag", amount)
+	end
+end
+
+-- ...el remolino...
+function Boat.whirl(center: Vector3?, reach: number?, pull: number?, spin: number?)
+	if Boat.Root then
+		Boat.Root:SetAttribute("WhirlAt", center)
+		Boat.Root:SetAttribute("WhirlReach", reach)
+		Boat.Root:SetAttribute("WhirlPull", pull)
+		Boat.Root:SetAttribute("WhirlSpin", spin)
+	end
+end
+
+-- ...y un empujón, que se le pasa solo.
+function Boat.shove(velocity: Vector3)
+	local root = Boat.Root
+	if root then
+		root.AssemblyLinearVelocity += Vector3.new(velocity.X, 0, velocity.Z)
+	end
+end
+
+-- Para la batalla final: tres cañones por banda y una caldera que no se apaga.
+function Boat.arm()
+	local root = Boat.Root
+	if root and root:GetAttribute("Endless") ~= true then
+		root:SetAttribute("Endless", true)
+		root:SetAttribute("Cannons", #BoatConfig.CannonSlots)
+		root:SetAttribute("Fuel", number("FuelMax"))
+	end
+end
+
+-- Lo suelta de todo lo que le haga la batalla final.
+function Boat.release()
+	Boat.leash()
+	Boat.drag()
+	Boat.whirl()
 end
 
 function Boat.position(): Vector3?
@@ -166,6 +215,18 @@ local function setPlanks(model: Model, down: boolean)
 	end
 end
 
+-- Va más de una persona a bordo: entonces el timón se obedece con un poco de retraso (Shared/Simulation/BoatSim). Da igual
+-- quién lo lleve, o que no lo lleve nadie: así no cambia de tacto justo después de cogerlo.
+local function carrying(): boolean
+	local aboard = 0
+	for _, player in Players:GetPlayers() do
+		if Boat.isAboard(player) then
+			aboard += 1
+		end
+	end
+	return aboard > 1
+end
+
 function Boat.start()
 	-- Quien se va, suelta el timón.
 	Players.PlayerRemoving:Connect(function(player)
@@ -177,6 +238,7 @@ function Boat.start()
 	task.spawn(function()
 		local planksDown: boolean? = nil
 		local known: Model? = nil
+		local carried = -math.huge
 		while true do
 			task.wait(0.2)
 			local model, root = Boat.Model, Boat.Root
@@ -193,6 +255,13 @@ function Boat.start()
 			if moored ~= planksDown then
 				planksDown = moored
 				setPlanks(model, moored)
+			end
+			-- Quien salta al agua suele volver enseguida: que el timón no cambie de tacto a cada rato.
+			local now = os.clock()
+			carried = if carrying() then now else carried
+			local delay = if now - carried < 4 then BoatConfig.Helmsman.CrewDelay else 0
+			if number("HelmDelay") ~= delay then
+				root:SetAttribute("HelmDelay", delay)
 			end
 			-- Un piloto caído suelta el timón.
 			local driver = Players:GetPlayerByUserId(number("Driver"))

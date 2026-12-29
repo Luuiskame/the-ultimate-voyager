@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ReviveConfig = require(ReplicatedStorage.Shared.Config.ReviveConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Kit = require(script.Parent.Kit)
@@ -24,6 +25,8 @@ local fit: UIScale
 local goalScale = 1
 local titleText: TextLabel
 local infoText: TextLabel
+local rulesText: TextLabel
+local leaveButton: TextButton
 local seats: { Seat } = {}
 local sizeRow: Frame
 local sizeButtons: { TextButton } = {}
@@ -32,26 +35,9 @@ local countText: TextLabel
 local open = false
 local enteredAt = 0
 local lastCount = -1
-local photos: { [number]: string } = {}
 
 local function send(action: string, value: any)
 	Net.event("CrewAction"):FireServer(action, value)
-end
-
-local function photo(userId: number, image: ImageLabel)
-	if photos[userId] then
-		image.Image = photos[userId]
-		return
-	end
-	task.spawn(function()
-		local ok, url = pcall(function()
-			return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-		end)
-		if ok then
-			photos[userId] = url
-			image.Image = url
-		end
-	end)
 end
 
 local function build()
@@ -59,12 +45,12 @@ local function build()
 	panel = Kit.panel({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -24),
-		Size = UDim2.fromOffset(700, 326),
+		Size = UDim2.fromOffset(700, 336),
 		BackgroundTransparency = 0.06,
 		Visible = false,
 		Parent = screen,
 	})
-	fit = Kit.scaled(panel)
+	fit = Kit.scaled(panel, nil, nil, Vector2.new(700, 400))
 	titleText = label({
 		Position = UDim2.fromOffset(26, 10),
 		Size = UDim2.new(1, -52, 0, 34),
@@ -80,10 +66,19 @@ local function build()
 		TextColor3 = C.Muted,
 		Parent = panel,
 	})
-	label({
+	-- En un teléfono el panel tapa la palanca: ahí se sale con esto.
+	leaveButton = Kit.close({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 8),
+		Visible = false,
+		Parent = panel,
+	}, function()
+		Audio.play("Click")
+		send("Leave")
+	end)
+	rulesText = label({
 		Position = UDim2.fromOffset(26, 43),
 		Size = UDim2.new(1, -52, 0, 20),
-		Text = "Al zarpar tienen el mar para ustedes: nadie de fuera entra en su viaje",
 		TextSize = 17,
 		FontFace = Kit.BodyFont,
 		TextColor3 = C.Muted,
@@ -133,21 +128,21 @@ local function build()
 	end
 	sizeRow = make("Frame", {
 		Position = UDim2.fromOffset(26, 198),
-		Size = UDim2.new(1, -52, 0, 46),
+		Size = UDim2.new(1, -52, 0, 52),
 		BackgroundTransparency = 1,
 		Parent = panel,
 	}, { Kit.list(Enum.FillDirection.Horizontal, 9, nil, Enum.VerticalAlignment.Center) })
 	label({
 		LayoutOrder = 0,
 		Size = UDim2.fromOffset(196, 40),
-		Text = "¿Cuántos tripulantes?",
+		Text = "How big a crew?",
 		TextSize = 16,
 		Parent = sizeRow,
 	})
 	for size = 1, GameConfig.MaxCrew do
 		sizeButtons[size] = Kit.button({
 			LayoutOrder = size,
-			Size = UDim2.fromOffset(58, 42),
+			Size = UDim2.fromOffset(64, 52),
 			Text = tostring(size),
 			BackgroundColor3 = C.InkSoft,
 			Parent = sizeRow,
@@ -159,8 +154,8 @@ local function build()
 	launchButton = Kit.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(330, 56),
-		Text = "¡ZARPAR!",
+		Size = UDim2.fromOffset(330, 60),
+		Text = "SET SAIL!",
 		TextSize = 30,
 		FontFace = Kit.NumberFont,
 		Parent = panel,
@@ -221,8 +216,17 @@ local function step(crews: Instance)
 	end
 	local size = holder:GetAttribute("Size") :: number? or GameConfig.DefaultCrewSize
 	local captain = tonumber(members[1]) == player.UserId
-	titleText.Text = `TRIPULACIÓN {id}`
-	infoText.Text = `{#members}/{size} a bordo  ·  camina fuera para salir`
+	titleText.Text = `CREW {id}`
+	local touch = Input.isTouch()
+	infoText.Text = if touch then `{#members}/{size} aboard` else `{#members}/{size} aboard  ·  walk out to leave`
+	infoText.Size = UDim2.new(1, if touch then -90 else -52, 0, 28)
+	leaveButton.Visible = touch
+	-- Las vidas que tendrá cada quien, para todo el viaje, si zarpan ahora
+	local big = #members >= ReviveConfig.BigCrew
+	local lives = if big then ReviveConfig.BigCrewLives else ReviveConfig.Lives
+	local each = if lives == 1 then "1 life each" else `{lives} lives each`
+	local why = if big then ` in crews of {ReviveConfig.BigCrew} or more` else ""
+	rulesText.Text = `♥ {each} for the whole voyage{why}  ·  nobody from outside can join`
 	for index, seat in seats do
 		local userId = tonumber(members[index]) or 0
 		seat.Frame.Visible = index <= size
@@ -233,9 +237,9 @@ local function step(crews: Instance)
 				local other = Players:GetPlayerByUserId(userId)
 				seat.Name.Text = if other then other.DisplayName else "..."
 				seat.Name.TextColor3 = C.White
-				photo(userId, seat.Photo)
+				Kit.photo(userId, seat.Photo)
 			else
-				seat.Name.Text = "libre"
+				seat.Name.Text = "open"
 				seat.Name.TextColor3 = C.Muted
 				seat.Photo.Image = ""
 			end
@@ -253,14 +257,14 @@ local function step(crews: Instance)
 			lastCount = count
 			Audio.play(if count <= 0 then "Bocina" else "Objetivo", nil, 0.8, 1 + (5 - count) * 0.08)
 		end
-		launchButton.Text = `Zarpa en {count}  ·  Cancelar`
+		launchButton.Text = `Setting sail in {count}  ·  Cancel`
 		launchButton.BackgroundColor3 = C.Orange
-		countText.Text = `¡Zarpa en {count}!`
+		countText.Text = `Setting sail in {count}!`
 	else
 		lastCount = -1
-		launchButton.Text = "¡ZARPAR!"
+		launchButton.Text = "SET SAIL!"
 		launchButton.BackgroundColor3 = C.Green
-		countText.Text = "Esperando la orden de quien capitanea..."
+		countText.Text = "Waiting for the captain's order..."
 	end
 	launchButton.Visible = captain
 	countText.Visible = not captain

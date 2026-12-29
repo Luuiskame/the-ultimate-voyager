@@ -251,6 +251,7 @@ function Build.label(part: BasePart, face: Enum.NormalId, text: string, color: C
 end
 
 -- Cartel flotante que siempre mira al jugador.
+-- `size`: la parte Scale son studs (encoge con la distancia) y la Offset, píxeles (lo mínimo para leerlo).
 function Build.billboard(
 	part: BasePart,
 	text: string,

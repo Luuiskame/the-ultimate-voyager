@@ -1,40 +1,50 @@
 --!strict
--- Tienda del lobby: 6 huecos. Lo que se vende aquí es un pase de juego (Game Pass): se paga una vez y
--- se tiene desde el comienzo de cada partida.
+-- Tienda del lobby: las armas que se venden por Robux. Cada una es un pase de juego (Game Pass): se paga una vez y se lleva
+-- desde el comienzo de cada partida. Sin pagar, las mismas armas se compran con monedas en los puertos (WeaponConfig).
 --
--- Para poner a la venta un objeto: publica el juego, crea el pase en Creator Hub > Monetization > Passes
--- y pega su ID en `Pass`. Con 0 el objeto se enseña pero no se puede comprar.
--- `Robux` solo se usa mientras no haya pase; después manda el precio que diga Roblox.
+-- El precio se cambia en Creator Hub > Monetization > Passes, sin publicar otra vez: la tienda enseña el que diga Roblox, y
+-- "Coming soon" mientras el pase no esté a la venta. Los nombres y las descripciones de los pases, en docs/pases.md.
+local WeaponConfig = require(script.Parent.WeaponConfig)
 
 export type Item = {
-	Id: string,
+	Id: string, -- igual que el arma que da
+	Weapon: string,
 	Name: string,
 	Text: string,
 	Pass: number,
-	Robux: number,
-	Weapon: string?, -- arma que da (WeaponConfig, campo Pass = Id de este objeto)
-	Soon: boolean?, -- hueco reservado: todavía no hay nada decidido
+	Robux: number, -- solo hasta que Roblox diga el precio de verdad
 }
 
-local Items: { Item } = {
-	{
-		Id = "hacha",
-		Name = "Hacha",
-		Text = "Su poder: girar como un trompo. La llevas desde el comienzo de cada partida.",
-		Pass = 0,
-		Robux = 800,
-		Weapon = "hacha",
-	},
+-- Arma, pase y precio, de la más barata a la más cara: así salen en la tienda. Con el pase a 0 se enseña, pero no se vende.
+local SALE: { { Weapon: string, Pass: number, Robux: number } } = {
+	{ Weapon = "pistola", Pass = 2134962621, Robux = 159 },
+	{ Weapon = "trabuco", Pass = 2134423917, Robux = 199 },
+	{ Weapon = "r15", Pass = 2134433693, Robux = 239 },
+	{ Weapon = "metralleta", Pass = 2134970338, Robux = 279 },
+	{ Weapon = "ancla", Pass = 2134792931, Robux = 319 },
+	{ Weapon = "ak47", Pass = 2134641294, Robux = 359 },
+	{ Weapon = "rifle", Pass = 2134679193, Robux = 399 },
+	{ Weapon = "hacha", Pass = 2134952401, Robux = 499 },
+	{ Weapon = "sable", Pass = 2134623428, Robux = 599 },
+	{ Weapon = "arponera", Pass = 2134950664, Robux = 699 },
+	{ Weapon = "espada", Pass = 2134675244, Robux = 799 },
 }
-for index = 2, 6 do
+
+local Items: { Item } = {}
+for _, sale in SALE do
+	local def = WeaponConfig.Weapons[sale.Weapon]
 	table.insert(Items, {
-		Id = "hueco" .. index,
-		Name = "Próximamente",
-		Text = "",
-		Pass = 0,
-		Robux = 0,
-		Soon = true,
+		Id = sale.Weapon,
+		Weapon = sale.Weapon,
+		Name = def.Name,
+		Text = def.Tagline,
+		Pass = sale.Pass,
+		Robux = sale.Robux,
 	})
 end
 
-return { Items = Items }
+return {
+	Keeper = "Tomasa", -- quien atiende
+	Items = Items,
+	Showcase = { "espada", "hacha" }, -- las que más se lucen: van en los pedestales, delante de la tienda
+}

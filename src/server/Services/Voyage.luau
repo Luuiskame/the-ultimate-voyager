@@ -1,27 +1,38 @@
 --!strict
 -- Director del viaje de UNA tripulación: historia, islas, encuentros, muertes y puertos seguros.
 --
--- Orden: Fiesta -> Aparición -> Defender -> Abordar -> (isla, isla, isla, ciudad) -> Final
--- Cada tramo corre en una corrutina con un "turno" (token): si la tripulación naufraga, el turno
--- cambia, la corrutina vieja se detiene sola y empieza otra desde el último puerto seguro.
+-- Orden: Fiesta -> Aparición -> Defender -> Abordar -> (isla, isla, isla, ciudad) x 4 -> Batalla en el mar -> Faro Viejo.
+-- Al abrir el cofre del Faro Viejo acaba el juego.
+-- Cada tramo corre en una corrutina con un "turno" (token): si el viaje acaba, o en las pruebas se salta a otra parada, el turno
+-- cambia y la corrutina vieja se detiene sola.
+--
+-- No hay vuelta atrás: quien se queda sin vidas paga por volver y, si están fuera todos y nadie vuelve, el viaje acaba (Lives).
 --
 -- Hay dos formas de empezar (ver Travel):
 --   arrive   servidor de una tripulación: van llegando desde el lobby y se las espera.
 --   launch   archivo local de Studio: el viaje corre en el mismo servidor que el lobby.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ReviveConfig = require(ReplicatedStorage.Shared.Config.ReviveConfig)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local StoryConfig = require(ReplicatedStorage.Shared.Config.StoryConfig)
+local Bag = require(ReplicatedStorage.Shared.Bag)
 local BoatSim = require(ReplicatedStorage.Shared.Simulation.BoatSim)
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
+local BossConfig = require(ReplicatedStorage.Shared.Config.BossConfig)
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local World = require(script.Parent.Parent.World)
 local Boat = require(script.Parent.Boat)
 local Boss = require(script.Parent.Boss)
+local Champions = require(script.Parent.Champions)
 local Items = require(script.Parent.Items)
+local Lives = require(script.Parent.Lives)
 local Loot = require(script.Parent.Loot)
 local Monsters = require(script.Parent.Monsters)
 local Profiles = require(script.Parent.Profiles)
@@ -37,21 +48,30 @@ local Voyage = {}
 Voyage.Active = false
 
 local token = 0
-local safeIndex = 1 -- último puerto seguro (índice en Stops)
+local safeIndex = 1 -- último punto seguro (índice en Stops)
 local respawning: { [Player]: boolean } = {}
 local encountersDone: { [number]: boolean } = {}
-local wiping = false
-local rescueUntil = 0 -- mientras dure, el último flotador gastado vale para todos los que caigan
+local wiping = false -- se han perdido: en unos segundos, al lobby
+local victory = false -- la última jefa ha caído: ya no se gastan vidas
 local founders = 1 -- con cuántos se zarpó
 local starting = false -- se está preparando el mar
 local awaited = 1 -- cuántas personas zarparon del lobby
 local invited: { number }? = nil -- quiénes (nadie más puede subir a este barco)
 local shopsReady = false
+-- Por UserId: a quien se le corta la conexión y vuelve no se le olvida nada.
+local hunts: { [number]: { [string]: boolean } } = {} -- a qué jefes ha ayudado a vencer cada quien en este viaje
+local crowned: { [number]: boolean } = {} -- a quién se le contó ya la victoria de este viaje
 
--- Etapas en las que se reaparece en la isla de salida, no en el barco.
-local ASHORE = { Fiesta = true, Aparicion = true, Defender = true, Zarpar = true }
+-- Etapas en las que se reaparece en tierra (en el último punto seguro), no en el barco.
+local ASHORE = { Fiesta = true, Aparicion = true, Defender = true, Zarpar = true, FaroViejo = true }
 local OBJ = StoryConfig.Objectives
 local BOARDING = Vector3.new(0, 6, 4) -- centro de la cubierta (local al barco)
+local HELM = BoatConfig.Helm + Vector3.new(0, 4, 0)
+local ARENA = RouteConfig.Arena
+
+local function level(offset: Vector3): Vector3
+	return Vector3.new(offset.X, 0, offset.Z)
+end
 
 function Voyage.members(): { Player }
 	local list: { Player } = {}
@@ -98,10 +118,11 @@ local function pause(mine: number, seconds: number): boolean
 	return current(mine)
 end
 
-local function say(key: string)
+-- `now`: corta lo que se esté diciendo. Para las escenas, donde cada frase va con lo que se ve.
+local function say(key: string, now: boolean?)
 	local lines = StoryConfig.Lines[key]
 	for _, player in Voyage.members() do
-		Net.event("Dialogue"):FireClient(player, lines)
+		Net.event("Dialogue"):FireClient(player, lines, now)
 	end
 end
 
@@ -124,12 +145,13 @@ local function distanceTo(stop: Stop): number
 	return best
 end
 
+-- ¿Hay alguien en tierra? También cuenta la punta del muelle, que en algunas islas queda lejos.
 local function anyoneOn(stop: Stop): boolean
 	for _, player in aliveMembers() do
 		local root = Profiles.root(player)
 		if root and root:GetAttribute("OnBoat") ~= true then
-			local offset = root.Position - stop.Center
-			if Vector3.new(offset.X, 0, offset.Z).Magnitude < stop.Radius + 20 then
+			local ashore = level(root.Position - stop.Center).Magnitude < stop.Radius + 20
+			if ashore or level(root.Position - dockPoint(stop)).Magnitude < 40 then
 				return true
 			end
 		end
@@ -156,14 +178,62 @@ local function stopSpawn(stop: Stop, index: number): CFrame
 	if #spawns > 0 then
 		return spawns[(index - 1) % #spawns + 1]
 	end
+	-- Las islas no tienen sitio propio para aparecer: la punta del muelle, mirando hacia dentro.
 	local pier = dockPoint(stop)
-	return CFrame.new(pier)
+	return CFrame.lookAt(pier, Vector3.new(stop.Center.X, pier.Y, stop.Center.Z)) * CFrame.new((index - 1) * 4, 0, 0)
 end
 
--- La flecha grande: hacia dónde queda la siguiente parada (nil = no hace falta).
+-- La flecha grande: hacia dónde queda la siguiente parada (nil = no hace falta). Solo la ve quien va en el barco.
 local function guide(position: Vector3?, name: string?)
 	State.set("Guide", position)
 	State.set("GuideName", name)
+end
+
+-- Dónde está el jefe de la isla mientras siga en pie, para señalarlo (client/Ui/HuntUi). Es opcional: no toca el objetivo.
+local function quarry(stop: Stop?)
+	local boss = if stop then Monsters.chief(Loot.bossGroup(stop.Id)) else nil
+	State.set("Quarry", if boss then boss.Home else nil)
+	State.set("QuarryKind", if boss then boss.Species else nil)
+end
+
+-- El sello del cartel de «se busca» de ese jefe (lo pone World/Islands/Common).
+local function stamp(group: string, caught: boolean)
+	for _, board in CollectionService:GetTagged("SeBusca") do
+		if Loot.bossGroup(board:GetAttribute("Stop") :: string) == group then
+			board:SetAttribute("Caught", caught)
+		end
+	end
+end
+
+-- Hacia dónde se sigue después de esa parada: la siguiente o, tras el último puerto, donde duerme el Tragamares.
+local function onward(index: number): (Vector3?, string)
+	local following = RouteConfig.Stops[index + 1]
+	if not following then
+		return nil, ""
+	elseif following.Kind == "Final" then
+		return ARENA.Center, "The Dentures"
+	end
+	return dockPoint(following), following.Name
+end
+
+-- Enseña la flecha a la siguiente parada en cuanto alguien coge el timón para irse, y la quita si lo suelta. Quien acaba de llegar
+-- todavía no la ve, aunque lo lleve: está atracando. Lo que se devuelve se llama a cada rato, y dice si ya se van.
+local LEFT = 90 -- studs que hay que alejarse del muelle, sin haber soltado el timón, para que cuente como irse
+local function departure(index: number, stop: Stop): () -> boolean
+	local free, nearest = false, math.huge
+	local where, name = onward(index)
+	return function(): boolean
+		local driving, gap = Boat.number("Driver") ~= 0, distanceTo(stop)
+		nearest = math.min(nearest, gap)
+		free = free or not driving or gap > nearest + LEFT
+		local leaving = driving and free
+		if leaving then
+			guide(where, name)
+		else
+			guide(nil)
+		end
+		return leaving
+	end
 end
 
 -- Un sitio al azar cerca de `at`. Si el grupo dice a qué altura va, se busca un punto de ese piso, cada vez
@@ -175,7 +245,11 @@ local function perch(stop: Stop, group: RouteConfig.Spawn, angle: number): Vecto
 		local reach = spread * (1 - attempt / 5)
 		local x = stop.Center.X + group.At.X + math.cos(angle + attempt) * reach
 		local z = stop.Center.Z + group.At.Y + math.sin(angle + attempt) * reach
-		local y = Monsters.groundAt(x, 60, z, 60, 80)
+		-- Desde el cielo, para no dejar a nadie dentro de una casa. A un jefe se le busca desde su piso: encima puede tener algo
+		-- (Dame Jellybell, la viga de la que cuelga)
+		local y = if group.Boss and group.Y
+			then Monsters.groundAt(x, group.Y, z, 12, 24)
+			else Monsters.groundAt(x, 60, z, 60, 80)
 		if y and y > 0.5 then
 			fallback = Vector3.new(x, y, z)
 			if not group.Y or math.abs(y - group.Y) < 5 then
@@ -198,6 +272,31 @@ local function spawnGroup(stop: Stop)
 	end
 end
 
+-- A veces, en la isla anda suelto un cofre que huye (MonsterConfig.Runaway): aparece cerca de alguno de sus bichos.
+local dry = 0 -- cuántas islas seguidas van sin él
+local function looseChest(stop: Stop)
+	local rules = MonsterConfig.Runaway
+	local groups: { RouteConfig.Spawn } = {}
+	for _, group in stop.Monsters do
+		if not group.Boss then
+			table.insert(groups, group)
+		end
+	end
+	if stop.Kind ~= "Island" or #groups == 0 then
+		return
+	elseif dry < rules.Dry and math.random() > rules.Chance then
+		dry += 1
+		return
+	end
+	dry = 0
+	local near = groups[math.random(#groups)]
+	local place: RouteConfig.Spawn = { Species = "gallina", At = near.At, Count = 2, Spread = 24, Y = near.Y }
+	local spot = perch(stop, place, math.random() * math.pi * 2)
+	if spot then
+		Monsters.spawn("gallina", stop.Tier, spot, { Group = stop.Id })
+	end
+end
+
 -- Encuentros en mar abierto.
 local function encounter(index: number, info: RouteConfig.Encounter)
 	encountersDone[index] = true
@@ -205,8 +304,10 @@ local function encounter(index: number, info: RouteConfig.Encounter)
 	if not boat then
 		return
 	end
-	-- Pocos: la mayor parte del viaje es ver el mar.
-	local count = info.Count + math.floor((#Voyage.members() - 1) / 2)
+	-- Pocos: la mayor parte del viaje es ver el mar. Los que se suman por ir en grupo no hacen ganar más (Worth): si
+	-- no, una tripulación grande juntaría para las armas sin bajarse del barco.
+	local count = info.Count + (Monsters.CrewSize - 1) // 2
+	local options: Monsters.SpawnOptions = { Group = "Mar", Worth = info.Count / count }
 	local forward = Vector3.new(0, 0, -1)
 	local beam = BoatConfig.Hull.X / 2
 	for i = 1, count do
@@ -219,13 +320,13 @@ local function encounter(index: number, info: RouteConfig.Encounter)
 		else
 			position = boat.Position + Vector3.new(side * (beam + math.random(24, 42)), 0, math.random(-60, 20))
 		end
-		Monsters.spawn(info.Species, info.Tier, Vector3.new(position.X, 0, position.Z), { Group = "Mar" })
+		Monsters.spawn(info.Species, info.Tier, Vector3.new(position.X, 0, position.Z), options)
 	end
 	State.noticeAll(Voyage.members(), ({
-		tiburon = "¡Tiburones!",
-		piranha = "¡Pirañas voladoras!",
-		medusa = "¡Campo de medusas! Reviéntalas de lejos",
-	})[info.Species] or "¡Cuidado!", "Danger")
+		tiburon = "Rowboats! And they've seen us!",
+		piranha = "Flying boots!",
+		medusa = "Umbrella field! Pop them from afar",
+	})[info.Species] or "Look out!", "Danger")
 end
 
 local function watchSea(mine: number)
@@ -235,7 +336,11 @@ local function watchSea(mine: number)
 		if boat then
 			if BoatSim.astray(boat).Magnitude > 12 and os.clock() - warned > 25 then
 				warned = os.clock()
-				State.noticeAll(Voyage.members(), "La corriente los trae de vuelta: la ruta es por la flecha", "Info")
+				State.noticeAll(
+					Voyage.members(),
+					"The current is bringing you back: the route is where the arrow points",
+					"Info"
+				)
 			end
 			for index, info in RouteConfig.Encounters do
 				if not encountersDone[index] and boat.Z < info.Z then
@@ -253,11 +358,13 @@ local function musicLoop(mine: number)
 		local base = State.get("BaseMusic") or "Mar"
 		local fight = 0
 		for _, m in Monsters.All do
-			if m.Def.Behavior ~= "Dummy" and m.State ~= "Idle" and m.State ~= "Return" then
+			if not MonsterConfig.Props[m.Def.Behavior] and m.State ~= "Idle" and m.State ~= "Return" then
 				fight += 1
 			end
 		end
-		State.set("Music", if fight >= 2 and base ~= "Jefe" then "Combate" else base)
+		-- Un jefe despierto pone su propio tema.
+		local theme = Monsters.theme()
+		State.set("Music", theme or if fight >= 2 and base ~= "Jefe" then "Combate" else base)
 		task.wait(1)
 	end
 end
@@ -267,17 +374,24 @@ local function setBaseMusic(name: string)
 	State.set("Music", name)
 end
 
-local function clearStop(stop: Stop)
+-- Lo que queda atrás se limpia para que no pese. El jefe se queda, dormido: si volvieran, su cofre sigue vigilado.
+local function leaveStop(stop: Stop)
 	Monsters.clearGroup(stop.Id)
+end
+
+local function clearStop(stop: Stop)
+	leaveStop(stop)
 	Monsters.clearGroup(Loot.bossGroup(stop.Id))
 end
 
 local function prepareStop(stop: Stop)
 	World.waitFor(stop.Id)
-	if stop.Kind == "Island" then
+	if stop.Kind == "Island" or stop.Kind == "Final" then
 		clearStop(stop)
 		Loot.place(stop, World.Stops[stop.Id].Loot)
 		spawnGroup(stop)
+		looseChest(stop)
+		stamp(Loot.bossGroup(stop.Id), false)
 	end
 end
 
@@ -289,11 +403,21 @@ end
 
 local function reachSafePort(index: number)
 	safeIndex = index
-	State.set("SafeStop", RouteConfig.Stops[index].Name)
-	State.set("Lifebuoys", math.max(State.get("Lifebuoys") or 0, GameConfig.Respawn.Lifebuoys))
+	-- Qué armas vende la armería: las de este puerto y las de los anteriores.
+	State.set("Checkpoint", RouteConfig.Stops[index].Checkpoint or 0)
 end
 
-local function island(mine: number, stop: Stop): boolean
+-- El último puerto por el que ya se pasó antes de llegar a esa parada.
+local function portBefore(index: number): number
+	for back = index - 1, 2, -1 do
+		if RouteConfig.Stops[back].Kind == "City" then
+			return back
+		end
+	end
+	return 1
+end
+
+local function island(mine: number, index: number, stop: Stop): boolean
 	State.set("Stage", stop.Id)
 	guide(nil)
 	setBaseMusic("Isla")
@@ -305,13 +429,15 @@ local function island(mine: number, stop: Stop): boolean
 
 	Loot.FuelDelivered = 0
 	local goal = StoryConfig.FuelGoal
+	local leaving = departure(index, stop)
 	local ok = waitFor(mine, function()
+		quarry(if leaving() then nil else stop)
 		local text = string.format(OBJ.Combustible, stop.Name) .. ` ({math.min(Loot.FuelDelivered, goal)}/{goal})`
 		-- Con barriles encima, la marca señala el barco; si no, el barril más cercano.
 		local carrying = false
 		local reference = dockPoint(stop)
 		for _, player in aliveMembers() do
-			if (player:GetAttribute("CarryFuel") :: number? or 0) > 0 then
+			if Bag.count(player, "barril") > 0 then
 				carrying = true
 			end
 			local root = Profiles.root(player)
@@ -319,69 +445,391 @@ local function island(mine: number, stop: Stop): boolean
 				reference = root.Position
 			end
 		end
-		local barrel = Loot.nearestBarrel(stop.Id, reference)
+		local barrel = Loot.nearestBarrel(stop, reference)
 		if carrying or not barrel then
 			State.objective(text, BoatConfig.FuelTank, true)
 		else
 			State.objective(text, barrel + Vector3.new(0, 5, 0))
 		end
-		return Loot.FuelDelivered >= goal or passed(stop, 110)
+		local full = Boat.number("Fuel") >= Boat.number("FuelMax") - 1
+		return Loot.FuelDelivered >= goal or (Loot.FuelDelivered > 0 and full) or passed(stop, 110)
 	end)
 	if not ok then
 		return false
 	end
-	State.objective(OBJ.Seguir, BoatConfig.Helm + Vector3.new(0, 4, 0), true)
+	local _, name = onward(index)
 	return waitFor(mine, function()
+		if leaving() then
+			State.objective(string.format(OBJ.Llegar, name), nil)
+			quarry(nil)
+		else
+			State.objective(OBJ.Seguir, HELM, true)
+			quarry(stop)
+		end
 		return passed(stop, 70)
 	end)
 end
 
--- "returning": volvemos aquí tras un naufragio, sin repetir la bienvenida.
-local function city(mine: number, index: number, stop: Stop, returning: boolean?): boolean
+local function city(mine: number, index: number, stop: Stop): boolean
 	State.set("Stage", stop.Id)
 	reachSafePort(index)
 	guide(nil)
 	setBaseMusic("Ciudad")
 	State.set("SafeCity", stop.Id)
 	Monsters.clearGroup("Mar")
-	if not returning then
-		title(stop)
-		if not pause(mine, 1.5) then
-			return false
-		end
-		say(stop.Id)
+	if stop.Refit then
+		Boat.arm() -- el último astillero: cañones y una caldera que no se apaga
 	end
-	State.objective(OBJ.Preparar, nil)
+	title(stop)
+	if not pause(mine, 1.5) then
+		return false
+	end
+	say(stop.Id)
+	local leaving = departure(index, stop)
+	local _, name = onward(index)
 	return waitFor(mine, function()
+		State.objective(if leaving() then string.format(OBJ.Llegar, name) else OBJ.Preparar, nil)
 		return passed(stop, 130)
 	end)
 end
 
-local function finale(mine: number)
-	State.set("Stage", "Final")
+-- El final ------------------------------------------------------------------------------------------------
+
+local BEAST = "Tragamares" -- el grupo del jefe del mar
+local SUPPLIES = BossConfig.piojeza.Supplies
+local SCENE = BossConfig.tragamares.Scene
+
+-- Dónde queda flotando al vencerlo: delante del barco, por el lado de la última isla y lejos de las rocas.
+local function wreck(stop: Stop): Vector3
+	local boat = level(Boat.position() or ARENA.Center)
+	local fangs = refs(stop).Fangs or {}
+	local way = level(stop.Center - boat).Unit
+	local best, clear = boat + way * 130, -math.huge
+	for turn = -4, 4 do
+		local aim = CFrame.fromAxisAngle(Vector3.yAxis, turn * 0.3):VectorToWorldSpace(way)
+		local spot = boat + aim * 130
+		local room = 90
+		for _, fang in fangs do
+			room = math.min(room, level(fang:GetPivot().Position - spot).Magnitude)
+		end
+		room -= math.abs(turn) * 4
+		if room > clear then
+			best, clear = spot, room
+		end
+	end
+	return best
+end
+
+-- La batalla del mar. Empieza al entrar en su arena, y de ahí no se sale hasta acabarla.
+local function seaBattle(mine: number, stop: Stop): boolean
+	State.set("Stage", "Mar")
 	State.set("SafeCity", nil)
-	setBaseMusic("Jefe")
-	guide(Vector3.new(0, 0, RouteConfig.EndZ - 200), "Mar adentro")
-	say("Final")
-	State.objective(OBJ.Final, nil)
+	setBaseMusic("Mar")
+	Boat.arm() -- por si pasaron de largo el último puerto
+	World.waitFor(stop.Id) -- los colmillos de roca los levanta la última isla
+	guide(ARENA.Center, "The Dentures")
 	if
 		not waitFor(mine, function()
+			if someoneAboard() then
+				State.objective(OBJ.Final, nil)
+			else
+				State.objective(OBJ.Abordar, BOARDING, true)
+			end
 			local boat = Boat.position()
-			return boat ~= nil and boat.Z < RouteConfig.EndZ
+			return boat ~= nil and level(boat - ARENA.Center).Magnitude < ARENA.Reach - 60
+		end)
+	then
+		return false
+	end
+
+	-- Se cierra la noche y el agua ya no los deja salir
+	State.set("Stage", "Batalla")
+	State.set("Mood", "Tormenta")
+	Monsters.clearGroup("Mar")
+	guide(nil)
+	State.objective(OBJ.Aparicion, nil)
+	setBaseMusic("Abismo")
+	Boat.leash(ARENA.Center, ARENA.Reach)
+	say("Final")
+	if not pause(mine, 4.5) then
+		return false
+	end
+	Monsters.spawn("tragamares", stop.Tier, ARENA.Center, { Group = BEAST })
+	local heard = 1
+	local won = waitFor(mine, function()
+		-- Con cada tramo se oye mejor a quien le da las órdenes
+		local chapter = Monsters.chapter(BEAST)
+		if chapter > heard then
+			heard = chapter
+			say("Voz" .. chapter)
+		end
+		if Boat.number("Driver") == 0 then
+			State.objective(OBJ.Timonel, HELM, true)
+		else
+			State.objective(OBJ.Batalla, nil)
+		end
+		return Monsters.countGroup(BEAST) == 0
+	end)
+	if not won then
+		return false
+	end
+
+	-- Panza arriba, tose tres veces y sale quien lo manejaba
+	Boat.leash()
+	State.objective("", nil)
+	State.set("Mood", "Calma")
+	setBaseMusic("Abismo")
+	if not pause(mine, 1.7) then
+		return false
+	end
+	Boss.beaten(wreck(stop), refs(stop).Tower or stop.Center)
+	local began = os.clock()
+	local function reach(seconds: number): boolean
+		return pause(mine, seconds - (os.clock() - began))
+	end
+	if not reach(1) then
+		return false
+	end
+	say("Vencido", true)
+	if not reach(SCENE.Cough) then
+		return false
+	end
+	State.set("Lighthouse", "Stolen") -- se lleva la luz con ella
+	if not reach(SCENE.Cough + 1.1) then
+		return false
+	end
+	say("Destronada", true)
+	if not reach(SCENE.Tugs[1] - 0.7) then
+		return false
+	end
+	say("Hilos", true)
+	if not reach(SCENE.Tugs[#SCENE.Tugs] + 1.1) then
+		return false
+	end
+	say("Rotos", true)
+	if not reach(SCENE.Flee) then
+		return false
+	end
+	setBaseMusic("Jefe")
+	return reach(SCENE.Flee + 1.6)
+end
+
+-- Tras ella, paso a paso: a bordo, alguien al timón, y a seguir la estela de luz hasta su muelle. Devuelve si alguien ha pisado tierra.
+local function chase(mine: number, stop: Stop): boolean
+	local dock = dockPoint(stop)
+	guide(dock, stop.Name)
+	return waitFor(mine, function()
+		if anyoneOn(stop) then
+			return true
+		end
+		local gap = distanceTo(stop)
+		if not someoneAboard() then
+			State.objective(OBJ.Abordar, BOARDING, true)
+		elseif Boat.number("Driver") == 0 and gap > 140 then
+			State.objective(OBJ.TimonTras, HELM, true)
+		elseif gap > 330 then
+			State.objective(OBJ.Tras, if gap < 700 then dock else nil)
+		else
+			State.objective(string.format(OBJ.Ciudad, stop.Name), dock)
+		end
+		return false
+	end)
+end
+
+-- El rastro de luz que ha ido dejando: por el mar, desde donde esté el barco hasta su muelle, y por tierra, hasta la plaza.
+local CRUMB = 70 -- de una miga a la siguiente: más juntas, desde el timón se ven pegadas
+local ROUND = { Fang = 44, Beast = 84 } -- lo que se aparta de los colmillos de roca y de él, si flota en medio
+local function lay(stop: Stop)
+	local points: { Vector3 } = {}
+	local land = refs(stop).Trail or {}
+	local dodge: { { Spot: Vector3, Room: number } } = {}
+	if State.get("BossMode") == "Beaten" then
+		table.insert(dodge, { Spot = level(State.get("BossTo")), Room = ROUND.Beast })
+	end
+	for _, fang in refs(stop).Fangs or {} do
+		table.insert(dodge, { Spot = level(fang:GetPivot().Position), Room = ROUND.Fang })
+	end
+	local from, to = level(Boat.position() or ARENA.Center), level(land[1] or dockPoint(stop))
+	local way = to - from
+	for index = 1, math.floor(way.Magnitude / CRUMB) - 1 do
+		local spot = from + way.Unit * index * CRUMB
+		for _, thing in dodge do
+			local away = spot - thing.Spot
+			if away.Magnitude < thing.Room then
+				spot = thing.Spot + (if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis) * thing.Room
+			end
+		end
+		table.insert(points, spot + Vector3.new(0, 3.4, 0))
+	end
+	State.trail(table.move(land, 1, #land, #points + 1, points))
+end
+
+-- Cuenta la victoria de este viaje, una sola vez por persona. `at` = a qué hora, en milisegundos.
+local function award(player: Player, at: number)
+	local id = player.UserId
+	if crowned[id] then
+		return
+	end
+	crowned[id] = true
+	local bosses, helped = 0, 0
+	for _, stop in RouteConfig.Stops do
+		for _, group in stop.Monsters do
+			if group.Boss then
+				bosses += 1
+			end
+		end
+	end
+	for _ in hunts[id] or {} do
+		helped += 1
+	end
+	-- Con `helped > bosses` ha ayudado a vencer a todos los de la ruta en este viaje: el Tragamares también cuenta.
+	task.spawn(Champions.win, player, at, helped > bosses)
+end
+
+-- Se abrió el cofre: la luz vuelve al Faro Viejo y el Tragamares, ya sin nadie que tire de él, lo celebra.
+local function ending(mine: number, stop: Stop)
+	State.objective("", nil)
+	guide(nil)
+	setBaseMusic("Victoria")
+	State.set("Mood", "Noche")
+	Net.event("FxEvent")
+		:FireAllClients("OldLight", (refs(stop).Chest or stop.Center) + Vector3.new(0, 5, 0), refs(stop).Tower, 2.2)
+	local now = DateTime.now().UnixTimestampMillis
+	for index, player in Voyage.members() do
+		-- Entre quienes ganan a la vez va un segundo: así nadie empata y la lista sale igual en todos los servidores.
+		award(player, now + (index - 1) * 1000)
+	end
+	if not pause(mine, 2.2) then
+		return
+	end
+	State.set("Lighthouse", "Old")
+	State.set("Mood", "Alba")
+	if not pause(mine, 1.6) then
+		return
+	end
+	say("Fin")
+	-- Tres saltos por delante de la plaza, de lado a lado
+	local center = stop.Center
+	for jump = 0, 2 do
+		local side = if jump % 2 == 0 then 1 else -1
+		local from = center + Vector3.new(-300 * side, -40, 232)
+		local to = center + Vector3.new(170 * side, -40, 226)
+		Boss.leap(from, to, 118, 4.6, true)
+		if not pause(mine, 5.4) then
+			return
+		end
+	end
+	-- Y se queda saludando mientras sale el "FIN"
+	Boss.wave(center + Vector3.new(-40, 0, 236), center)
+	State.set("Phase", "End")
+	if pause(mine, 24) then
+		Voyage.finish()
+	end
+end
+
+-- Una tanda más en el botiquín de la última isla, por fuera de la plaza: `rows` = filas que ya se pusieron.
+local function restock(stop: Stop, ids: { string }, rows: number)
+	local spot = refs(stop).Supplies
+	if not spot then
+		return
+	end
+	local away = level(spot - stop.Center).Unit
+	local from = spot + away * rows * 5
+	Items.supply(ids, from, away, #Voyage.members(), stop.Id)
+	Net.event("FxEvent"):FireAllClients("Confetti", from + Vector3.new(0, 4, 0))
+	if rows > 0 then
+		State.noticeAll(Voyage.members(), "The first-aid stand is full again! There's enough for everyone", "Good")
+	end
+end
+
+-- La última isla.
+local function lair(mine: number, index: number, stop: Stop)
+	State.set("Stage", "Mar")
+	State.set("SafeCity", nil)
+	State.set("Mood", "Calma")
+	State.set("Lighthouse", "Stolen") -- por si la escena en la que se la lleva no llegó a acabar
+	setBaseMusic("Abismo")
+	reachSafePort(index)
+	prepareStop(stop)
+	local place = refs(stop)
+	if place.Threads then
+		place.Threads.Parent = place.Folder
+	end
+	lay(stop)
+	say("Persecucion")
+	if not chase(mine, stop) then
+		return
+	end
+
+	State.set("Stage", stop.Id)
+	guide(nil)
+	local chest = place.Chest or stop.Center
+	State.objective(OBJ.Subir, chest + Vector3.new(0, 9, 0))
+	-- La corriente ha traído al Tragamares: flota a la vista de la plaza
+	Boss.adrift(stop.Center + Vector3.new(-96, 0, 238))
+	title(stop)
+	if not pause(mine, 1.4) then
+		return
+	end
+	say(stop.Id)
+	local group = Loot.bossGroup(stop.Id)
+	-- Desde antes de que ella caiga: el cofre se puede abrir en ese mismo instante, y ese aviso solo llega una vez
+	local opened = false
+	Loot.OnChest = function(id: string)
+		opened = opened or id == stop.Id
+	end
+	local given, rows = 0, 0
+	if
+		not waitFor(mine, function()
+			if Monsters.countGroup(group) == 0 then
+				return true
+			end
+			local chapter = Monsters.chapter(group)
+			if chapter == 0 and given > 1 then
+				given, rows = 1, #SUPPLIES[1] -- se durmió y se curó entera: los otros tramos vuelven a traer lo suyo
+			end
+			-- El botiquín se llena al llegar y con cada tramo de la pelea
+			local due = math.max(chapter, 1)
+			while given < math.min(due, #SUPPLIES) do
+				given += 1
+				restock(stop, SUPPLIES[given], rows)
+				rows += #SUPPLIES[given]
+			end
+			-- La marca enseña dónde está sentada; en cuanto se levanta, sobra. La estela se queda: quien vuelva en el barco la necesita.
+			if Monsters.theme() then
+				State.objective(OBJ.Reina, nil)
+			else
+				State.objective(OBJ.Subir, chest + Vector3.new(0, 9, 0))
+			end
+			return false
 		end)
 	then
 		return
 	end
-	Monsters.clearGroup("Mar")
-	guide(nil)
+
+	-- Sin ella, sus hilos caen, y con ellos el títere. Y se levanta quien hubiera quedado fuera: que nadie se pierda el final
+	victory = true
+	Lives.raise()
+	setBaseMusic("Isla")
 	State.objective("", nil)
-	State.set("Phase", "End")
-	if Boat.Root then
-		Boat.Root:SetAttribute("Driver", 0)
-		Boat.Root:SetAttribute("Frozen", true)
+	State.trail({})
+	if place.Threads then
+		Net.event("FxEvent"):FireAllClients("Curtain", stop.Id)
+		if not pause(mine, 0.3) then
+			return
+		end
+		place.Threads.Parent = nil
 	end
-	if pause(mine, 18) then
-		Voyage.finish()
+	if not pause(mine, 2.4) then
+		return
+	end
+	say("Victoria")
+	State.objective(OBJ.Luz, chest + Vector3.new(0, 7, 0))
+	if waitFor(mine, function()
+		return opened
+	end) then
+		Loot.OnChest = nil
+		ending(mine, stop)
 	end
 end
 
@@ -390,18 +838,20 @@ local function route(startIndex: number)
 	local mine = token
 	task.spawn(watchSea, mine)
 	task.spawn(musicLoop, mine)
-	-- Salir de una ciudad: sigue siendo zona segura hasta que el barco zarpe.
-	local from = RouteConfig.Stops[startIndex - 1]
-	if from.Kind == "City" and not city(mine, startIndex - 1, from, true) then
-		return
-	end
+	State.set("Mood", nil)
 	for index = startIndex, #RouteConfig.Stops do
 		local stop = RouteConfig.Stops[index]
+		if stop.Kind == "Final" then
+			if seaBattle(mine, stop) then
+				lair(mine, index, stop)
+			end
+			return
+		end
 		State.set("Stage", "Mar")
 		State.set("SafeCity", nil)
 		setBaseMusic("Mar")
-		prepareStop(stop)
 		guide(dockPoint(stop), stop.Name)
+		prepareStop(stop)
 		local text = string.format(if stop.Kind == "City" then OBJ.Ciudad else OBJ.Llegar, stop.Name)
 		local skipped = false
 		if
@@ -424,20 +874,19 @@ local function route(startIndex: number)
 		end
 		if skipped then
 			-- Se puede pasar de largo una isla, pero el combustible no perdona.
-			State.noticeAll(Voyage.members(), `{stop.Name} quedó atrás. ¡Ojo con el combustible!`, "Info")
-			clearStop(stop)
+			State.noticeAll(Voyage.members(), `{stop.Name} is behind you now. Keep an eye on the fuel!`, "Info")
+			leaveStop(stop)
 			continue
 		end
-		local ok = if stop.Kind == "City" then city(mine, index, stop) else island(mine, stop)
+		local ok = if stop.Kind == "City" then city(mine, index, stop) else island(mine, index, stop)
+		quarry(nil)
 		if not ok then
 			return
 		end
-		-- Lo que quedó atrás se limpia para que no pese.
 		if stop.Kind == "Island" then
-			clearStop(stop)
+			leaveStop(stop)
 		end
 	end
-	finale(mine)
 end
 
 -- Espera en la plaza a quien todavía está cargando. Si tarda demasiado, se empieza sin él: al llegar
@@ -458,6 +907,24 @@ local function gather(mine: number): boolean
 	founders = math.max(#Voyage.members(), 1)
 	Voyage.crewChanged()
 	return ok
+end
+
+local CRUMB_FLIGHT = 1.7 -- lo que tarda en caer una miga de luz
+
+-- Dónde caen: en las nasas de adorno de la plaza y, si hay más bichos que nasas, a su alrededor.
+local function crumbs(info: any, amount: number): { Vector3 }
+	local plaza: Vector3, spots: { Vector3 } = info.Plaza, {}
+	for index = 1, amount do
+		local sleeper = info.Sleepers and info.Sleepers[index]
+		if sleeper and sleeper.Parent then
+			table.insert(spots, sleeper:GetPivot().Position)
+		else
+			local angle = index / amount * math.pi * 2
+			local x, z = plaza.X + math.cos(angle) * 40, plaza.Z + math.sin(angle) * 40
+			table.insert(spots, Vector3.new(x, Monsters.groundAt(x, 40, z, 40, 60) or plaza.Y, z))
+		end
+	end
+	return spots
 end
 
 local function story()
@@ -501,7 +968,7 @@ local function story()
 	if not pause(mine, 2.6) then
 		return
 	end
-	say("Aparicion")
+	say("Aparicion", true)
 	setBaseMusic("Jefe")
 	Net.event("FxEvent"):FireAllClients("Quake", info.Tower, 1)
 	if not pause(mine, 2.4) then
@@ -518,10 +985,14 @@ local function story()
 	end
 	State.set("Lighthouse", "Eaten")
 	Net.event("FxEvent"):FireAllClients("Swallow", tower)
+	-- Las migas que se le caen van a parar a las nasas de la plaza. Se levantarán cuando él ya no esté.
+	local amount = StoryConfig.CrabsAtStart + (#Voyage.members() - 1) * 2
+	local spots = crumbs(info, amount)
+	Net.event("FxEvent"):FireAllClients("Crumbs", tower, spots, CRUMB_FLIGHT, duration - peak + 4.1 - CRUMB_FLIGHT)
 	if not pause(mine, 1.2) then
 		return
 	end
-	say("Tragada")
+	say("Tragada", true)
 	if not pause(mine, duration - peak - 1.2 + 0.5) then
 		return
 	end
@@ -531,16 +1002,18 @@ local function story()
 		return
 	end
 
-	-- La playa se llena de cangrejos.
+	-- Y los trastos de la fiesta se levantan, uno detrás de otro.
 	State.set("Stage", "Defender")
-	local plaza = info.Plaza :: Vector3
-	local amount = StoryConfig.CrabsAtStart + (#Voyage.members() - 1) * 2
-	for index = 1, amount do
-		local angle = index / amount * math.pi * 2
-		local x, z = plaza.X + math.cos(angle) * 40, plaza.Z + math.sin(angle) * 40
-		local y = Monsters.groundAt(x, 40, z, 40, 60) or plaza.Y
-		Net.event("MonsterEvent"):FireAllClients("Splash", Vector3.new(x, y, z), 0.7)
-		Monsters.spawn("cangrejo", 1, Vector3.new(x, y, z), { Group = "Fiesta" })
+	local options: Monsters.SpawnOptions = { Group = "Fiesta", Worth = StoryConfig.CrabsAtStart / amount }
+	for index, spot in spots do
+		local sleeper = info.Sleepers and info.Sleepers[index]
+		if sleeper then
+			sleeper:Destroy()
+		end
+		Monsters.spawn("cangrejo", 1, spot, options)
+		if not pause(mine, 0.12) then
+			return
+		end
 	end
 	ok = waitFor(mine, function()
 		-- A los últimos se les señala, por si se quedaron detrás de una casa.
@@ -568,13 +1041,39 @@ local function story()
 	end
 	say("Timon")
 	guide(dockPoint(RouteConfig.Stops[2]), RouteConfig.Stops[2].Name)
-	State.objective(OBJ.Timon, BoatConfig.Helm + Vector3.new(0, 4, 0), true)
+	State.objective(OBJ.Timon, HELM, true)
 	ok = waitFor(mine, function()
 		local boat = Boat.position()
 		return boat ~= nil and boat.Z < home.Center.Z - 60
 	end)
 	if ok then
+		Lives.deal(awaited)
 		route(2)
+	end
+end
+
+-- Directos a la última isla, sin la batalla del mar (solo en pruebas).
+local function arriveAtLair(index: number)
+	token += 1
+	local mine = token
+	task.spawn(musicLoop, mine)
+	Boat.arm()
+	State.set("Lighthouse", "Stolen")
+	lair(mine, index, RouteConfig.Stops[index])
+end
+
+-- Prueba que empieza en otra parada: sin fiesta ni travesía, con el barco ya amarrado.
+local function skipStory(index: number)
+	token += 1
+	local mine = token
+	if gather(mine) then
+		Lives.deal(awaited)
+		local stop = RouteConfig.Stops[index]
+		if stop.Kind == "Final" then
+			arriveAtLair(index)
+		else
+			route(index)
+		end
 	end
 end
 
@@ -587,6 +1086,68 @@ local function respawnFrame(player: Player): CFrame
 	return Boat.spawnFrame(index) or stopSpawn(RouteConfig.Stops[safeIndex], index)
 end
 
+-- Lo mismo, para preguntarlo cuando su personaje ya ha cargado: con el barco en marcha, donde estaba la cubierta ya solo hay agua.
+local function whereBack(player: Player): () -> CFrame
+	return function()
+		return respawnFrame(player)
+	end
+end
+
+-- Suelo firme bajo un punto: ni agua, ni fondo del mar, ni lava.
+local function firm(at: Vector3): Vector3?
+	local hit = Workspace:Raycast(at + Vector3.new(0, 4, 0), Vector3.new(0, -26, 0), SimWorld.solidParams)
+	return if hit and hit.Position.Y > 2 and hit.Instance:GetAttribute("Hazard") == nil then hit.Position else nil
+end
+
+-- Dónde poner de pie a quien acaba de caer si alguien lo trae de vuelta: ahí mismo, o a un paso si era lava. nil = cayó al agua o a
+-- bordo, y vuelve en el barco.
+local function footing(player: Player): CFrame?
+	local root = Profiles.root(player)
+	if not root or root:GetAttribute("OnBoat") == true then
+		return nil
+	end
+	local spot = firm(root.Position)
+	for turn = 0, 15 do
+		if spot then
+			break
+		end
+		local angle, reach = turn * math.pi / 4, if turn < 8 then 9 else 17
+		spot = firm(root.Position + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach))
+	end
+	local look = level(root.CFrame.LookVector)
+	return if spot then CFrame.lookAlong(spot, if look.Magnitude > 0.1 then look.Unit else Vector3.xAxis) else nil
+end
+
+-- Cuántos hay en pie. A quien está fuera no se le cuenta, que puede quedarse mirando el resto del viaje: los bichos que salgan
+-- desde ahora y las compras en grupo son para los demás. A un jefe que ya esté peleando no se le toca.
+local function headcount(): number
+	local standing = 0
+	for _, player in Voyage.members() do
+		if not player:GetAttribute("Out") then
+			standing += 1
+		end
+	end
+	standing = math.max(standing, 1)
+	Monsters.CrewSize = standing
+	State.set("PriceCrew", math.min(founders, standing))
+	Shop.settle()
+	return standing
+end
+
+-- Pone de pie a quien estaba fuera: donde cayó, si siguen en esa isla; si no, en el barco.
+local function rise(player: Player, where: CFrame?)
+	respawning[player] = nil
+	headcount()
+	for _, stop in RouteConfig.Stops do
+		local here = where ~= nil and stop.Id == State.get("Stage")
+		if where and here and level(where.Position - stop.Center).Magnitude < stop.Radius + 60 then
+			Spawner.at(player, where, ReviveConfig.Shield)
+			return
+		end
+	end
+	Spawner.at(player, whereBack(player), ReviveConfig.Shield)
+end
+
 -- Los encuentros que quedan por delante de una parada vuelven a estar pendientes.
 local function resetEncounters(stop: Stop)
 	for index, info in RouteConfig.Encounters do
@@ -594,72 +1155,61 @@ local function resetEncounters(stop: Stop)
 	end
 end
 
--- Naufragio: todos al último puerto seguro.
-local function wipe(reason: string)
+-- Naufragio: han caído todos y no ha vuelto nadie. El viaje acaba aquí.
+local function wipe()
 	if wiping or not Voyage.Active then
 		return
 	end
 	wiping = true
 	token += 1 -- detiene el tramo actual
-	State.set("Wipe", reason)
+	local mine = token
+	State.set("Wipe", true)
 	for _, player in Voyage.members() do
-		Net.event("Notice"):FireClient(player, "¡NAUFRAGIO!", "Title", reason)
+		Net.event("Notice"):FireClient(player, "SHIPWRECK!", "Title", "Your voyage ends here")
 	end
 	task.wait(GameConfig.Respawn.WipeDelay)
-	if not Voyage.Active then
-		wiping = false
-		return
-	end
-	Monsters.clearGroup(nil)
-	Loot.clear()
-	Items.clearDrops()
-	guide(nil)
-	local stop = RouteConfig.Stops[safeIndex]
-	Boat.returnTo(stop)
-	State.set("Lifebuoys", GameConfig.Respawn.Lifebuoys)
-	for index, player in Voyage.members() do
-		player:SetAttribute("Coins", math.floor(Profiles.coins(player) * (1 - GameConfig.Respawn.WipeCoinPenalty)))
-		player:SetAttribute("CarryFuel", 0)
-		respawning[player] = nil
-		task.spawn(Spawner.at, player, stopSpawn(stop, index))
-	end
-	State.set("Wipe", nil)
 	wiping = false
-	resetEncounters(stop)
-	task.wait(1.5)
-	if Voyage.Active then
-		say("Naufragio")
-		task.spawn(route, safeIndex + 1)
+	State.set("Wipe", nil)
+	if current(mine) then
+		Voyage.finish()
 	end
 end
 
+-- Los barriles son de todos: si quien los lleva se va, aparecen en cubierta. (Al desconectarse ya no hay
+-- personaje, así que no se sabe dónde estaba.)
+local function leaveBarrels(player: Player)
+	local deck = Boat.spawnFrame(1)
+	if deck then
+		Items.dropAll(player, "barril", deck.Position)
+	end
+end
+
+-- Alguien cae: pierde una vida y, si le queda otra, vuelve en un rato.
 local function onDeath(player: Player)
 	if respawning[player] or wiping then
 		return
 	end
 	respawning[player] = true
-	local root = Profiles.root(player)
+	local root, where = Profiles.root(player), footing(player)
 	if root then
-		Loot.dropFuel(player, root.Position)
+		Items.dropAll(player, "barril", root.Position)
 	end
-	State.noticeAll(Voyage.members(), `{player.DisplayName} se fue a pique`, "Danger")
+	local free = victory or ReviveConfig.Free[State.get("Stage")] == true
+	local out = not free and Lives.lose(player) == 0
+	State.noticeAll(
+		Voyage.members(),
+		if out then `{player.DisplayName} is out of lives` else `{player.DisplayName} went under`,
+		"Danger"
+	)
 	task.wait(0.3)
-	local rules = GameConfig.Respawn
-	local lifebuoys = State.get("Lifebuoys") or 0
-	local delay = rules.WithCrewAlive
-	if #aliveMembers() == 0 then
-		if os.clock() > rescueUntil then
-			if lifebuoys <= 0 then
-				respawning = {}
-				wipe("La tripulación entera cayó al agua")
-				return
-			end
-			State.set("Lifebuoys", lifebuoys - 1)
-			State.noticeAll(Voyage.members(), "¡Un flotador los salva!", "Good")
-			rescueUntil = os.clock() + rules.WithLifebuoy
+	if out and Lives.left(player) == 0 then
+		if respawning[player] and player.Parent and not wiping then
+			Lives.fall(player, where) -- fuera, hasta que alguien pague su vuelta
+			headcount()
 		end
-		delay = rules.WithLifebuoy
+		return
 	end
+	local delay = if #aliveMembers() == 0 then ReviveConfig.Alone else ReviveConfig.Back
 	player:SetAttribute("RespawnAt", Workspace:GetServerTimeNow() + delay)
 	local mine = token
 	task.wait(delay)
@@ -667,19 +1217,15 @@ local function onDeath(player: Player)
 	if respawning[player] and Voyage.Active and player.Parent and player:GetAttribute("InVoyage") and not wiping then
 		respawning[player] = nil
 		if mine == token or not Profiles.isAlive(player) then
-			Spawner.at(player, respawnFrame(player))
+			Spawner.at(player, whereBack(player))
 		end
 	end
 end
 
--- Cambió la tripulación: ajusta la vida de los bichos y el precio de las compras en grupo.
+-- Llega o se va alguien: ajusta la vida de los bichos, también la de los que ya están, y el precio de las compras en grupo.
 -- Quien se suma tarde llega casi sin monedas, así que no las encarece.
 function Voyage.crewChanged()
-	local size = math.max(#Voyage.members(), 1)
-	Monsters.CrewSize = size
-	State.set("CrewSize", size)
-	State.set("PriceCrew", math.min(founders, size))
-	Shop.settle()
+	Monsters.setCrew(headcount())
 end
 
 function Voyage.join(player: Player)
@@ -687,8 +1233,21 @@ function Voyage.join(player: Player)
 	Profiles.beginVoyage(player)
 	Items.reset(player, true)
 	Voyage.crewChanged()
-	Spawner.at(player, respawnFrame(player))
+	local first = Travel.StartAt
+	local crew = Voyage.members()
+	local index = table.find(crew, player) or 1
+	-- Antes de zarpar puede faltar gente por llegar: cuentan todos los que salieron del lobby
+	local size = if ReviveConfig.Free[State.get("Stage")] then math.max(#crew, awaited) else #crew
+	if Lives.join(player, size) == 0 and not victory then
+		Lives.fall(player, nil) -- se le cortó la conexión estando fuera
+		headcount()
+	else
+		Spawner.at(player, if first then stopSpawn(RouteConfig.Stops[first], index) else whereBack(player))
+	end
 	player:SetAttribute("Traveling", nil)
+	if next(crowned) then
+		award(player, DateTime.now().UnixTimestampMillis) -- se le cortó justo antes del cofre, y ha vuelto para la fiesta
+	end
 end
 
 local function registerShops()
@@ -708,32 +1267,38 @@ end
 -- Prepara un mar limpio y arranca la historia. `crew` = cuántas personas zarparon.
 local function begin(crew: number)
 	starting = true
-	local home = RouteConfig.Stops[1]
+	local first = Travel.StartAt or 1
+	local home = RouteConfig.Stops[first]
 	World.waitFor(home.Id)
 	awaited = math.max(crew, 1)
 	founders = awaited
-	rescueUntil = 0
-	safeIndex = 1
-	encountersDone = {}
+	Lives.reset()
+	resetEncounters(home)
 	respawning = {}
-	wiping = false
+	hunts, crowned = {}, {}
+	State.set("Mood", nil)
+	wiping, victory = false, false
 	Loot.clear()
 	Items.clearDrops()
 	Shop.resetContributions()
 	Monsters.clearGroup(nil)
 	State.set("Phase", "Voyage")
 	State.set("Stage", "Fiesta")
-	State.set("Lighthouse", "Off")
-	State.set("Lifebuoys", GameConfig.Respawn.Lifebuoys)
-	State.set("SafeStop", home.Name)
+	State.set("Lighthouse", if first == 1 then "Off" else "Eaten")
+	reachSafePort(portBefore(first))
 	State.set("SafeCity", nil)
 	guide(nil)
+	State.trail({})
 	Boss.hide()
 	Boat.spawn(home)
 	Voyage.Active = true
 	starting = false
 	task.spawn(registerShops)
-	task.spawn(story)
+	if first == 1 then
+		task.spawn(story)
+	else
+		task.spawn(skipStory, first)
+	end
 end
 
 -- Servidor de una tripulación: llega alguien desde el lobby. La primera persona pone todo en marcha.
@@ -782,6 +1347,7 @@ local function goHome(players: { Player })
 	for _, player in players do
 		respawning[player] = nil
 		player:SetAttribute("RespawnAt", nil)
+		Lives.leave(player)
 		if boat and Boat.number("Driver") == player.UserId then
 			boat:SetAttribute("Driver", 0)
 		end
@@ -802,6 +1368,7 @@ function Voyage.leave(player: Player)
 	if not player:GetAttribute("InVoyage") or player:GetAttribute("Traveling") then
 		return
 	end
+	leaveBarrels(player)
 	goHome({ player })
 	Voyage.crewChanged()
 	if #Voyage.members() == 0 then
@@ -821,7 +1388,10 @@ function Voyage.finish()
 	Loot.clear()
 	Items.clearDrops()
 	guide(nil)
+	quarry(nil)
+	State.trail({})
 	State.set("SafeCity", nil)
+	State.set("Mood", nil)
 	State.objective("", nil)
 	if Travel.Role ~= "Voyage" then
 		-- En su propio servidor no hace falta recoger nada: se cierra al quedarse vacío.
@@ -844,24 +1414,52 @@ function Voyage.skipTo(index: number)
 	Loot.clear()
 	Items.clearDrops()
 	Boss.hide()
+	Boat.release()
 	resetEncounters(stop)
-	State.set("Phase", "Voyage") -- por si se usa después del "Continuará"
+	reachSafePort(portBefore(index))
+	victory = false
+	Lives.raise() -- que nadie se quede fuera al saltar; a los demás no les da vidas
+	State.set("Phase", "Voyage") -- por si se usa con el "FIN" en pantalla
 	if Boat.Root and Boat.Model then
 		Boat.Root:SetAttribute("Driver", 0)
 		Boat.Root:SetAttribute("Frozen", nil)
 		Boat.Root.AssemblyLinearVelocity = Vector3.zero
-		Boat.Model:PivotTo(Boat.dockFrame(stop) + Vector3.new(0, 0, 300))
+		Boat.Model:PivotTo(Boat.dockFrame(stop) + Vector3.new(0, 0, if stop.Kind == "Final" then 60 else 300))
 	end
 	State.set("Lighthouse", "Eaten")
 	task.wait(0.3)
 	for i, player in Voyage.members() do
 		Spawner.move(player, Boat.spawnFrame(i) or stopSpawn(stop, i))
 	end
-	task.spawn(route, index)
+	task.spawn(if stop.Kind == "Final" then arriveAtLair else route, index)
+end
+
+-- ¿Se ha quedado atrás quien nada aquí? Cerca de una isla nunca hace falta la cuerda, salvo que alguien se cuele por
+-- debajo del fondo.
+local function adrift(position: Vector3): boolean
+	local boat, rules = Boat.Root, GameConfig.Overboard
+	if not boat then
+		return false
+	elseif position.Y < RouteConfig.SeabedY - 14 then
+		return true
+	end
+	local away = Boat.hullDistance(position)
+	if away < rules.Near then
+		return false
+	end
+	for _, stop in RouteConfig.Stops do
+		if (position - stop.Center).Magnitude < stop.Radius + 60 then
+			return false
+		end
+	end
+	local velocity, offset = boat.AssemblyLinearVelocity, boat.Position - position
+	local leaving = Vector3.new(velocity.X, 0, velocity.Z):Dot(offset.Unit)
+	return away > rules.Far or leaving > rules.Leaving
 end
 
 local function rescueLoop()
 	-- Hombre al agua: si el barco se aleja, una cuerda te devuelve a cubierta.
+	local seconds = GameConfig.Overboard.Seconds
 	local overboard: { [Player]: number } = {}
 	while true do
 		task.wait(0.25)
@@ -874,15 +1472,7 @@ local function rescueLoop()
 			local swimming = humanoid:GetState() == Enum.HumanoidStateType.Swimming or root.Position.Y < -8
 			local lost = false
 			if player:GetAttribute("InVoyage") then
-				lost = swimming and Boat.Root ~= nil and Boat.hullDistance(root.Position) > 50
-				-- Nadar hasta la isla es válido: solo se rescata mar adentro.
-				if lost then
-					for _, stop in RouteConfig.Stops do
-						if (root.Position - stop.Center).Magnitude < stop.Radius + 60 then
-							lost = root.Position.Y < -20
-						end
-					end
-				end
+				lost = swimming and adrift(root.Position)
 			elseif World.Lobby then
 				lost = swimming and (root.Position - RouteConfig.LobbyCenter).Magnitude > RouteConfig.LobbyRadius + 150
 			end
@@ -894,8 +1484,8 @@ local function rescueLoop()
 				continue
 			end
 			overboard[player] = (overboard[player] or 0) + 0.25
-			player:SetAttribute("Rescue", 3 - overboard[player])
-			if overboard[player] >= 3 then
+			player:SetAttribute("Rescue", seconds - overboard[player])
+			if overboard[player] >= seconds then
 				overboard[player] = nil
 				player:SetAttribute("Rescue", nil)
 				if player:GetAttribute("InVoyage") then
@@ -934,8 +1524,50 @@ local function safetyLoop()
 	end
 end
 
+-- Un jefe menos: se apunta a quienes estaban ahí. Y él, antes de irse, presenta al siguiente.
+local function bossDown(m: any)
+	local fight = m.Memory.Fight
+	if not MonsterConfig.Bosses[m.Def.Behavior] or m.Minion then
+		return
+	end
+	local words = "Cae:" .. m.Species
+	if StoryConfig.Lines[words] then
+		task.delay(1.6, say, words)
+	end
+	if m.Group then
+		stamp(m.Group, true)
+	end
+	-- Cuántos van ya en los tablones del barco. El Tragamares y Su Piojeza no salen en ellos
+	local listed, caught, total = false, 0, 0
+	for _, board in CollectionService:GetTagged("SeBusca") do
+		if board:GetAttribute("Small") and board:IsDescendantOf(Workspace) then
+			total += 1
+			caught += if board:GetAttribute("Caught") then 1 else 0
+			listed = listed or board:GetAttribute("Boss") == m.Species
+		end
+	end
+	if listed then
+		local text = `{m.Variant.Name} is on your boat's catch board: {caught} of {total}!`
+		State.noticeAll(Voyage.members(), text, "Good")
+	end
+	for _, player in if fight then fight:witnesses() else Voyage.members() do
+		local id = player.UserId
+		hunts[id] = hunts[id] or {}
+		hunts[id][m.Species] = true
+	end
+end
+
 function Voyage.start()
+	Lives.start({
+		Members = Voyage.members,
+		Active = function()
+			return Voyage.Active and not wiping
+		end,
+		Rise = rise,
+		Sink = wipe,
+	})
 	Spawner.OnVoyageDeath = onDeath
+	table.insert(Monsters.Died, bossDown)
 	Net.event("VoyageAction").OnServerEvent:Connect(function(player: Player, action: any)
 		if action == "Leave" then
 			Voyage.leave(player)
@@ -944,6 +1576,7 @@ function Voyage.start()
 	Players.PlayerRemoving:Connect(function(player)
 		respawning[player] = nil
 		if player:GetAttribute("InVoyage") then
+			leaveBarrels(player)
 			player:SetAttribute("InVoyage", false)
 			Voyage.crewChanged()
 			if #Voyage.members() == 0 then

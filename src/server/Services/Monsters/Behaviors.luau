@@ -2,16 +2,24 @@
 -- Qué hace cada tipo de bicho. Dos reglas de oro:
 --   * TODO ataque avisa antes (Windup) y se puede esquivar.
 --   * Nadie ataca el barco: los bichos suben a cubierta a por la tripulación.
-local PathfindingService = game:GetService("PathfindingService")
+-- Los bichos de siempre llevan el nombre del animal que imitan. Lo que se ve es un trasto del puerto (View/Flotsam):
+-- cangrejo = nasa, planta = bocina de barco, coquero = impermeable, tiburon = bote de remos, piranha = bota,
+-- medusa = paraguas, arana = lámpara de araña, aranita = candelabro y gallina = el cofre que huye.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
+local BossConfig = require(ReplicatedStorage.Shared.Config.BossConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
-local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Boat = require(script.Parent.Parent.Boat)
 local Health = require(script.Parent.Parent.Health)
+local Profiles = require(script.Parent.Parent.Profiles)
+local Bosses = require(script.Parent.Bosses)
+local Fight = require(script.Parent.Fight)
+local Moves = require(script.Parent.Moves)
+local Ring = require(script.Parent.Ring)
+local State = require(script.Parent.Parent.State)
 local Types = require(script.Parent.Types)
 
 type Monster = Types.Monster
@@ -28,257 +36,20 @@ local Behaviors = {}
 
 function Behaviors.attach(core: Types.Core)
 	Monsters = core
+	Moves.attach(core)
+	Bosses.attach(core)
 end
 
 local function setState(m: Monster, state: string, pose: number?)
 	Monsters.setState(m, state, pose)
 end
 
-type Shot = {
-	Id: number,
-	Position: Vector3,
-	Velocity: Vector3,
-	Dies: number,
-	Damage: number,
-	Burn: boolean,
-}
-type Lob = { At: Vector3, Lands: number, Radius: number, Damage: number, Burn: boolean, OnBoat: boolean }
-
-local shots: { [number]: Shot } = {}
-local lobs: { Lob } = {}
-local nextShot = 0
 local prey: { Target } = {} -- a quién se puede atacar en este instante
 
-local function flat(v: Vector3): Vector3
-	return Vector3.new(v.X, 0, v.Z)
-end
-
-local function unit(v: Vector3): Vector3
-	return if v.Magnitude > 0.01 then v.Unit else Vector3.new(0, 0, -1)
-end
-
-local function yawOf(direction: Vector3): number
-	return math.atan2(-direction.X, -direction.Z)
-end
-
-local function face(m: Monster, direction: Vector3, dt: number, speed: number?)
-	if direction.Magnitude < 0.05 then
-		return
-	end
-	local difference = (yawOf(direction) - m.Yaw + math.pi) % (math.pi * 2) - math.pi
-	m.Yaw += difference * math.min((speed or 10) * dt, 1)
-end
-
-local function age(m: Monster): number
-	return os.clock() - m.StateAt
-end
-
--- Posición del objetivo en el mismo sistema que el bicho (mundo o cubierta).
-local function seen(m: Monster, target: Target): Vector3
-	if m.OnBoat and Boat.Root then
-		return (Boat.Root.CFrame:PointToObjectSpace(target.Position))
-	end
-	return target.Position
-end
-
-local function nearest(
-	m: Monster,
-	targets: { Target },
-	range: number,
-	filter: ((Target) -> boolean)?
-): (Target?, number)
-	local best: Target?, bestDistance, bestScore = nil, range, math.huge
-	for _, target in targets do
-		if filter and not filter(target) then
-			continue
-		end
-		local distance = (flat(seen(m, target)) - flat(m.Position)).Magnitude
-		-- Se queda con quien ya perseguía salvo que otro esté claramente más cerca.
-		if m.Target == target.Player then
-			distance *= 0.8
-		end
-		-- Quien lleva el timón no puede esquivar: antes van a por alguien que sí.
-		local score = if target.Helm then distance * 2 + 12 else distance
-		if distance < range and score < bestScore then
-			best, bestDistance, bestScore = target, distance, score
-		end
-	end
-	return best, bestDistance
-end
-
-local function kickFrom(m: Monster, target: Target, force: number, up: number): Vector3
-	local away = unit(flat(target.Position - Monsters.worldPosition(m)))
-	return away * force + UP * up
-end
-
--- Daña a los jugadores en un radio alrededor de un punto del mundo.
-local function hurtAround(
-	m: Monster?,
-	targets: { Target },
-	point: Vector3,
-	radius: number,
-	damage: number,
-	force: number,
-	up: number,
-	burn: boolean?
-)
-	for _, target in targets do
-		local offset = target.Position - point
-		if flat(offset).Magnitude <= radius and math.abs(offset.Y) < radius * 0.7 + 4 then
-			local away = unit(flat(offset))
-			local hit = Health.damage(target.Player, damage, { From = point, Kick = away * force + UP * up })
-			if hit and burn then
-				Health.burn(target.Player)
-			end
-		end
-	end
-	return m
-end
-
--- Media manga de la cubierta a esa altura de la eslora, sin contar la borda.
-local function deckHalf(z: number): number
-	local outline = BoatConfig.Outline
-	for index = 2, #outline do
-		local front, back = outline[index - 1], outline[index]
-		if z <= back.Y then
-			local t = math.clamp((z - front.Y) / (back.Y - front.Y), 0, 1)
-			return front.X + (back.X - front.X) * t - 3
-		end
-	end
-	return outline[#outline].X - 3
-end
-
-local function clampToDeck(position: Vector3): Vector3
-	local boiler = BoatConfig.Boiler
-	local z = math.clamp(position.Z, -HALF_LENGTH + 4, HALF_LENGTH - 4)
-	local half = deckHalf(z)
-	local x = math.clamp(position.X, -half, half)
-	if math.abs(x - boiler.X) < 7 and math.abs(z - boiler.Z) < 6 then
-		z = boiler.Z - 6 -- la caldera no se atraviesa
-	end
-	return Vector3.new(x, BoatConfig.DeckY, z)
-end
-
-local MAX_DROP = 16 -- un piso: de más alto no se tiran
-
--- Camina por el suelo rodeando agua, paredes y desniveles. Sube escalones bajos y se deja caer de los
--- altos (un tejado, un mostrador), salvo que vaya con cuidado. Devuelve false si no pudo.
-local function walk(m: Monster, direction: Vector3, speed: number, dt: number, careful: boolean?): boolean
-	if m.OnBoat then
-		m.Position = clampToDeck(m.Position + direction * speed * dt)
-		return true
-	end
-	for _, turn in { 0, 0.7, -0.7, 1.4, -1.4 } do
-		local heading = if turn == 0 then direction else CFrame.fromAxisAngle(UP, turn):VectorToWorldSpace(direction)
-		local step = m.Position + heading * speed * dt
-		local reach = Monsters.radius(m) * 0.6 + 1
-		local ahead = m.Position + heading * reach
-		local y = Monsters.groundAt(ahead.X, m.Position.Y, ahead.Z, nil, if careful then 5 else MAX_DROP)
-		if y and y > -0.4 and y - m.Position.Y < 4.2 and not Monsters.blocked(m, heading, reach + 0.6) then
-			step += Monsters.clearance(m, heading) * math.min(dt * 8, 1)
-			local here = Monsters.groundAt(step.X, m.Position.Y, step.Z, nil, MAX_DROP) or y
-			m.Position = Vector3.new(step.X, m.Position.Y + (here - m.Position.Y) * math.min(dt * 14, 1), step.Z)
-			return true
-		end
-	end
-	return false
-end
-
--- Rutas por rampas y puertas, para alcanzar lo que está en lo alto o dentro de una casa. Solo se piden
--- cuando en línea recta no se llega, y pocas a la vez.
-local AGENT = {
-	AgentRadius = 2,
-	AgentHeight = 5,
-	AgentCanJump = false,
-	WaypointSpacing = 10,
-	Costs = { Water = math.huge },
-}
-local planning = 0
-
-local function plan(m: Monster, goal: Vector3)
-	local now = os.clock()
-	if planning >= 3 or now < (m.Memory.PlanAt or 0) then
-		return
-	end
-	m.Memory.PlanAt = now + 1.4 + math.random() * 0.8
-	local y = Monsters.groundAt(goal.X, goal.Y, goal.Z, 0, 30)
-	if not y then
-		return
-	end
-	planning += 1
-	task.spawn(function()
-		local path = PathfindingService:CreatePath(AGENT)
-		local ok = pcall(path.ComputeAsync, path, m.Position + UP, Vector3.new(goal.X, y + 1, goal.Z))
-		planning -= 1
-		if ok and path.Status == Enum.PathStatus.Success then
-			m.Memory.Route, m.Memory.Next = path:GetWaypoints(), 2
-		else
-			m.Memory.Route = nil
-			m.Memory.PlanAt = os.clock() + 4 -- ahí no se sube andando: que no insista
-		end
-	end)
-end
-
--- ¿Se llega yendo derecho? No si hay una pared en medio, si está en alto o si lo tapa un techo. A lo que
--- queda un piso más abajo, al aire libre, se tiran.
-local function direct(m: Monster, goal: Vector3, straight: Vector3): boolean
-	local climb = goal.Y - 3 - m.Position.Y
-	if climb > 5 or climb < -MAX_DROP or Monsters.blocked(m, unit(straight), straight.Magnitude) then
-		return false
-	end
-	return climb > -5 or Workspace:Raycast(goal, UP * (3 - climb), SimWorld.solidParams) == nil
-end
-
--- Hacia dónde andar para llegar a un punto: derecho si se puede; si no, por la ruta.
-local function toward(m: Monster, goal: Vector3): Vector3
-	local straight = flat(goal - m.Position)
-	if m.OnBoat then
-		return straight
-	end
-	if direct(m, goal, straight) then
-		m.Memory.Route = nil
-		return straight
-	end
-	plan(m, goal)
-	local route = m.Memory.Route :: { PathWaypoint }?
-	while route do
-		local point = route[m.Memory.Next]
-		if not point then
-			m.Memory.Route = nil
-			break
-		end
-		local left = flat(point.Position - m.Position)
-		if left.Magnitude > 2.5 then
-			return left
-		end
-		m.Memory.Next += 1
-	end
-	return straight
-end
-
--- Reacción en cadena: una explosión también daña a los demás bichos.
-local function chain(m: Monster, center: Vector3, radius: number)
-	for _, other in Monsters.inRadius(center, radius) do
-		if other ~= m and not other.Dead then
-			task.delay(0.12, function()
-				Monsters.damage(other, 60, {
-					By = m.LastHitBy,
-					Direction = unit(flat(Monsters.center(other) - center)),
-					Knockback = 50,
-					Lift = 40,
-					Kind = "Chain",
-				})
-			end)
-		end
-	end
-end
-
-local function explode(m: Monster, targets: { Target }, radius: number, damage: number, style: string)
-	local center = Monsters.center(m)
-	Monsters.event("Boom", center, radius, style)
-	hurtAround(m, targets, center, radius, damage, 46, 34)
-	chain(m, center, radius)
-end
+local flat, unit, yawOf, face, age = Moves.flat, Moves.unit, Moves.yawOf, Moves.face, Moves.age
+local seen, nearest, leading, kickFrom = Moves.seen, Moves.nearest, Moves.leading, Moves.kickFrom
+local hurtAround, chain, explode = Moves.hurtAround, Moves.chain, Moves.explode
+local clampToDeck, walk, toward = Moves.clampToDeck, Moves.walk, Moves.toward
 
 local function onDeck(target: Target): boolean
 	return target.OnBoat
@@ -321,7 +92,9 @@ end
 function Behaviors.canStagger(m: Monster): boolean
 	local kind, state = m.Def.Behavior, m.State
 	return kind == "Chaser"
+		or kind == "Louse"
 		or kind == "Lobber"
+		or (kind == "Pouncer" and state ~= "Pounce")
 		or (kind == "Leaper" and state ~= "Leap" and state ~= "Swim")
 		or (kind == "Boarder" and (state == "Windup" or state == "Deck" or state == "BiteWindup"))
 end
@@ -332,10 +105,60 @@ function Behaviors.isAquatic(m: Monster): boolean
 end
 
 function Behaviors.isImmune(m: Monster): boolean
+	local fight = Bosses.of(m)
+	if fight then
+		return fight.Immune
+	end
 	local kind, state = m.Def.Behavior, m.State
-	return state == "Shield"
+	return m.Memory.Shut == true
+		or state == "Shield"
 		or (kind == "Chaser" and state == "Fuse")
-		or (kind == "Spouter" and (state == "Idle" or state == "Dive" or state == "Under"))
+		or (kind == "Widow" and (state == "Idle" or state == "Intro"))
+end
+
+-- Le han disparado sin poder hacerle nada: algunos jefes se despiertan así.
+function Behaviors.provoke(m: Monster)
+	local fight = Bosses.of(m)
+	if fight then
+		fight.Provoked = true
+	end
+end
+
+-- Vida de la que no baja hasta que empiece el siguiente tramo de su pelea.
+function Behaviors.floor(m: Monster): number
+	local fight = Bosses.of(m)
+	return if fight then fight.Floor else 0
+end
+
+-- El punto débil de los jefes solo está a la vista a ratos. El de los demás, siempre.
+function Behaviors.canCrit(m: Monster): boolean
+	local fight = Bosses.of(m)
+	if fight then
+		return fight.Open
+	end
+	return m.Def.Behavior ~= "Widow" or m.State == "Rest"
+end
+
+-- Por cuánto se multiplica un golpe. A la Viuda el casco la cubre de frente, y la barriga le duele más que nada.
+-- Una telaraña no la rompe quien está dentro.
+function Behaviors.guard(m: Monster, info: Types.DamageInfo): number
+	local fight = Bosses.of(m)
+	if fight then
+		return fight.Soft * (if fight.Plan.Guard then fight.Plan.Guard(fight, info) else 1)
+	end
+	local kind = m.Def.Behavior
+	if kind == "Web" then
+		return if info.By and info.By == m.Memory.Owner then 0 else 1
+	elseif kind == "Marionette" then
+		return if info.Fire then BossConfig.piojeza.Theatre.Fire else 1
+	elseif kind ~= "Widow" then
+		return 1
+	elseif m.State == "Rest" then
+		return MonsterConfig.Widow.Belly
+	end
+	local ahead = Vector3.new(-math.sin(m.Yaw), 0, -math.cos(m.Yaw))
+	local blocked = info.Direction ~= nil and flat(info.Direction):Dot(ahead) < -0.4
+	return if blocked then MonsterConfig.Widow.Helmet else 1
 end
 
 -- Una mina le quita las ganas de saltar.
@@ -376,31 +199,41 @@ local function goHome(m: Monster, dt: number)
 	end
 end
 
--- Cangrejos: persiguen y pegan con la pinza.
+-- Paseo tranquilo por su zona, hasta que ve a alguien.
+local function roam(m: Monster, targets: { Target }, dt: number)
+	local now = os.clock()
+	local target = nearest(m, targets, m.Def.Aggro)
+	if target and math.abs(target.Position.Y - m.Position.Y) < 26 and not target.OnBoat then
+		m.Target = target.Player
+		Behaviors.alert(m)
+		return
+	end
+	local goal = m.Memory.Wander
+	if not goal or now > (m.Memory.WanderUntil or 0) then
+		goal = m.Home + Vector3.new(math.random(-14, 14), 0, math.random(-14, 14))
+		m.Memory.Wander = goal
+		m.Memory.WanderUntil = now + math.random(2, 5)
+	end
+	local offset = flat(goal - m.Position)
+	if offset.Magnitude > 2 then
+		walk(m, offset.Unit, m.Speed * 0.35, dt, true)
+		face(m, offset, dt)
+		m.Pose = Pose.Move
+	else
+		m.Pose = Pose.Idle
+	end
+end
+
+-- Cuánto avisa antes de pegar. Los secuaces de un jefe, algo más: ya hay bastante que mirar.
+local function notice(m: Monster): number
+	return m.Memory.Windup or m.Def.Windup
+end
+
+-- Nasas (cangrejo): persiguen y pegan con la pinza.
 function think.Chaser(m, targets, dt)
 	local now = os.clock()
 	if m.State == "Idle" then
-		local target = nearest(m, targets, m.Def.Aggro)
-		if target and math.abs(target.Position.Y - m.Position.Y) < 26 and not target.OnBoat then
-			m.Target = target.Player
-			Behaviors.alert(m)
-			return
-		end
-		-- Paseo tranquilo
-		local goal = m.Memory.Wander
-		if not goal or now > (m.Memory.WanderUntil or 0) then
-			goal = m.Home + Vector3.new(math.random(-14, 14), 0, math.random(-14, 14))
-			m.Memory.Wander = goal
-			m.Memory.WanderUntil = now + math.random(2, 5)
-		end
-		local offset = flat(goal - m.Position)
-		if offset.Magnitude > 2 then
-			walk(m, offset.Unit, m.Speed * 0.35, dt, true)
-			face(m, offset, dt)
-			m.Pose = Pose.Move
-		else
-			m.Pose = Pose.Idle
-		end
+		roam(m, targets, dt)
 	elseif m.State == "Alert" then
 		if age(m) > 0.35 then
 			setState(m, "Chase", Pose.Move)
@@ -425,7 +258,7 @@ function think.Chaser(m, targets, dt)
 		if open and now >= m.NextAttack then
 			m.Aim = unit(offset)
 			setState(m, "Windup", Pose.Windup)
-			Monsters.event("Windup", m.Id, m.Def.Windup)
+			Monsters.event("Windup", m.Id, notice(m))
 			return
 		end
 		if distance > reach * 0.7 or not open then
@@ -442,7 +275,7 @@ function think.Chaser(m, targets, dt)
 			m.Pose = Pose.Idle
 		end
 	elseif m.State == "Windup" then
-		if age(m) >= m.Def.Windup then
+		if age(m) >= notice(m) then
 			setState(m, "Strike", Pose.Attack)
 			m.Memory.Struck = false
 			Monsters.event("Strike", m.Id)
@@ -476,22 +309,273 @@ function think.Chaser(m, targets, dt)
 	elseif m.State == "Return" then
 		goHome(m, dt)
 	elseif m.State == "Fuse" then
-		-- Variante magma: al morir se hincha y explota.
+		-- La que lleva un tonel con su mecha: al morir se hincha y explota.
 		if age(m) > 0.6 then
-			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.4, "Fire")
+			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.4, "Ember")
 			Monsters.kill(m, m.LastHitBy)
 		end
 	end
 end
 
-local function fire(from: Vector3, velocity: Vector3, damage: number, burn: boolean)
-	nextShot = nextShot % 60000 + 1
-	shots[nextShot] =
-		{ Id = nextShot, Position = from, Velocity = velocity, Dies = os.clock() + 2.6, Damage = damage, Burn = burn }
-	Monsters.event("Shot", nextShot, from, velocity, burn)
+-- El cofre que huye (gallina): no pega a nadie. Corre a trompicones, con cada golpe suelta monedas para toda la tripulación y, si
+-- no lo revientan a tiempo, escarba y desaparece.
+local FLIGHT = MonsterConfig.Runaway
+local COMPASS = 12
+
+local function sailors(): { Player }
+	local list: { Player } = {}
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("InVoyage") then
+			table.insert(list, player)
+		end
+	end
+	return list
 end
 
--- Plantas: clavadas en el sitio, escupen semillas.
+-- Suelta lo que toque por lo que lleva perdido (1 = todo).
+local function shed(m: Monster, lost: number)
+	local due = math.min(math.floor(lost * (FLIGHT.Drops + 1)), FLIGHT.Drops) - (m.Memory.Shed or 0)
+	if due <= 0 then
+		return
+	end
+	m.Memory.Shed = (m.Memory.Shed or 0) + due
+	local coins = math.max(1, FLIGHT.Spill * due * MonsterConfig.Tiers[m.Tier].Coins)
+	for _, player in sailors() do
+		Profiles.addCoins(player, coins, Monsters.center(m))
+	end
+end
+
+-- Por dónde tirar: lejos de quien lo persigue, sin dar media vuelta porque sí, y por donde haya suelo y no tope con nada.
+local function escape(m: Monster, from: Vector3): Vector3
+	local away = unit(flat(m.Position - from))
+	local best, high = away, -math.huge
+	for index = 0, COMPASS - 1 do
+		local way = CFrame.fromAxisAngle(UP, index / COMPASS * math.pi * 2):VectorToWorldSpace(away)
+		local ahead = m.Position + way * FLIGHT.Look
+		local y = Monsters.groundAt(ahead.X, m.Position.Y, ahead.Z, nil, 16)
+		if not y or y < 1 or y - m.Position.Y > 5 or Monsters.blocked(m, way, FLIGHT.Look) then
+			continue
+		end
+		local lost = math.max(flat(ahead - m.Home).Magnitude - FLIGHT.Roam, 0)
+		local score = way:Dot(away) + way:Dot(m.Aim) * 0.6 - lost * 0.06 + math.random() * 0.3
+		if score > high then
+			best, high = way, score
+		end
+	end
+	return best
+end
+
+function think.Runaway(m, targets, dt)
+	local now = os.clock()
+	if m.State == "Idle" then
+		roam(m, targets, dt)
+		return
+	end
+	local target, distance = nearest(m, targets, m.Def.Leash)
+	shed(m, 1 - m.Health / m.MaxHealth)
+	if m.State == "Alert" then
+		-- Un respingo, mirando a quien lo ha encontrado
+		m.Pose = Pose.Roar
+		if target then
+			face(m, flat(target.Position - m.Position), dt)
+		end
+		if age(m) > 0.6 then
+			m.Memory.Until = now + FLIGHT.Seconds
+			setState(m, "Run", Pose.Flee)
+			State.noticeAll(sailors(), "A Chicken Chest! Crack it open before it runs off!", "Good")
+		end
+	elseif m.State == "Dig" then
+		if now > (m.Memory.Puff or 0) then
+			m.Memory.Puff = now + 0.35
+			Monsters.event("Quake", m.Position, 0.05)
+		end
+		if age(m) > FLIGHT.Dig then
+			State.noticeAll(sailors(), "The Chicken Chest buried itself. Bawk! Maybe next time...", "Info")
+			Monsters.dispose(m)
+		end
+	elseif now > m.Memory.Until then
+		setState(m, "Dig", Pose.Dive)
+	elseif m.State == "Rest" then
+		if age(m) > FLIGHT.Rest then
+			setState(m, "Run", Pose.Flee)
+			Monsters.event("Alert", m.Id)
+			m.Memory.Turn = 0
+		end
+	else
+		if age(m) > FLIGHT.Run then
+			setState(m, "Rest", Pose.Rest)
+			return
+		end
+		if target and now > (m.Memory.Turn or 0) then
+			m.Memory.Turn = now + 0.35
+			m.Aim = escape(m, target.Position)
+		end
+		face(m, m.Aim, dt, 14)
+		local pace = if distance < FLIGHT.Near then 1 else 0.55
+		if not walk(m, m.Aim, m.Speed * pace, dt) then
+			m.Memory.Turn = 0
+		end
+	end
+end
+
+-- Piojitos: se suben a un cañón y lo atascan a mordiscos. Si alguien se les acerca, bajan a morderle. A quien lleva el
+-- timón lo dejan en paz: desde ahí no podría ni apuntarles.
+local PERCH = UP * 4.2 -- lo alto de un cañón
+local HOP = 0.4 -- segundos que tarda en subir o en bajar
+
+local function freeCannon(m: Monster): number?
+	local best: number?, gap = nil, math.huge
+	for slot, spot in BoatConfig.CannonSlots do
+		local taken = false
+		for _, other in Monsters.All do
+			taken = taken or (other ~= m and other.Memory.Slot == slot)
+		end
+		local distance = (spot - m.Position).Magnitude
+		if not taken and distance < gap then
+			best, gap = slot, distance
+		end
+	end
+	return best
+end
+
+local function vault(m: Monster, to: Vector3)
+	m.Memory.From, m.Memory.To = m.Position, to
+	setState(m, "Hop", Pose.Air)
+end
+
+function think.Louse(m, targets, dt)
+	local memory = m.Memory
+	local crew: { Target } = {}
+	for _, target in targets do
+		if not target.Helm then
+			table.insert(crew, target)
+		end
+	end
+	if m.State == "Hop" then
+		local t = math.min(age(m) / HOP, 1)
+		m.Push = Vector3.zero
+		m.Position = (memory.From :: Vector3):Lerp(memory.To, t) + UP * math.sin(t * math.pi) * 5
+		if t >= 1 then
+			setState(m, if memory.Slot then "Jam" else "Chase", if memory.Slot then Pose.Roar else Pose.Move)
+		end
+		return
+	elseif m.State == "Jam" then
+		m.Push = Vector3.zero
+		if nearest(m, crew, 11) then
+			memory.Slot = nil
+			vault(m, clampToDeck(m.Position * Vector3.new(0.6, 1, 1)))
+		end
+		return
+	elseif m.State == "Stagger" and m.Position.Y > BoatConfig.DeckY + 0.5 then
+		-- De un buen golpe, abajo
+		memory.Slot = nil
+		m.Air += m.Position.Y - BoatConfig.DeckY
+		m.Position = clampToDeck(m.Position * Vector3.new(0.7, 1, 1))
+	end
+	local busy = m.State ~= "Chase"
+	if not busy and not nearest(m, crew, 18) then
+		memory.Slot = memory.Slot or freeCannon(m)
+		local slot = memory.Slot and BoatConfig.CannonSlots[memory.Slot]
+		local offset = if slot then flat(slot - m.Position) else Vector3.zero
+		if slot and offset.Magnitude < 6 then
+			m.Yaw = yawOf(Vector3.new(-slot.X, 0, 0)) -- de cara a la mecha
+			vault(m, slot + PERCH)
+		elseif slot then
+			face(m, offset, dt)
+			walk(m, offset.Unit, m.Speed, dt)
+			m.Pose = Pose.Move
+		else
+			m.Pose = Pose.Idle
+		end
+		return
+	end
+	memory.Slot = nil
+	think.Chaser(m, crew, dt)
+end
+
+-- Lámparas de araña (arana) y candelabros (aranita): corren hacia ti, se agachan, saltan al círculo que marcan y
+-- descansan un momento.
+local POUNCE = 0.42 -- segundos en el aire
+
+function think.Pouncer(m, targets, dt)
+	local now = os.clock()
+	if m.State == "Idle" then
+		roam(m, targets, dt)
+	elseif m.State == "Alert" then
+		if age(m) > 0.35 and m.Air <= 0 then
+			setState(m, "Chase", Pose.Move)
+		end
+	elseif m.State == "Chase" then
+		local target, distance = nearest(m, targets, m.Def.Leash)
+		if not target or flat(m.Position - m.Home).Magnitude > m.Def.Leash then
+			setState(m, "Return", Pose.Move)
+			return
+		end
+		m.Target = target.Player
+		local goal = target.Position
+		local offset = flat(goal - m.Position)
+		local open = distance < m.Def.Range
+			and math.abs(goal.Y - m.Position.Y) < 14
+			and not Monsters.blocked(m, unit(offset), offset.Magnitude)
+		if open and now >= m.NextAttack then
+			-- Se adelanta un poco a quien corre, si no hay nada en medio.
+			local spot = leading(m, target, 0.45)
+			local jump = flat(spot - m.Position)
+			if Monsters.blocked(m, unit(jump), jump.Magnitude) then
+				spot, jump = goal, offset
+			end
+			local y = Monsters.groundAt(spot.X, spot.Y, spot.Z, 2, 18)
+			if y and y > -0.4 then
+				m.Aim = unit(jump)
+				m.Memory.To = Vector3.new(spot.X, y, spot.Z)
+				setState(m, "Crouch", Pose.Windup)
+				Monsters.event("Windup", m.Id, m.Def.Windup)
+				Monsters.event("Circle", m.Memory.To, m.Def.BlastRadius, m.Def.Windup + POUNCE)
+				return
+			end
+		end
+		-- De cerca, mientras no le toca saltar, da vueltas alrededor sin meterse encima.
+		local way = unit(toward(m, goal))
+		local side = way:Cross(UP) * (if m.Id % 2 == 0 then 1 else -1)
+		local near = open and distance < 15
+		local heading = if not near
+			then way + side * (if m.Memory.Route then 0.1 else 0.3)
+			elseif distance < 8 then side - way
+			else side
+		face(m, if open then offset else way, dt)
+		m.Pose = if walk(m, unit(heading), m.Speed * (if near then 0.6 else 1), dt) then Pose.Move else Pose.Idle
+	elseif m.State == "Crouch" then
+		face(m, m.Aim, dt, 14)
+		if age(m) >= m.Def.Windup then
+			m.Memory.From = m.Position
+			setState(m, "Pounce", Pose.Air)
+		end
+	elseif m.State == "Pounce" then
+		local t = math.min(age(m) / POUNCE, 1)
+		local from, to = m.Memory.From :: Vector3, m.Memory.To :: Vector3
+		m.Push = Vector3.zero
+		m.Position = from:Lerp(to, t) + UP * math.sin(t * math.pi) * 9
+		if t >= 1 then
+			hurtAround(m, targets, to, m.Def.BlastRadius, m.Damage, 24, 20)
+			m.NextAttack = now + m.Def.Cooldown * (0.85 + math.random() * 0.4)
+			setState(m, "Settle", Pose.Attack)
+			Monsters.event("Strike", m.Id)
+		end
+	elseif m.State == "Settle" then
+		if age(m) > 0.8 then
+			setState(m, "Chase", Pose.Move)
+		end
+	elseif m.State == "Stagger" then
+		if age(m) > 0.5 and m.Air <= 0 then
+			m.NextAttack = math.max(m.NextAttack, now + 0.35)
+			setState(m, "Chase", Pose.Move)
+		end
+	elseif m.State == "Return" then
+		goHome(m, dt)
+	end
+end
+
+-- Bocinas de barco (planta): clavadas en el sitio, escupen bolas de vapor.
 function think.Turret(m, targets, dt)
 	local now = os.clock()
 	local target, distance = nearest(m, targets, m.Def.Range)
@@ -529,7 +613,7 @@ function think.Turret(m, targets, dt)
 				local spread = if m.Variant.Trait == "Triple" then { -0.17, 0, 0.17 } else { 0 }
 				for _, turn in spread do
 					local heading = CFrame.fromAxisAngle(UP, turn):VectorToWorldSpace(direction)
-					fire(mouth + heading * 2.5, heading * m.Def.ShotSpeed, m.Damage, burn)
+					Moves.fire(mouth + heading * 2.5, heading * m.Def.ShotSpeed, m.Damage, burn)
 				end
 			end
 			m.NextAttack = now + m.Def.Cooldown * (0.8 + math.random() * 0.4)
@@ -541,7 +625,7 @@ function think.Turret(m, targets, dt)
 	end
 end
 
--- Monos: guardan distancia y lanzan cocos en parábola.
+-- Impermeables (coquero): guardan distancia y lanzan boyas en parábola.
 function think.Lobber(m, targets, dt)
 	local now = os.clock()
 	if m.State == "Idle" then
@@ -592,8 +676,8 @@ function think.Lobber(m, targets, dt)
 				if onBoat and Boat.Root then
 					at = clampToDeck(Boat.Root.CFrame:PointToObjectSpace(target.Position))
 				end
-				local burn = m.Variant.Trait == "Fire"
-				table.insert(lobs, {
+				local burn = m.Variant.Trait == "Fire" and not m.Memory.Chief
+				Moves.lob({
 					At = at,
 					Lands = now + flight,
 					Radius = m.Def.BlastRadius,
@@ -620,12 +704,12 @@ local function seaClear(position: Vector3): boolean
 	return Monsters.groundAt(position.X, 0, position.Z, 12, 18) == nil
 end
 
--- Tiburones: rodean el barco, avisan con la aleta y saltan a cubierta. Ahí muerden un rato y vuelven al
+-- Botes de remos (tiburon): rodean el barco, avisan con la proa y saltan a cubierta. Ahí muerden un rato y vuelven al
 -- agua. A quien esté nadando lo embisten directamente.
 local LEAP_TIME, DECK_TIME, MAX_ABOARD = 0.85, 9, 2
 local LEAP_REACH = 46 -- la cubierta es larga: cae cerca de por donde saltó, no en la otra punta
 
--- Nunca hay más tiburones en cubierta que tripulantes para atenderlos.
+-- Nunca hay más botes en cubierta que tripulantes para atenderlos.
 local function deckIsFree(targets: { Target }): boolean
 	local crew, aboard = 0, 0
 	for _, target in targets do
@@ -852,7 +936,7 @@ function think.Boarder(m, targets, dt)
 	end
 end
 
--- Pirañas: siguen al barco, saltan a cubierta y muerden.
+-- Botas (piranha): siguen al barco, saltan a cubierta y muerden.
 function think.Leaper(m, targets, dt)
 	local now = os.clock()
 	local boat = Boat.Root
@@ -907,12 +991,12 @@ function think.Leaper(m, targets, dt)
 		face(m, offset, dt)
 		if distance < m.Def.Range + 1 and now >= m.NextAttack then
 			m.Aim = unit(offset)
-			if m.Variant.Trait == "Explode" then
+			if m.Variant.Trait == "Explode" and not m.Minion then
 				setState(m, "Fuse", Pose.Windup)
 				Monsters.event("Fuse", m.Id, 0.7, m.Def.BlastRadius)
 			else
 				setState(m, "Windup", Pose.Windup)
-				Monsters.event("Windup", m.Id, m.Def.Windup)
+				Monsters.event("Windup", m.Id, notice(m))
 			end
 			return
 		end
@@ -924,7 +1008,7 @@ function think.Leaper(m, targets, dt)
 		m.Air = math.max(0, math.sin(math.min(hop / 0.6, 1) * math.pi) * 2.2)
 		m.Pose = Pose.Move
 	elseif m.State == "Windup" then
-		if age(m) >= m.Def.Windup then
+		if age(m) >= notice(m) then
 			setState(m, "Strike", Pose.Attack)
 			m.Memory.Struck = false
 			Monsters.event("Strike", m.Id)
@@ -958,13 +1042,13 @@ function think.Leaper(m, targets, dt)
 		end
 	elseif m.State == "Fuse" then
 		if age(m) > 0.7 then
-			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.8, "Fire")
+			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.8, "Ember")
 			Monsters.kill(m, m.LastHitBy)
 		end
 	end
 end
 
--- Medusas: flotan en tu camino. Si el barco las roza trepan por la borda y van, despacito, a por alguien
+-- Paraguas (medusa): flotan en tu camino. Si el barco las roza trepan por la borda y van, despacito, a por alguien
 -- de la tripulación. Reventarlas de lejos no duele; de cerca, un poco.
 function think.Drifter(m, targets, dt)
 	local boat = Boat.Root
@@ -1024,151 +1108,6 @@ function think.Drifter(m, targets, dt)
 	end
 end
 
--- El mini jefe de Volcancito: vive en los charcos del cráter y salta de uno a otro por debajo.
--- Lanza globos de agua y, cada tercer ataque, un chorro recto que te manda por los aires.
-function think.Spouter(m, targets, dt)
-	local now = os.clock()
-	local function inCrater(target: Target): boolean
-		return flat(target.Position - m.Home).Magnitude < m.Def.Aggro and target.Position.Y > m.Home.Y - 10
-	end
-	local target = nearest(m, targets, 300, inCrater)
-	local memory = m.Memory
-	local function dive()
-		setState(m, "Dive", Pose.Hidden)
-		Monsters.event("Splash", m.Position + UP, 1.2)
-	end
-	if target then
-		memory.Alone = 0
-	elseif m.State ~= "Idle" then
-		-- Se quedó sin nadie: se esconde y se recupera.
-		memory.Alone = (memory.Alone or 0) + dt
-		if memory.Alone > 6 then
-			m.Health = m.MaxHealth
-			m.Holder:SetAttribute("Health", m.Health)
-			m.Holder:SetAttribute("Awake", false)
-			setState(m, "Idle", Pose.Hidden)
-			return
-		end
-	end
-	local tired = m.Health < m.MaxHealth * 0.5 -- con media vida se apura un poco
-
-	if m.State == "Idle" then
-		m.Pose = Pose.Hidden
-		if target then
-			memory.Pool = memory.Pool or 1
-			setState(m, "Under", Pose.Hidden)
-			m.Holder:SetAttribute("Awake", true)
-		end
-	elseif m.State == "Dive" then
-		if age(m) > 0.6 then
-			-- Las burbujas avisan por qué charco va a salir.
-			local pools = MonsterConfig.Pools
-			memory.Pool = ((memory.Pool or 1) - 1 + math.random(1, #pools - 1)) % #pools + 1
-			setState(m, "Under", Pose.Hidden)
-		end
-	elseif m.State == "Under" then
-		if not memory.Bubbling then
-			memory.Bubbling = true
-			local spot = MonsterConfig.Pools[memory.Pool]
-			m.Position = m.Home + Vector3.new(spot.X, 0, spot.Y)
-			Monsters.event("Bubbles", m.Position, 1.1)
-		end
-		if age(m) > 1.1 then
-			memory.Bubbling = false
-			memory.Attacks = 0
-			memory.Surface = m.Health
-			setState(m, "Rise", Pose.Roar)
-			Monsters.event("Roar", m.Id)
-			Monsters.event("Splash", m.Position + UP, 1.4)
-			hurtAround(m, targets, m.Position + UP * 2, 9, m.Damage * 0.4, 40, 60)
-		end
-	elseif m.State == "Rise" then
-		if target then
-			face(m, flat(target.Position - m.Position), dt, 6)
-		end
-		if age(m) > 0.9 then
-			m.NextAttack = now + 0.4
-			setState(m, "Fight", Pose.Idle)
-		end
-	elseif m.State == "Fight" then
-		if not target then
-			return
-		end
-		local offset = flat(target.Position - m.Position)
-		face(m, offset, dt, 5)
-		if memory.Attacks >= 4 or memory.Surface - m.Health > m.MaxHealth * 0.24 then
-			dive()
-		elseif now >= m.NextAttack then
-			memory.Attacks += 1
-			m.Aim = unit(offset)
-			if memory.Attacks % 3 == 0 then
-				setState(m, "JetWindup", Pose.Windup)
-				Monsters.event("Line", m.Id, m.Position, m.Aim, m.Def.Range, 13, m.Def.Windup, false)
-			else
-				setState(m, "ThrowWindup", Pose.Windup)
-				Monsters.event("Windup", m.Id, 0.45)
-			end
-		end
-	elseif m.State == "ThrowWindup" then
-		if age(m) > 0.45 then
-			local count = if tired then 4 else 3
-			for index = 1, count do
-				-- Uno va directo a alguien; los demás caen alrededor.
-				local victim = targets[(index - 1) % math.max(#targets, 1) + 1] or target
-				if not victim then
-					break
-				end
-				local spread = if index == 1 then 0 else 13
-				local angle = math.random() * math.pi * 2
-				local goal = victim.Position + flat(victim.Velocity) * 0.35
-				local x, z = goal.X + math.cos(angle) * spread, goal.Z + math.sin(angle) * spread
-				local y = Monsters.groundAt(x, victim.Position.Y, z, 6, 40) or m.Home.Y
-				local at = Vector3.new(x, y, z)
-				local flight = 1.05 + index * 0.12
-				table.insert(lobs, {
-					At = at,
-					Lands = now + flight,
-					Radius = m.Def.BlastRadius,
-					Damage = m.Damage,
-					Burn = false,
-					OnBoat = false,
-				})
-				Monsters.event("Lob", Monsters.center(m) + UP * 4, at, flight, m.Def.BlastRadius, false, false, "Water")
-			end
-			Monsters.event("Strike", m.Id)
-			m.NextAttack = now + m.Def.Cooldown * (if tired then 0.75 else 1)
-			setState(m, "Fight", Pose.Attack)
-		end
-	elseif m.State == "JetWindup" then
-		if age(m) > m.Def.Windup then
-			setState(m, "Jet", Pose.Attack)
-			memory.Hit = {}
-			Monsters.event("Jet", m.Id, m.Position + UP * 5, m.Aim, m.Def.Range, 13, 0.55)
-		end
-	elseif m.State == "Jet" then
-		for _, other in targets do
-			local offset = flat(other.Position - m.Position)
-			local along = offset:Dot(m.Aim)
-			local aside = (offset - m.Aim * along).Magnitude
-			local inside = along > 0 and along < m.Def.Range and aside < 7.5
-			if inside and math.abs(other.Position.Y - m.Position.Y) < 12 and not memory.Hit[other.Player] then
-				memory.Hit[other.Player] = true
-				Health.damage(
-					other.Player,
-					m.Damage * 0.8,
-					{ From = m.Position, Kick = m.Aim * 34 + UP * 112, Kind = "Water" }
-				)
-			end
-		end
-		if age(m) > 0.55 then
-			m.NextAttack = now + m.Def.Cooldown * 1.3
-			setState(m, "Fight", Pose.Stun)
-		end
-	else
-		setState(m, "Fight", Pose.Idle)
-	end
-end
-
 -- Rey Cangrejo: pinzazo, embestida, salto con onda y refuerzos.
 function think.King(m, targets, dt)
 	local now = os.clock()
@@ -1188,7 +1127,7 @@ function think.King(m, targets, dt)
 	end
 	if not target and m.State ~= "Jump" and m.State ~= "Charge" then
 		-- Todos huyeron o cayeron: vuelve al trono y se cura.
-		m.Memory.Alone = (m.Memory.Alone or 0) + dt
+		m.Memory.Alone = if Moves.patient() then 0 else (m.Memory.Alone or 0) + dt
 		if m.Memory.Alone > 6 then
 			m.Memory.Alone = 0
 			m.Position = m.Home
@@ -1352,8 +1291,390 @@ function think.King(m, targets, dt)
 	end
 end
 
+-- Arañas pequeñas que se descuelgan alrededor de quien quedó atrapado.
+local function brood(m: Monster, target: Target)
+	local web = MonsterConfig.Widow.Web
+	local alive = 0
+	for _, other in Monsters.All do
+		if other.Group == m.Group and other.Species == "aranita" then
+			alive += 1
+		end
+	end
+	local turn = math.random() * math.pi * 2
+	for index = 1, math.min(web.Spiders, web.MaxSpiders - alive) do
+		local angle = turn + index / web.Spiders * math.pi * 2
+		local x, z = target.Position.X + math.cos(angle) * 13, target.Position.Z + math.sin(angle) * 13
+		local y = Monsters.groundAt(x, target.Position.Y, z, 8, 20)
+		local small = y
+			and Monsters.spawn(
+				"aranita",
+				m.Tier,
+				Vector3.new(x, y, z),
+				{ Group = m.Group, Minion = true, State = "Alert" }
+			)
+		if small then
+			small.Air = 16
+			small.NextAttack = os.clock() + 0.7 + index * 0.35 -- de una en una
+		end
+	end
+end
+
+-- Cae una telaraña: quien esté debajo se queda pegado, salvo que la esquive con el dash.
+local function snare(m: Monster, targets: { Target }, point: Vector3, radius: number)
+	local web, now = MonsterConfig.Widow.Web, os.clock()
+	local free = m.Memory.Free or {}
+	m.Memory.Free = free
+	for _, target in targets do
+		local offset = target.Position - point
+		if flat(offset).Magnitude > radius or math.abs(offset.Y - 3) > 6 or target.Caught or target.Helm then
+			continue
+		end
+		if m.Dead or now < (free[target.Player] or 0) or Health.dodges(target.Player, point) then
+			continue
+		end
+		free[target.Player] = now + web.Free
+		target.Root:SetAttribute("WebUntil", time() + web.Hold)
+		Monsters.spawn(
+			"tela",
+			m.Tier,
+			target.Position - UP * 3,
+			{ Group = m.Group, Minion = true, State = "Hold", Owner = target.Player }
+		)
+		brood(m, target)
+	end
+end
+
+-- La telaraña que envuelve a alguien. Se va cuando se suelta (con su dash o al vencer el tiempo); si la rompen sus
+-- compañeros, lo suelta ella.
+function think.Web(m, _targets, _dt)
+	local owner = m.Memory.Owner :: Player
+	local root = Profiles.root(owner)
+	if root and Profiles.isAlive(owner) and time() < (root:GetAttribute("WebUntil") :: number? or 0) then
+		m.Position = root.Position - UP * 3
+	else
+		Monsters.kill(m, nil)
+	end
+end
+
+-- Al caer o dormirse la jefa, se van con ella sus arañas pequeñas y sus telas.
+local function scatter(m: Monster)
+	for _, other in table.clone(Monsters.All) do
+		if other ~= m and other.Group == m.Group and not other.Dead then
+			Monsters.kill(other, nil)
+		end
+	end
+end
+
+-- La Viuda Coronada, la jefa opcional de la sexta isla. Corre más que nadie, pero avisa de todo: se agacha antes de
+-- saltar, se le pone rojo el casco antes del láser y un círculo marca dónde cae la telaraña. Tras uno de cada, se
+-- sienta a descansar y enseña la barriga. A quien atrapa no lo remata ella: van las arañas pequeñas.
+-- Los números están en MonsterConfig.Widow.
+function think.Widow(m, targets, dt)
+	local now, memory, rules = os.clock(), m.Memory, MonsterConfig.Widow
+	local ring: Ring.Ring = memory.Ring or Ring.new(m, rules.Arena + MonsterConfig.Ring.Margin, m.Def.Aggro)
+	local within, near = Ring.sort(ring, targets)
+	-- Si hay alguien dentro del corro, no pierde el tiempo con quien se queda fuera
+	local present = if #within > 0 then within else near
+	local free: { Target } = {}
+	for _, other in present do
+		if not other.Caught then
+			table.insert(free, other)
+		end
+	end
+
+	if m.State == "Idle" then
+		m.Pose = Pose.Hidden
+		if #present > 0 then
+			memory.Alone, memory.Moves = 0, {}
+			setState(m, "Intro", Pose.Roar)
+			Monsters.event("Roar", m.Id)
+			m.Holder:SetAttribute("Awake", true)
+		end
+		return
+	end
+	memory.Alone = if #present > 0 or Moves.patient() then 0 else (memory.Alone or 0) + dt
+	if memory.Alone > rules.Forget then
+		scatter(m)
+		Ring.clear(ring)
+		m.Position, m.Health = m.Home, m.MaxHealth
+		m.Holder:SetAttribute("Health", m.Health)
+		m.Holder:SetAttribute("Awake", false)
+		setState(m, "Idle", Pose.Hidden)
+		return
+	end
+
+	Ring.step(ring, Monsters, near, dt)
+
+	local extra = if m.Health < m.MaxHealth * 0.5 then 1 else 0 -- con media vida, un láser y una telaraña más
+	local target = free[1]
+	for _, other in free do
+		if other.Player == m.Target then
+			target = other
+		end
+	end
+	local function inside(point: Vector3): Vector3
+		local offset = flat(point - m.Home)
+		if offset.Magnitude > rules.Arena then
+			offset = offset.Unit * rules.Arena
+		end
+		local x, z = m.Home.X + offset.X, m.Home.Z + offset.Z
+		return Vector3.new(x, Monsters.groundAt(x, m.Home.Y, z, 12, 24) or m.Home.Y, z)
+	end
+	-- Otra carrera, siempre a otro lado de alguien: ni encima ni lejos.
+	local function run()
+		local victim = if #free > 0 then free[math.random(#free)] else present[1]
+		m.Target = if victim then victim.Player else nil
+		local center = if victim then victim.Position else m.Home
+		local turn = (0.6 + math.random() * 0.9) * (if math.random() < 0.5 then 1 else -1)
+		local out = CFrame.fromAxisAngle(UP, turn):VectorToWorldSpace(unit(flat(m.Position - center)))
+		memory.Goal = inside(center + out * (24 + math.random() * 12))
+		setState(m, "Run", Pose.Move)
+	end
+	local function attack()
+		if #memory.Moves == 0 then
+			memory.Moves = { "Crouch", "Glow", "Cast" }
+		end
+		local move = table.remove(memory.Moves, math.random(#memory.Moves))
+		if move == "Crouch" then
+			setState(m, move, Pose.Windup)
+			Monsters.event("Windup", m.Id, rules.Jump.Crouch + rules.Jump.Warn)
+		elseif move == "Glow" then
+			memory.Shots = rules.Laser.Shots + extra
+			memory.Glow, memory.Lead = rules.Laser.Glow, rules.Laser.Lead
+			setState(m, move, Pose.Charge)
+			Monsters.event("Windup", m.Id, rules.Laser.Glow)
+		else
+			setState(m, move, Pose.Windup)
+			Monsters.event("Windup", m.Id, rules.Web.Warn)
+		end
+	end
+
+	if m.State == "Intro" then
+		if target then
+			face(m, flat(target.Position - m.Position), dt, 6)
+		end
+		if age(m) > 1.4 then
+			run()
+		end
+	elseif m.State == "Run" then
+		local offset = flat(memory.Goal - m.Position)
+		local arrived = offset.Magnitude < 3 or age(m) > rules.Run
+		if not arrived and walk(m, unit(offset), m.Speed, dt) then
+			face(m, offset, dt, 14)
+		elseif target then
+			attack()
+		else
+			run() -- los tiene a todos atrapados: da vueltas mientras acuden las pequeñas
+		end
+	elseif m.State == "Crouch" then
+		if target then
+			face(m, flat(target.Position - m.Position), dt, 12)
+		end
+		if age(m) > rules.Jump.Crouch then
+			local jump = rules.Jump
+			memory.To = inside(if target then leading(m, target, jump.Lead) else m.Position)
+			setState(m, "Mark", Pose.Windup)
+			Monsters.event("Circle", memory.To, m.Def.BlastRadius, jump.Warn + jump.Flight)
+		end
+	elseif m.State == "Mark" then
+		face(m, flat(memory.To - m.Position), dt, 12)
+		if age(m) > rules.Jump.Warn then
+			memory.From = m.Position
+			setState(m, "Leap", Pose.Air)
+		end
+	elseif m.State == "Leap" then
+		local t = math.min(age(m) / rules.Jump.Flight, 1)
+		m.Position = (memory.From :: Vector3):Lerp(memory.To, t) + UP * math.sin(t * math.pi) * 24
+		if t >= 1 then
+			Monsters.event("Quake", m.Position, 0.55)
+			hurtAround(m, targets, m.Position, m.Def.BlastRadius, m.Damage * rules.Jump.Damage, 42, 32)
+			setState(m, "Recover", Pose.Attack)
+		end
+	elseif m.State == "Glow" then
+		if target then
+			face(m, flat(target.Position - m.Position), dt, 7)
+		end
+		if age(m) > memory.Glow then
+			-- Fija la línea: desde aquí ya no gira.
+			m.Aim = if target then unit(flat(leading(m, target, memory.Lead) - m.Position)) else m.Aim
+			setState(m, "Aim", Pose.Charge)
+			local laser = rules.Laser
+			Monsters.event("Line", m.Id, m.Position, m.Aim, laser.Length, laser.Width, laser.Warn, false)
+		end
+	elseif m.State == "Aim" then
+		face(m, m.Aim, dt, 16)
+		if age(m) > rules.Laser.Warn then
+			memory.Hit = {}
+			setState(m, "Beam", Pose.Charge)
+			local visor = m.Position + m.Aim * (4.2 * m.Scale) + UP * (2.8 * m.Scale)
+			local finish = m.Position + m.Aim * rules.Laser.Length + UP * 2.2
+			Monsters.event("Laser", visor, finish, rules.Laser.Width, rules.Laser.Time)
+		end
+	elseif m.State == "Beam" then
+		-- Barre a la altura del pecho: se esquiva a un lado, con el dash o de un salto.
+		local laser = rules.Laser
+		for _, other in targets do
+			local offset = flat(other.Position - m.Position)
+			local along = offset:Dot(m.Aim)
+			local aside = (offset - m.Aim * along).Magnitude
+			local feet = other.Position.Y - 3 - m.Position.Y
+			local inside_ = along > 0 and along < laser.Length and aside < laser.Width / 2 + 1 and math.abs(feet) < 4
+			if inside_ and not other.Caught and not memory.Hit[other.Player] then
+				memory.Hit[other.Player] = true
+				Health.damage(other.Player, m.Damage * laser.Damage, { From = m.Position, Kick = m.Aim * 40 + UP * 26 })
+			end
+		end
+		if age(m) > laser.Time then
+			memory.Shots -= 1
+			if memory.Shots > 0 and target then
+				memory.Glow, memory.Lead = laser.Again, laser.AgainLead
+				setState(m, "Glow", Pose.Charge)
+			else
+				setState(m, "Recover", Pose.Attack)
+			end
+		end
+	elseif m.State == "Cast" then
+		if target then
+			face(m, flat(target.Position - m.Position), dt, 12)
+		end
+		if age(m) > rules.Web.Warn then
+			for index = 1, if #free > 0 then rules.Web.Count + extra else 0 do
+				local victim = free[(index - 1) % #free + 1]
+				-- La primera, adonde va; si vuelve a tocarle, encima, y la siguiente, al otro lado.
+				local turn = (index - 1) // #free
+				local spot = leading(m, victim, rules.Web.Lead * (1 - turn))
+				local y = Monsters.groundAt(spot.X, victim.Position.Y, spot.Z, 8, 40) or m.Home.Y
+				local at, flight = Vector3.new(spot.X, y, spot.Z), rules.Web.Flight + (index - 1) * 0.15
+				Moves.lob({
+					At = at,
+					Lands = now + flight,
+					Radius = rules.Web.Radius,
+					Damage = 0,
+					Burn = false,
+					OnBoat = false,
+					OnLand = function(caught, point)
+						snare(m, caught, point, rules.Web.Radius)
+					end,
+				})
+				local from = m.Position + UP * (4.6 * m.Scale)
+				Monsters.event("Lob", from, at, flight, rules.Web.Radius, false, false, "Web")
+			end
+			Monsters.event("Strike", m.Id)
+			setState(m, "Recover", Pose.Attack)
+		end
+	elseif m.State == "Recover" then
+		if age(m) > m.Def.Cooldown then
+			if #memory.Moves > 0 then
+				run()
+			else
+				setState(m, "Rest", Pose.Rest)
+				Monsters.event("Exposed", m.Id)
+			end
+		end
+	elseif m.State == "Rest" then
+		-- Se sienta de cara a alguien y casi no se mueve: es el rato de apuntar.
+		local viewer = target or present[1]
+		if viewer then
+			face(m, flat(viewer.Position - m.Position), dt, if age(m) < 0.4 then 12 else 1.5)
+		end
+		if age(m) > rules.Rest then
+			run()
+		end
+	else
+		run()
+	end
+end
+
+-- En la cubierta van a por quien esté a pie, que puede defenderse; a por quien lleva el timón, solo si no hay nadie más.
+local function afoot(targets: { Target }): { Target }
+	local crew: { Target } = {}
+	for _, target in targets do
+		if target.OnBoat and not target.Helm then
+			table.insert(crew, target)
+		end
+	end
+	return if #crew > 0 then crew else targets
+end
+
+-- Y quien espera su turno se aparta hacia proa: desde el timón, lo que está a los pies ni se ve ni se le puede apuntar.
+-- Devuelve si se está apartando.
+local ASIDE = 15
+local function standBy(m: Monster, crew: { Target }, wait: number, dt: number): boolean
+	local target, distance = nearest(m, crew, 200, onDeck)
+	if wait < 0.9 or not target or distance > ASIDE then
+		return false
+	end
+	local offset = flat(m.Position - seen(m, target))
+	walk(m, unit(unit(offset) - Vector3.zAxis), m.Speed, dt)
+	face(m, -offset, dt)
+	m.Pose = Pose.Move
+	return true
+end
+
+-- Un secuaz pelea como los de su especie, pero a las órdenes de su jefe (Fight): solo persigue a quien está en la arena, no
+-- pega hasta que le toca y, si el jefe lo manda, se queda quieto o se aparta. Lo que ya haya empezado, lo acaba.
+local function follow(m: Monster, chief: Fight.Fight, dt: number)
+	if chief.Boss.Dead or not chief.Awake then
+		Monsters.dispose(m) -- por si acaso: al caer o dormirse, su jefe ya se los lleva (Fight.close)
+		return
+	end
+	local out = if m.OnBoat then Vector3.zero else flat(m.Position - chief.Home) -- de la cubierta no se sale
+	if out.Magnitude > chief.Boss.Def.Aggro + 10 then
+		Monsters.kill(m, m.LastHitBy) -- de un buen golpe ha salido volando de la arena
+		return
+	end
+	local now = os.clock()
+	local free = m.State == "Chase" or m.State == "Idle" or m.State == "Return"
+	if chief.Still and free then
+		if chief.Still == "Aside" and out.Magnitude < chief.Arena * 0.82 and walk(m, unit(out), m.Speed, dt) then
+			face(m, out, dt)
+			m.Pose = Pose.Move
+		else
+			m.Pose = Pose.Idle
+		end
+		m.NextAttack = math.max(m.NextAttack, now + (if chief.Still == "Aside" then 0.7 else 0.2))
+		return
+	end
+	m.NextAttack = math.max(m.NextAttack, chief.Turn)
+	local crew = if m.OnBoat then afoot(chief.Near) else chief.Near
+	if m.OnBoat and (m.State == "Idle" or m.State == "Return") then
+		-- Se quedó sin nadie a quien perseguir. De la cubierta no hay adónde volver: en cuanto suba alguien, a por esa persona.
+		for _, target in crew do
+			if target.OnBoat then
+				setState(m, "Chase", Pose.Move)
+				break
+			end
+		end
+	end
+	if m.OnBoat and m.State == "Chase" and standBy(m, crew, chief.Turn - now, dt) then
+		return
+	end
+	think[m.Def.Behavior](m, crew, dt)
+	if free and (m.State == "Windup" or m.State == "Crouch") then
+		local boss = BossConfig[chief.Boss.Species]
+		local rules: any = boss.Minions or boss.Spill or MonsterConfig.Ring
+		-- Quien timonea no puede esquivar: el doble de tregua
+		local gap = rules.Gap * (if #crew == 1 and crew[1].Helm then 2 else 1)
+		chief.Turn = now + gap / math.max(#chief.Present, 1)
+	elseif m.State == "Chase" and out.Magnitude > chief.Arena then
+		-- Los monos dan vueltas de lejos: que no se vayan más allá que la gente a la que rodean
+		local far = chief.Arena
+		for _, target in chief.Near do
+			far = math.max(far, flat(target.Position - chief.Home).Magnitude + 2)
+		end
+		if out.Magnitude > far then
+			walk(m, -unit(out), m.Speed * 1.3, dt)
+		end
+	end
+end
+
 function Behaviors.step(m: Monster, targets: { Target }, dt: number)
 	prey = targets
+	local chief = m.Memory.Chief :: Fight.Fight?
+	if chief then
+		follow(m, chief, dt)
+		return
+	end
 	-- Dormidos si no hay nadie cerca.
 	if
 		m.State == "Idle"
@@ -1362,66 +1683,26 @@ function Behaviors.step(m: Monster, targets: { Target }, dt: number)
 		and m.Def.Behavior ~= "Boarder"
 		and m.Def.Behavior ~= "Leaper"
 	then
-		local close = false
+		local close, reach = false, math.max(MonsterConfig.ActivationDistance, m.Def.Aggro)
 		for _, target in targets do
-			if (target.Position - m.Position).Magnitude < MonsterConfig.ActivationDistance then
+			if (target.Position - m.Position).Magnitude < reach then
 				close = true
 				break
 			end
 		end
 		if not close then
+			Bosses.of(m) -- desde lejos ya se ve a los jefes como esperan: botando, disfrazados...
 			return
 		end
 	end
-	think[m.Def.Behavior](m, targets, dt)
+	if Bosses.has(m) then
+		Bosses.step(m, targets, dt)
+	elseif think[m.Def.Behavior] then -- los trucos de un jefe (chisteras, copias) los mueve él
+		think[m.Def.Behavior](m, targets, dt)
+	end
 end
 
-function Behaviors.stepShots(targets: { Target }, dt: number)
-	local now = os.clock()
-	for id, shot in shots do
-		local travel = shot.Velocity * dt
-		local wall = Workspace:Raycast(shot.Position, travel, SimWorld.groundParams)
-		local ended = wall ~= nil or now > shot.Dies
-		shot.Position += travel
-		for _, target in targets do
-			local offset = target.Position - shot.Position
-			if flat(offset).Magnitude < 2.6 and math.abs(offset.Y) < 3.8 then
-				local kick = unit(flat(shot.Velocity)) * 22 + UP * 16
-				local hit = Health.damage(
-					target.Player,
-					shot.Damage,
-					{ From = shot.Position - shot.Velocity * 0.2, Kick = kick }
-				)
-				if hit then
-					ended = true
-					if shot.Burn then
-						Health.burn(target.Player)
-					end
-					break
-				end
-			end
-		end
-		if ended then
-			shots[id] = nil
-			Monsters.event("ShotEnd", id, shot.Position)
-		end
-	end
-	for index = #lobs, 1, -1 do
-		local lob = lobs[index]
-		if now >= lob.Lands then
-			table.remove(lobs, index)
-			local point = lob.At
-			if lob.OnBoat then
-				local boat = Boat.Root
-				if not boat then
-					continue
-				end
-				point = boat.CFrame:PointToWorldSpace(lob.At)
-			end
-			hurtAround(nil, targets, point, lob.Radius, lob.Damage, 34, 30, lob.Burn)
-		end
-	end
-end
+Behaviors.stepShots = Moves.stepShots
 
 -- Lo que pasa justo al morir (dividirse, mecha...). true = todavía no muere.
 function Behaviors.onLastBreath(m: Monster): boolean
@@ -1434,7 +1715,26 @@ function Behaviors.onLastBreath(m: Monster): boolean
 end
 
 function Behaviors.onDeath(m: Monster)
-	if m.Variant.Trait == "Split" and not m.Minion then
+	local fight = Bosses.of(m)
+	local fell = m.Memory.Fell :: ((Player?) -> ())?
+	if fell then
+		fell(m.LastHitBy)
+	end
+	if fight then
+		fight:close()
+	elseif m.Def.Behavior == "Widow" then
+		if m.Memory.Ring then
+			Ring.clear(m.Memory.Ring)
+		end
+		scatter(m)
+	elseif m.Def.Behavior == "Runaway" then
+		shed(m, 1) -- si cae de un solo golpe, no se pierde nada
+	elseif m.Def.Behavior == "Web" then
+		local root = Profiles.root(m.Memory.Owner)
+		if root then
+			root:SetAttribute("WebUntil", 0)
+		end
+	elseif m.Variant.Trait == "Split" and not m.Minion then
 		for side = -1, 1, 2 do
 			local mini = Monsters.spawn(
 				m.Species,

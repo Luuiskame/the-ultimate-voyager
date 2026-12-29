@@ -1,6 +1,7 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
+local PoseConfig = require(ReplicatedStorage.Shared.Config.PoseConfig)
 
 export type Monster = {
 	Id: number,
@@ -33,9 +34,11 @@ export type Monster = {
 	Target: Player?,
 	Aim: Vector3, -- dirección o punto fijado al preparar el ataque
 	Memory: { [string]: any }, -- datos propios de cada comportamiento
-	Pose: number, -- animación para el cliente
+	Pose: number, -- animación para el cliente (PoseConfig)
+	Flip: boolean, -- cambia cuando se repite una postura, para que la animación vuelva a empezar
 	LastHitBy: Player?,
 	Minion: boolean,
+	Worth: number, -- qué parte de sus monedas da
 }
 
 export type Target = {
@@ -46,6 +49,7 @@ export type Target = {
 	OnBoat: boolean,
 	Helm: boolean, -- lleva el timón
 	Swimming: boolean,
+	Caught: boolean, -- atrapado en una telaraña
 }
 
 export type DamageInfo = {
@@ -55,6 +59,7 @@ export type DamageInfo = {
 	Knockback: number?,
 	Lift: number?,
 	Kind: string?,
+	Fire: boolean?, -- con un arma en llamas: quema los hilos y las marionetas de Su Piojeza
 }
 
 export type SpawnOptions = {
@@ -64,6 +69,11 @@ export type SpawnOptions = {
 	HealthScale: number?,
 	OnBoat: boolean?,
 	State: string?,
+	Owner: Player?, -- a quién atrapa (telarañas)
+	Worth: number?, -- qué parte de sus monedas da (si no se dice, todas; los que nacen de otro, menos de la mitad). Con 0, ninguna
+	-- Exactos: ni el tier ni la tripulación los cambian (los secuaces de los jefes).
+	Health: number?,
+	Damage: number?,
 }
 
 -- Lo que Behaviors necesita del núcleo (así no se requieren en círculo).
@@ -85,6 +95,4 @@ export type Core = {
 	clearance: (Monster, Vector3) -> Vector3,
 }
 
-return {
-	Pose = { Idle = 0, Move = 1, Windup = 2, Attack = 3, Stun = 4, Hidden = 5, Air = 6, Roar = 7 },
-}
+return { Pose = PoseConfig }

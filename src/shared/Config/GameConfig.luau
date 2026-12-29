@@ -16,8 +16,9 @@ return table.freeze({
 		CrewWait = 30, -- cuánto se espera en el mar a quien todavía está cargando
 	},
 
-	StartingCoins = 50,
-	StartingWeapons = { "revolver", "sable" },
+	-- Cada moneda se gana: hasta el primer puerto no hay dónde gastarlas. Un tramo de 3 islas explorado a fondo
+	-- da para un arma de su puerto y algo más; saltándose islas no se llega (ver docs/GDD.md, sección 9).
+	StartingCoins = 0,
 
 	Health = {
 		Max = 100,
@@ -26,13 +27,18 @@ return table.freeze({
 		RegenCap = 0.4, -- solo se regenera hasta este % de la vida; el resto se cura con objetos o en la ciudad
 	},
 
+	-- Las vidas y lo que se tarda en volver, en ReviveConfig.
 	Respawn = {
-		WithCrewAlive = 7, -- alguien de la tripulación sigue vivo: vuelves al barco
-		WithLifebuoy = 4, -- no queda nadie, pero hay flotadores
-		WipeDelay = 5, -- no queda nadie ni nada: último puerto seguro
-		Lifebuoys = 2, -- flotadores con los que zarpa (y se recargan en cada puerto)
-		WipeCoinPenalty = 0.2,
+		WipeDelay = 5, -- naufragio: segundos hasta volver al lobby
 		LobbyDelay = 2,
+	},
+
+	-- Nadar es libre. La cuerda que devuelve a cubierta es solo para quien se queda atrás mar adentro.
+	Overboard = {
+		Near = 50, -- más cerca que esto del casco, nunca
+		Leaving = 8, -- más lejos, si el barco se le escapa a más de esto (studs por segundo)
+		Far = 260, -- y a esta distancia, aunque el barco esté parado
+		Seconds = 3, -- cuenta atrás
 	},
 
 	-- La vida de los monstruos sube con cada tripulante extra.
@@ -40,24 +46,23 @@ return table.freeze({
 
 	-- Veces por segundo que se manda dónde está cada compañero sobre la cubierta (solo para dibujarlo).
 	CrewPoseRate = 20,
+	-- Y veces por segundo que se manda dónde está cada uno, por lejos que esté (para señalarlo en pantalla).
+	CrewSpotRate = 4,
 
+	-- Lo que sueltan los bichos, además de monedas: muy de vez en cuando, algo para curarse.
 	Pickups = {
-		Radius = 8,
-		MaxCarriedFuel = 3,
-		FuelPerBarrel = 20,
-		ItemChance = 0.14, -- que un bicho suelte algo para curarse
-		AmmoChance = 0.22,
+		ItemChance = 0.12, -- qué cosa, según su Chance (ItemConfig)
 	},
 
 	-- Lo que hay dentro de las casas de las islas. El primer sitio de cada casa siempre da monedas (sueltas o
-	-- en un cofre); en los demás sale una de estas cosas, según su peso.
+	-- en un cofre); los demás pueden estar vacíos (Empty) o tener una de estas cosas, según su peso.
 	HouseLoot = {
 		Radius = 6,
-		Coins = 12,
+		Coins = 4, -- lo que da una nasa
 		ChestChance = 0.2,
-		ChestCoins = 35,
-		Weights = { Coins = 5, mango = 6, coco = 4, Ammo = 5, Fuel = 3 },
-		AmmoShare = 0.6, -- parte de una caja de munición de la armería
+		ChestCoins = 12,
+		Empty = 0.3,
+		Weights = { Coins = 8, mango = 4, coco = 2, pocionroja = 1, pocionverde = 1, barril = 3 } :: { [string]: number },
 	},
 
 	-- Nombres de carpetas y atributos que comparten servidor y cliente.

@@ -75,6 +75,28 @@ local function sampleAt(samples: { Sample }, moment: number): (Vector3, number)
 	return samples[1].Position, samples[1].Yaw
 end
 
+-- En esta pantalla, el cuerpo de los demás no choca con nada. Hace falta: al corregirse, el barco vuelve un instante
+-- atrás, pero ellos se quedan donde están, así que chocaba con ellos y salía empujado (hasta 5 studs de golpe, 20 veces
+-- por segundo). Los choques de verdad los lleva el servidor.
+function Mates.ghost(character: Model)
+	local function soften(item: Instance)
+		if not item:IsA("BasePart") then
+			return
+		end
+		item.CollisionGroup = "Mates"
+		-- El servidor pone el suyo al crear el personaje (Spawner), y puede llegar después
+		item:GetPropertyChangedSignal("CollisionGroup"):Connect(function()
+			if item.CollisionGroup ~= "Mates" then
+				item.CollisionGroup = "Mates"
+			end
+		end)
+	end
+	character.DescendantAdded:Connect(soften)
+	for _, item in character:GetDescendants() do
+		soften(item)
+	end
+end
+
 -- Se llama en cada cuadro, antes de dibujar cuerpo y armas. Mover la raíz de otro jugador aquí es solo
 -- apariencia: no está predicha y la red la vuelve a escribir en el siguiente cuadro.
 function Mates.place(player: Player, root: BasePart, dt: number)

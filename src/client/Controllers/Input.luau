@@ -81,6 +81,17 @@ function Input.currentSlot(): number
 	return humanoid and (humanoid:GetAttribute("Slot") :: number?) or 1
 end
 
+-- Las armas que se llevan, en orden: su posición aquí es el número que se ve en pantalla y la tecla.
+function Input.slots(): { number }
+	local list = {}
+	for slot = 1, #WeaponConfig.Order do
+		if Input.owns(slot) then
+			table.insert(list, slot)
+		end
+	end
+	return list
+end
+
 function Input.selectSlot(slot: number)
 	if Input.owns(slot) then
 		-- Se repite aunque sea el mismo valor: al reaparecer puede no coincidir con lo equipado.
@@ -101,8 +112,10 @@ function Input.cycle(direction: number)
 end
 
 -- Cura con lo primero de la bolsa. Si se puede o no, lo decide el servidor.
+Input.HealAt = 0 -- cuándo se pidió: el disparo automático se aguanta hasta que el servidor conteste
 function Input.heal()
 	if player:GetAttribute("InVoyage") == true and not Input.MenuOpen then
+		Input.HealAt = os.clock()
 		Net.event("ItemAction"):FireServer("Use")
 	end
 end
@@ -132,10 +145,16 @@ function Input.start()
 		Enum.KeyCode.Five,
 		Enum.KeyCode.Six,
 		Enum.KeyCode.Seven,
+		Enum.KeyCode.Eight,
+		Enum.KeyCode.Nine,
+		Enum.KeyCode.Zero,
 	}
-	for slot, key in digits do
-		Input.bind("Slot" .. slot, { key }, function()
-			Input.selectSlot(slot)
+	for index, key in digits do
+		Input.bind("Slot" .. index, { key }, function()
+			local slot = Input.slots()[index]
+			if slot then
+				Input.selectSlot(slot)
+			end
 		end)
 	end
 	Input.bind("Next", { Enum.KeyCode.DPadRight }, function()

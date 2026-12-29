@@ -2,8 +2,19 @@
 -- Física del barco: flota, acelera, gira, gasta combustible, frena contra las islas y se arrima
 -- solo al muelle cuando nadie conduce.
 --
+-- Por qué hay una cola de timonazos (Helm): cada pantalla adelanta el barco unas décimas a lo último que sabe del
+-- servidor, y del timón de otra persona no puede saber nada en ese rato. Si el barco obedeciera al instante, cada giro
+-- llegaría tarde a la tripulación y su barco daría un salto para corregirse (se midieron hasta 14 grados de golpe). Así
+-- que, habiendo pasaje, el timón se apunta ahora y se obedece un poco después (HelmDelay): cuando toca, ya lo saben todos.
+-- La pala (Rudder) tarda además un instante en girar, y lo que aun así llegue tarde casi no se nota.
+--
 -- Atributos en el casco (PrimaryPart):
 --   Driver (UserId, 0 = nadie) · Throttle · Steer · Boosting · Fuel · FuelMax · SpeedMul · Frozen
+--   Helm (los últimos timonazos) · HelmAt (cuándo fue el último) · HelmDelay (con cuánto retraso se obedecen; lo pone el
+--   servidor según haya pasaje) · Rudder (cómo va la pala, de -1 a 1)
+-- Y los de la batalla final, que pone el servidor:
+--   Endless (la caldera no se apaga) · Drag (0 a 1: lo que lo frena quien se le echa encima)
+--   LeashAt y LeashReach (de ahí no sale) · WhirlAt, WhirlReach, WhirlPull y WhirlSpin (el remolino)
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
@@ -14,6 +25,7 @@ local SimWorld = require(script.Parent.SimWorld)
 
 local HANDLING = BoatConfig.Handling
 local FUEL = BoatConfig.Fuel
+local HELM = BoatConfig.Helmsman
 local UP = Vector3.yAxis
 
 local DOCK_RADIUS = 80 -- a esta distancia del amarre, el barco se acomoda solo
@@ -38,28 +50,59 @@ function BoatSim.nearestDock(position: Vector3): (Vector3?, number)
 	return best, bestDistance
 end
 
-local function round(value: number): number
-	return math.round(value * 100) / 100
+-- Lo que hace ahora mismo con las manos quien conduce: acelerador, timón y turbo. Nil si aquí no se sabe: solo lo
+-- conocen el servidor y su propia pantalla.
+local function helmInput(driverId: number): (number?, number, boolean)
+	local player = Players:GetPlayerByUserId(driverId)
+	if not player or not (SimWorld.IsServer or player == Players.LocalPlayer) then
+		return nil, 0, false
+	end
+	local move = SimInput.move(player)
+	local context = player:FindFirstChild(SimInput.CONTEXT)
+	local sprint = context and context:FindFirstChild("SprintAction") :: InputAction?
+	return move.Y, move.X, sprint ~= nil and sprint:GetState() == true
 end
 
+-- Cada timonazo son dos letras: acelerador (con el turbo) y timón, en pasos de una décima. Más finos no se notarían,
+-- y con el dedo, que nunca está quieto, habría que corregir a la tripulación todo el rato.
+local FIRST = 48 -- la letra "0"
+local LEVELS = 21 -- de -1 a 1
+local CENTER = string.char(FIRST + 10, FIRST + 10)
+
+local function encode(throttle: number, steer: number, boost: boolean): string
+	local power = math.clamp(math.round(throttle * 10) + 10, 0, LEVELS - 1)
+	local turn = math.clamp(math.round(steer * 10) + 10, 0, LEVELS - 1)
+	return string.char(FIRST + power + (if boost then LEVELS else 0), FIRST + turn)
+end
+
+local function decode(entry: string): (number, number, boolean)
+	local power, turn = string.byte(entry, 1, 2)
+	power -= FIRST
+	local boost = power >= LEVELS
+	return ((if boost then power - LEVELS else power) - 10) / 10, (turn - FIRST - 10) / 10, boost
+end
+
+-- Apunta lo de ahora y devuelve lo que toca obedecer.
 local function readDriver(root: BasePart): (boolean, number, number, boolean)
 	local driverId = SimWorld.number(root, "Driver", 0)
+	local queue: any = root:GetAttribute("Helm")
+	if type(queue) ~= "string" or #queue ~= HELM.Size * 2 or driverId == 0 then
+		queue = string.rep(CENTER, HELM.Size)
+	end
+	local slot = math.floor(time() * HELM.Rate + 0.001)
+	if driverId ~= 0 and slot ~= SimWorld.number(root, "HelmAt", 0) then
+		local throttle, steer, boost = helmInput(driverId)
+		-- Si conduce otra persona, seguirá como iba: es lo más probable, y si no, ya llegará.
+		local entry = if throttle then encode(throttle, steer, boost) else string.sub(queue, -2)
+		queue = string.sub(queue, 3) .. entry
+		SimWorld.set(root, "HelmAt", slot)
+	end
+	SimWorld.set(root, "Helm", queue)
 	if driverId == 0 then
 		return false, 0, 0, false
 	end
-	local player = Players:GetPlayerByUserId(driverId)
-	local knowsInput = player and (SimWorld.IsServer or player == Players.LocalPlayer)
-	if player and knowsInput then
-		local move = SimInput.move(player)
-		local context = player:FindFirstChild(SimInput.CONTEXT)
-		local sprint = context and context:FindFirstChild("SprintAction") :: InputAction?
-		return true, round(move.Y), round(move.X), sprint ~= nil and sprint:GetState() == true
-	end
-	-- Conduce otra persona: seguimos con lo último que supimos de su timón.
-	return true,
-		SimWorld.number(root, "Throttle", 0),
-		SimWorld.number(root, "Steer", 0),
-		root:GetAttribute("Boosting") == true
+	local back = math.clamp(SimWorld.number(root, "HelmDelay", 0), 0, HELM.Size - 1)
+	return true, decode(string.sub(queue, -2 * back - 2, -2 * back - 1))
 end
 
 -- Rayos hacia abajo alrededor del casco: si "tocan" isla o muelle, empujan hacia el lado contrario.
@@ -90,6 +133,35 @@ function BoatSim.astray(position: Vector3): Vector3
 	return Vector3.new(side, 0, math.min(lane.Back - position.Z, 0))
 end
 
+-- Lo mismo con la zona de la batalla final: el agua no deja salir de ella.
+local function leashed(root: BasePart, position: Vector3): Vector3
+	local center = root:GetAttribute("LeashAt")
+	if typeof(center) ~= "Vector3" then
+		return Vector3.zero
+	end
+	local offset = Vector3.new(center.X - position.X, 0, center.Z - position.Z)
+	local beyond = offset.Magnitude - SimWorld.number(root, "LeashReach", 400)
+	return if beyond > 0 then offset.Unit * beyond else Vector3.zero
+end
+
+-- A qué velocidad corre el agua donde está el barco: solo se mueve en el remolino, más cuanto más cerca del centro.
+local function current(root: BasePart, position: Vector3): Vector3
+	local center = root:GetAttribute("WhirlAt")
+	if typeof(center) ~= "Vector3" then
+		return Vector3.zero
+	end
+	local offset = Vector3.new(center.X - position.X, 0, center.Z - position.Z)
+	local distance = offset.Magnitude
+	local depth = 1 - distance / SimWorld.number(root, "WhirlReach", 1)
+	if depth <= 0 or distance < 1 then
+		return Vector3.zero
+	end
+	local inward = offset / distance
+	local strength = math.min(depth * 5, 1) * (0.35 + 0.65 * depth)
+	return (inward * SimWorld.number(root, "WhirlPull", 0) + inward:Cross(UP) * SimWorld.number(root, "WhirlSpin", 0))
+		* strength
+end
+
 function BoatSim.step(dt: number)
 	local _, root = SimWorld.getBoat()
 	if not root or root.Anchored or not SimWorld.isSimulated(root) then
@@ -103,12 +175,15 @@ function BoatSim.step(dt: number)
 	end
 	local forward = flatLook.Unit
 	local right = Vector3.new(-forward.Z, 0, forward.X)
-	local velocity = root.AssemblyLinearVelocity
+	-- Todo se calcula respecto al agua, y al final se suma lo que corre ella.
+	local flow = current(root, cf.Position)
+	local velocity = root.AssemblyLinearVelocity - flow
 	local speed, drift = velocity:Dot(forward), velocity:Dot(right)
 
 	local hasDriver, throttle, steer, wantsBoost = readDriver(root)
-	local fuel = SimWorld.number(root, "Fuel", 0)
-	local speedMul = SimWorld.number(root, "SpeedMul", 1)
+	local endless = root:GetAttribute("Endless") == true
+	local fuel = if endless then BoatConfig.Fuel.Max else SimWorld.number(root, "Fuel", 0)
+	local speedMul = SimWorld.number(root, "SpeedMul", 1) * (1 - SimWorld.number(root, "Drag", 0))
 	local boosting = hasDriver and wantsBoost and throttle > 0.1 and fuel > 0
 	SimWorld.set(root, "Throttle", throttle)
 	SimWorld.set(root, "Steer", steer)
@@ -132,15 +207,18 @@ function BoatSim.step(dt: number)
 	speed += math.clamp(target - speed, -rate * dt, rate * dt)
 	drift *= math.exp(-HANDLING.SideGrip * dt)
 
-	if fuel > 0 and math.abs(throttle) > 0.05 then
+	if fuel > 0 and not endless and math.abs(throttle) > 0.05 then
 		local use = FUEL.PerSecond * math.abs(throttle) * (if boosting then FUEL.BoostMultiplier else 1)
 		SimWorld.set(root, "Fuel", math.max(fuel - use * dt, 0))
 	end
 
-	-- Giro: siempre gira algo aunque vaya lento, y más cuando corre.
+	-- Giro: la pala va hacia donde diga el timón. Siempre gira algo aunque vaya lento, y más cuando corre.
+	local rudder = SimWorld.number(root, "Rudder", 0)
+	rudder += math.clamp(steer - rudder, -HANDLING.RudderRate * dt, HANDLING.RudderRate * dt)
+	SimWorld.set(root, "Rudder", rudder)
 	local agility = math.clamp(math.abs(speed) / 26, 0.35, 1)
 	local direction = if speed < -2 then -1 else 1
-	local yawRate = -steer * HANDLING.TurnRate * agility * direction
+	local yawRate = -rudder * HANDLING.TurnRate * agility * direction
 
 	-- Costa y muelles
 	local push, twist = probeShore(cf)
@@ -156,7 +234,7 @@ function BoatSim.step(dt: number)
 	end
 
 	-- La corriente: cuanto más lejos, menos deja alejarse.
-	local pull = BoatSim.astray(cf.Position)
+	local pull = BoatSim.astray(cf.Position) + leashed(root, cf.Position)
 	if pull.Magnitude > 0.01 then
 		local inward = pull.Unit
 		local grip = math.min(pull.Magnitude / 80, 1)
@@ -193,12 +271,12 @@ function BoatSim.step(dt: number)
 	local now = time()
 	local floatY = RouteConfig.WaterLevel + BoatConfig.RideHeight + math.sin(now * 1.25) * 0.28
 	local rise = math.clamp((floatY - cf.Position.Y) * 6, -30, 30)
-	root.AssemblyLinearVelocity = planar + UP * rise
+	root.AssemblyLinearVelocity = planar + flow + UP * rise
 
 	local cruise = math.clamp(speed / HANDLING.MaxSpeed, 0, 1.4)
 	-- Poco ángulo: con 65 studs de media eslora, un grado ya son más de un stud en la punta.
 	local pitch = math.sin(now * 0.9) * 0.005 + cruise * 0.011
-	local roll = math.sin(now * 0.7) * 0.01 - steer * cruise * 0.04
+	local roll = math.sin(now * 0.7) * 0.01 - rudder * cruise * 0.04
 	local level = CFrame.lookAlong(cf.Position, forward) * CFrame.Angles(pitch, 0, roll)
 	local axis, angle = (cf.Rotation:Inverse() * level.Rotation):ToAxisAngle()
 	local spin = cf:VectorToWorldSpace(axis * angle) * 6

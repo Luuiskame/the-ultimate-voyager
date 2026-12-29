@@ -12,6 +12,7 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local World = require(script.Parent.Parent.World)
 local Profiles = require(script.Parent.Profiles)
+local Spawner = require(script.Parent.Spawner)
 local State = require(script.Parent.State)
 local Travel = require(script.Parent.Travel)
 local Voyage = require(script.Parent.Voyage)
@@ -36,12 +37,12 @@ local function launch(members: { Player }, size: number)
 		end
 		-- Studio no dejó cambiar de servidor: desde aquí, los viajes corren en este mismo.
 		Travel.setRole("Both")
-		task.spawn(World.route)
+		task.spawn(World.route, nil)
 	end
 	if Voyage.Active then
 		State.noticeAll(
 			members,
-			"En esta prueba local solo cabe un viaje a la vez. Publicado, cada tripulación tiene su propio mar",
+			"In this local test only one voyage fits at a time. Once published, every crew gets a sea of its own",
 			"Error"
 		)
 		return
@@ -62,11 +63,11 @@ local function publish(crew: Crew)
 		if crew.Countdown then math.max(0, math.ceil(crew.Countdown - os.clock())) else nil
 	)
 
-	local lines = { `<b>TRIPULACIÓN {crew.Id}</b>` }
+	local lines = { `<b>CREW {crew.Id}</b>` }
 	if crew.Countdown then
-		table.insert(lines, `¡Zarpa en {math.max(0, math.ceil(crew.Countdown - os.clock()))}!`)
+		table.insert(lines, `Setting sail in {math.max(0, math.ceil(crew.Countdown - os.clock()))}!`)
 	elseif #crew.Members == 0 then
-		table.insert(lines, "Súbete para crear grupo")
+		table.insert(lines, "Step on to start a crew")
 	else
 		local names: { string } = {}
 		for index, member in crew.Members do
@@ -98,6 +99,9 @@ local function remove(crew: Crew, player: Player)
 	local index = table.find(crew.Members, player)
 	if index then
 		table.remove(crew.Members, index)
+		if index == 1 then
+			crew.Countdown = nil -- se va quien dio la orden: que nadie zarpe sin querer
+		end
 		if player.Parent then
 			player:SetAttribute("CrewId", 0)
 		end
@@ -137,7 +141,7 @@ local function step()
 					player:SetAttribute("CrewId", crew.Id)
 				elseif player:GetAttribute("FullWarned") ~= crew.Id then
 					player:SetAttribute("FullWarned", crew.Id)
-					State.notice(player, "Esta tripulación está completa", "Error")
+					State.notice(player, "This crew is full", "Error")
 				end
 			elseif player:GetAttribute("FullWarned") == crew.Id then
 				player:SetAttribute("FullWarned", nil)
@@ -167,6 +171,10 @@ local function onAction(player: Player, action: any, value: any)
 		crew.Countdown = os.clock() + GameConfig.LaunchCountdown
 	elseif action == "Cancel" and captain then
 		crew.Countdown = nil
+	elseif action == "Leave" then
+		-- Fuera del aro, de cara al lobby
+		remove(crew, player)
+		Spawner.move(player, CFrame.lookAlong(crew.Pad.Position + Vector3.zAxis * (crew.Pad.Radius + 8), Vector3.zAxis))
 	end
 	publish(crew)
 end

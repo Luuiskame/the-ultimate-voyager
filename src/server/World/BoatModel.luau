@@ -5,7 +5,7 @@
 --
 -- Para usar un modelo de verdad: pon un Model llamado "Barco" en Assets/Barco, con el pivote en el centro
 -- del casco (1.4 studs sobre el agua) y la proa hacia -Z. Tu modelo pone todo lo que se ve y se pisa; el
--- juego añade lo que se usa (timón, pasarelas, púas) en las posiciones de BoatConfig. Hijos opcionales:
+-- juego añade lo que se usa (timón, boca de la caldera, pasarelas, púas, tablones) en las posiciones de BoatConfig. Hijos opcionales:
 -- "Timon" (gira), "Tubo" (se aparta al conducir), "Chimenea" (echa humo y también se aparta), "Fuego" (se
 -- apaga sin combustible), "HeliceIzquierda" y "HeliceDerecha" (giran) y cualquier "Aguja" (marca el
 -- combustible).
@@ -13,6 +13,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
+local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local Build = require(script.Parent.Build)
 local Kit = require(script.Parent.Kit)
 
@@ -36,7 +37,7 @@ local THICK = 1.6 -- grueso de la borda
 local BoatModel = {}
 
 function BoatModel.setupCollisions()
-	for _, name in { "Players", "Boat" } do
+	for _, name in { "Players", "Boat", "Mates" } do
 		if not PhysicsService:IsCollisionGroupRegistered(name) then
 			PhysicsService:RegisterCollisionGroup(name)
 		end
@@ -46,6 +47,10 @@ function BoatModel.setupCollisions()
 	PhysicsService:CollisionGroupSetCollidable("Boat", "Boat", false)
 	PhysicsService:CollisionGroupSetCollidable("Players", "Players", false)
 	PhysicsService:CollisionGroupSetCollidable("Players", "Boat", true)
+	-- Cada pantalla mete aquí el cuerpo de los demás (client/View/Mates): solo se dibuja, no empuja nada.
+	for _, other in { "Default", "Players", "Boat", "Mates" } do
+		PhysicsService:CollisionGroupSetCollidable("Mates", other, false)
+	end
 end
 
 -- Tramo de costado entre dos puntos de la planta. Hay que ir de proa a popa por la derecha y volver por la
@@ -55,20 +60,24 @@ local function side(parent: Instance, from: Vector2, to: Vector2, top: number, i
 	local length = (b - a).Magnitude
 	-- El X de la pieza va a lo largo: por ahí corre la veta de la madera.
 	local frame = CFrame.fromMatrix((a + b) / 2, (b - a).Unit, UP)
+	local railed = top > DECK
+	-- El remate de la borda sobresale, y quien salta del agua pegado al casco se daría en la cabeza: solo se choca con el
+	-- costado, que llega casi hasta arriba del remate.
+	local wall = if railed then top + 0.4 else top
 	Build.part(
 		parent,
-		Vector3.new(length, top - KEEL, THICK),
-		frame * CFrame.new(0, (top + KEEL) / 2, THICK / 2),
+		Vector3.new(length, wall - KEEL, THICK),
+		frame * CFrame.new(0, (wall + KEEL) / 2, THICK / 2),
 		C.Wood:Lerp(C.WoodDark, 0.6),
 		PLANK
 	)
-	if top > DECK then
+	if railed then
 		Build.part(
 			parent,
 			Vector3.new(length + 0.5, 0.5, THICK + 0.8),
 			frame * CFrame.new(0, top + 0.22 + index % 2 * 0.03, THICK / 2),
 			C.Wood:Lerp(C.WoodDark, 0.1),
-			{ Material = M.Wood, CastShadow = false }
+			{ Material = M.Wood, CanCollide = false, CastShadow = false }
 		)
 	end
 end
@@ -198,8 +207,23 @@ local function helm(parent: Instance)
 		C.Maroon,
 		{ Name = "PuestoTimon", Material = M.Fabric, CanCollide = false }
 	)
-	local prompt = Build.prompt(seat, "Tomar el timón", BoatConfig.Name, 9)
+	local prompt = Build.prompt(seat, "Take the helm", BoatConfig.Name, 9)
 	prompt.Name = "TomarTimon"
+end
+
+-- Delante de la boca de la caldera: ahí se echan los barriles.
+local function hatch(parent: Instance)
+	local spot = Build.part(
+		parent,
+		Vector3.new(5, 5, 1),
+		CFrame.new(BoatConfig.FuelTank + Vector3.new(0, 3, 3)),
+		C.Iron,
+		{ Name = "BocaCaldera", Transparency = 1, CanCollide = false }
+	)
+	local prompt = Build.prompt(spot, "Add fuel", "Boiler", 12)
+	prompt.Name = "EcharCombustible"
+	-- Cada cliente lo enseña solo a quien lleva barriles (client/View/DropView).
+	prompt.Enabled = true
 end
 
 -- Medidor: disco negro con marcas y aguja roja, legible por las dos caras (proa y popa).
@@ -357,6 +381,58 @@ local function spikes(parent: Instance)
 	end
 end
 
+-- Los dos tablones de popa, uno a cada lado de la caldera, con los doce jefes de las islas: en sombra hasta que caen. La del
+-- faro no sale, para no destripar el final. Las caras y el sello los pinta cada cliente (client/View/PosterView); al timón se
+-- transparentan, como la chimenea.
+local CATCH = { "TODAY'S CATCH", "BIGGER FISH" }
+local function boards(parent: Instance)
+	local wanted: { { Stop: string, Species: string } } = {}
+	for _, stop in RouteConfig.Stops do
+		for _, group in stop.Monsters do
+			if group.Boss and stop.Kind == "Island" then
+				table.insert(wanted, { Stop = stop.Id, Species = group.Species })
+			end
+		end
+	end
+	local folder = Build.model(parent, "Tablones")
+	local half = math.ceil(#wanted / 2)
+	for place, title in CATCH do
+		local board = CFrame.new((3 - place * 2) * 13.6, DECK + 7.4, BoatConfig.Hull.Z / 2 - 2.4)
+		Build.part(folder, Vector3.new(13, 10.6, 0.5), board, C.Wood, { Material = M.WoodPlanks, CanCollide = false })
+		for _, x in { -1, 1 } do
+			Build.post(folder, 0.9, 14, board * CFrame.new(x * 6.3, -7.4, 0.5), C.WoodDark, TRIM)
+		end
+		Build.part(
+			folder,
+			Vector3.new(14.6, 0.7, 2.2),
+			board * CFrame.new(0, 5.6, -0.5) * A(-0.16, 0, 0),
+			C.WoodDark,
+			TRIM
+		)
+		local plate = Build.part(folder, Vector3.new(11.6, 1.7, 0.2), board * CFrame.new(0, 4.2, -0.35), C.Maroon, TRIM)
+		Build.label(plate, Enum.NormalId.Front, title, C.Cream)
+		for index = 1, half do
+			local boss = wanted[index + (place - 1) * half]
+			if not boss then
+				break
+			end
+			-- De frente (mirando a popa), el primero queda arriba a la izquierda
+			local column, row = (index - 1) % 3, (index - 1) // 3
+			local paper = Build.part(
+				folder,
+				Vector3.new(3.7, 4, 0.2),
+				board * CFrame.new(4.1 - column * 4.1, 1.1 - row * 4.2, -0.35) * A(0, 0, (index % 3 - 1) * 0.03),
+				rgb(222, 204, 160),
+				{ Material = M.SmoothPlastic, CanCollide = false, CastShadow = false }
+			)
+			paper:SetAttribute("Stop", boss.Stop)
+			paper:SetAttribute("Boss", boss.Species)
+			paper:SetAttribute("Small", true)
+			paper:AddTag("SeBusca")
+		end
+	end
+end
+
 local function assemble(model: Model, root: BasePart)
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -426,8 +502,10 @@ function BoatModel.build(cframe: CFrame): Model
 	end
 	-- Lo que se usa: igual con cualquier modelo.
 	helm(model)
+	hatch(model)
 	planks(model)
 	spikes(model)
+	boards(model)
 	assemble(model, root)
 
 	model.Name = "Boat"
