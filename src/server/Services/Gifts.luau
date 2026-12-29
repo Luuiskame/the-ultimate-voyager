@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local GiftConfig = require(ReplicatedStorage.Shared.Config.GiftConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
+local RewardConfig = require(ReplicatedStorage.Shared.Config.RewardConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
@@ -213,10 +214,10 @@ local function step()
 				told[id] = nil
 				list[id] = nil
 				publish(player)
-				State.notice(player, `Se acabó el tiempo de {def.Name}: era un regalo temporal`, "Info")
+				State.notice(player, `Time's up for {def.Name}: it was a temporary gift`, "Info")
 			elseif not told[id] then
 				told[id] = true
-				State.notice(player, `A {def.Name} le queda un minuto: es un regalo temporal`, "Info")
+				State.notice(player, `{def.Name} has one minute left: it's a temporary gift`, "Info")
 			end
 		end
 	end
@@ -226,15 +227,14 @@ end
 
 type Outcome = "Done" | "Had" | "Failed" | "Away"
 
-local function give(admin: Player, target: Player, id: string, mode: string, span: GiftConfig.Span?): Outcome
+-- Se lo apunta y se lo da. `leaving` = aunque esté zarpando: se lo encuentra al llegar.
+local function grant(target: Player, id: string, gift: Gift, leaving: boolean?): Outcome
 	local userId = target.UserId
-	if target:GetAttribute("Traveling") ~= nil then
+	if target:GetAttribute("Traveling") ~= nil and not leaving then
 		return "Away" -- entre dos servidores no hay a quién avisar
 	end
-	local voyage = target:GetAttribute("InVoyage") == true
-	local gift: Gift = { Mode = mode, Until = if span then os.time() + span.Seconds else nil }
 	-- En pleno viaje, lo de una partida no hace falta guardarlo: se acaba con él.
-	local trip = voyage and mode == "Partida"
+	local trip = gift.Mode == "Partida" and target:GetAttribute("InVoyage") == true
 	if not better(gift, current(userId, id)) or (trip and Profiles.has(target, id)) then
 		return "Had"
 	end
@@ -258,8 +258,38 @@ local function give(admin: Player, target: Player, id: string, mode: string, spa
 		warned[target][id] = nil
 	end
 	publish(target)
-	Net.event("Reward"):FireClient(target, "Gift", id, admin.Name, GiftConfig.describe(mode, span, voyage))
 	return "Done"
+end
+
+local function give(admin: Player, target: Player, id: string, mode: string, span: GiftConfig.Span?): Outcome
+	local voyage = target:GetAttribute("InVoyage") == true
+	local outcome = grant(target, id, { Mode = mode, Until = if span then os.time() + span.Seconds else nil })
+	if outcome == "Done" and target.Parent then
+		Net.event("Reward"):FireClient(target, "Gift", id, admin.Name, GiftConfig.describe(mode, span, voyage))
+	end
+	return outcome
+end
+
+-- Un arma prestada, como recompensa (Services/Lockers): para el viaje que está haciendo o, si está en el lobby, para el
+-- próximo. Si esa ya la tiene, otra. Devuelve cuál le ha tocado, o nil si las tiene todas.
+function Gifts.lend(player: Player, id: string): string?
+	local gift: Gift = { Mode = "Partida" }
+	for _, other in { id, table.unpack(RewardConfig.Spare) } do
+		local outcome: Outcome = if player:GetAttribute("Owns_" .. other) == true
+			then "Had"
+			else grant(player, other, gift, true)
+		if outcome == "Failed" and player.Parent then
+			-- La recompensa ya está cobrada: que al menos la tenga mientras siga en este servidor.
+			local list = kept[player.UserId] or {}
+			list[other], kept[player.UserId] = gift, list
+			publish(player)
+			State.notice(player, "Roblox isn't responding: your loan only lasts until you leave this server", "Error")
+			return other
+		elseif outcome == "Done" then
+			return other
+		end
+	end
+	return nil
 end
 
 local function take(admin: Player, target: Player, id: string): Outcome
@@ -282,13 +312,13 @@ local function take(admin: Player, target: Player, id: string): Outcome
 		trips[userId][id] = nil
 	end
 	publish(target)
-	State.notice(target, `El creador @{admin.Name} ha retirado su regalo: {WeaponConfig.Weapons[id].Name}`, "Info")
+	State.notice(target, `The creator @{admin.Name} has taken back a gift: {WeaponConfig.Weapons[id].Name}`, "Info")
 	return "Done"
 end
 
 local function names(list: { Player }): string
 	if #list > 3 then
-		return `{#list} personas`
+		return `{#list} people`
 	end
 	local texts: { string } = {}
 	for _, player in list do
@@ -312,7 +342,7 @@ local function onAction(player: Player, action: any, ids: any, id: any, mode: an
 	if not table.find(GiftConfig.Weapons, id) or not valid then
 		return
 	elseif busy[player] then
-		reply(player, false, "Espera: todavía se está guardando lo anterior")
+		reply(player, false, "Hold on: the last one is still being saved")
 		return
 	end
 	busy[player] = true
@@ -345,25 +375,25 @@ local function onAction(player: Player, action: any, ids: any, id: any, mode: an
 	local lines: { string } = {}
 	if #results.Done > 0 and action == "Give" then
 		local voyage = results.Done[1]:GetAttribute("InVoyage") == true
-		table.insert(lines, `{weapon} para {names(results.Done)}, {GiftConfig.describe(mode, span, voyage)}`)
+		table.insert(lines, `{weapon} for {names(results.Done)}, {GiftConfig.describe(mode, span, voyage)}`)
 		if not store and not (voyage and mode == "Partida") then
-			table.insert(lines, "Aquí no se puede guardar: dura hasta que se vaya")
+			table.insert(lines, "It can't be saved here: it lasts until they leave")
 		end
 	elseif #results.Done > 0 then
-		table.insert(lines, `{weapon}: regalo retirado a {names(results.Done)}`)
+		table.insert(lines, `{weapon}: gift taken back from {names(results.Done)}`)
 	end
 	if #results.Had > 0 then
-		local text = if action == "Give" then "Ya la tenía igual o mejor" else "No era un regalo"
+		local text = if action == "Give" then "Already had one as good or better" else "It wasn't a gift"
 		table.insert(lines, `{text}: {names(results.Had)}`)
 	end
 	if #results.Away > 0 then
-		table.insert(lines, `De viaje, espera a que llegue: {names(results.Away)}`)
+		table.insert(lines, `Traveling, wait until they arrive: {names(results.Away)}`)
 	end
 	if #results.Failed > 0 then
-		table.insert(lines, `No se pudo guardar, inténtalo otra vez: {names(results.Failed)}`)
+		table.insert(lines, `Couldn't save it, try again: {names(results.Failed)}`)
 	end
 	if #lines == 0 then
-		table.insert(lines, "Ya no está aquí")
+		table.insert(lines, "They're not here anymore")
 	end
 	reply(player, #results.Done > 0 and #results.Failed == 0, table.concat(lines, ". "))
 end

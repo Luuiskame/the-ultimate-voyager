@@ -26,6 +26,17 @@ function Moves.attach(core: Types.Core)
 	Monsters = core
 end
 
+-- Alguien está volviendo a la pelea (Voyage): durante esos segundos, un jefe que se quede solo no se cura ni se duerme.
+local patience = 0
+
+function Moves.hold(seconds: number)
+	patience = math.max(patience, os.clock() + seconds)
+end
+
+function Moves.patient(): boolean
+	return os.clock() < patience
+end
+
 -- Direcciones ----------------------------------------------------------------------------------------
 
 function Moves.flat(v: Vector3): Vector3
@@ -142,15 +153,7 @@ end
 
 -- Media manga de la cubierta a esa altura de la eslora, sin contar la borda.
 function Moves.deckHalf(z: number): number
-	local outline = BoatConfig.Outline
-	for index = 2, #outline do
-		local front, back = outline[index - 1], outline[index]
-		if z <= back.Y then
-			local t = math.clamp((z - front.Y) / (back.Y - front.Y), 0, 1)
-			return front.X + (back.X - front.X) * t - 3
-		end
-	end
-	return outline[#outline].X - 3
+	return SimWorld.beamAt(z) - 3
 end
 
 function Moves.clampToDeck(position: Vector3): Vector3

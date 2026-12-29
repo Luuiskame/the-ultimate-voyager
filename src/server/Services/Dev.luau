@@ -11,6 +11,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Boat = require(script.Parent.Boat)
 local Champions = require(script.Parent.Champions)
 local Items = require(script.Parent.Items)
+local Lockers = require(script.Parent.Lockers)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
 local Trophies = require(script.Parent.Trophies)
@@ -44,7 +45,7 @@ end
 -- Con el modo dueño quitado se juega (y se paga) como todo el mundo.
 function commands.Owner(player)
 	Profiles.setOwner(player, not Profiles.isOwner(player))
-	State.notice(player, if Profiles.isOwner(player) then "Modo dueño: todo gratis" else "Modo normal", "Info")
+	State.notice(player, if Profiles.isOwner(player) then "Owner mode: everything is free" else "Normal mode", "Info")
 end
 
 function commands.Fuel()
@@ -62,6 +63,16 @@ function commands.Crown(player, id)
 	for _, trophy in TrophyConfig do
 		Trophies.set(player, trophy.Id, trophy.Id == id)
 	end
+end
+
+-- Su puesto en el Top 10, o ninguno, hasta que cambien las listas.
+function commands.Rank(player, place)
+	player:SetAttribute("Rank", if type(place) == "number" and place > 0 then place else nil)
+end
+
+-- "Day": ya es otro día. "Hour": ha jugado una hora más. "All": todas las auras y skins, o ninguna.
+function commands.Locker(player, what)
+	Lockers.rehearse(player, tostring(what))
 end
 
 -- Una victoria, como si acabara de abrir el último cofre. "Bosses": habiendo vencido a todos los jefes.
@@ -94,6 +105,14 @@ function commands.Hall(_player, count)
 		})
 	end
 	Champions.rehearse(rows)
+end
+
+-- Cae ahora mismo, para probar las vidas.
+function commands.Down(player)
+	local humanoid = Profiles.humanoid(player)
+	if humanoid then
+		humanoid.Health = 0
+	end
 end
 
 function commands.God(player)

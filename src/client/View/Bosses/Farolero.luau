@@ -431,9 +431,10 @@ end
 return {
 	{
 		Species = "farolero",
+		Face = { At = Vector3.new(0, 5, -2.4), Size = 9, Look = GREEN },
 		Behavior = "Lantern",
 		Voice = "Abismo",
-		Exposed = "¡Está empachado!",
+		Exposed = "He's stuffed!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

@@ -1,4 +1,8 @@
-# El lobby en Blender
+# Lo que se modela en Blender
+
+El lobby, y las armas, las skins, las auras y los números del top ([el taller](#el-taller-armas-skins-auras-y-números)).
+
+## El lobby
 
 El lobby del juego. **Sus mallas aún no están subidas a Roblox:** mientras tanto, `montar.js` lo completa con piezas de Roblox en los mismos sitios.
 
@@ -20,7 +24,7 @@ El lobby del juego. **Sus mallas aún no están subidas a Roblox:** mientras tan
 ./correr.sh vistas.py 1920 28 1           # una vista en tamaño final (de una en una: a la vez no van más rápido)
 ```
 
-## Llevarlo al juego
+### Llevar el lobby al juego
 
 ```bash
 bash correr.sh exportar.py && node montar.js
@@ -37,3 +41,32 @@ bash correr.sh exportar.py && node montar.js
 - Cada malla es un solo material y un solo color, para poder usar los materiales de Roblox sin subir texturas.
 - Los nombres, las victorias y las fechas de los tablones son inventados. Los números de las armas son los del juego.
 - El hacha está hecha a mano solo para la foto: en el juego saldría la suya.
+
+## El taller: armas, skins, auras y números
+
+En `taller/`. **No se sube ninguna malla a Roblox:** Studio rehace cada modelo cortando y uniendo bloques, y el resultado viaja dentro del juego.
+
+| Archivo | Qué hay |
+|---|---|
+| `armas.py`, `skins.py`, `auras.py`, `numeros.py` | Una función por modelo, con la idea de cada uno |
+| `solidos.py` | Las herramientas: sólidos convexos, colores (`C`) y las hojas de fotos |
+| `hacer.sh` | Lo modela todo y escribe `modelos.json`. No abre ninguna ventana |
+
+```bash
+./taller/hacer.sh                                  # exporta todo (unos segundos)
+./taller/hacer.sh C:/ruta/foto.png Armas tres 4    # y además, una foto: grupo o nombres, vista (lado, tres, frente o alto) y columnas
+```
+
+**Para llevarlos al juego:**
+
+1. `node tools/modelos.js espada` (o un grupo: `Armas`, `Skins`, `Auras`, `Numeros`; sin nada, todos). Crea un lugar aparte y dice dónde; con `--abrir`, lo abre en Studio.
+2. En ese lugar, sin dar a Play, en la barra de comandos: `require(game.ServerStorage.Hacer)()`. Tarda unos 20 segundos con todos. Después, `Ctrl+S`.
+3. `node tools/modelos.js guardar` los deja en `assets`.
+4. En el Studio del juego, **Disconnect** y **Connect** en el plugin de Rojo.
+
+**Al modelar:**
+
+- Solo sólidos **convexos**: lo demás se consigue juntando varios. Los que comparten hueso y material se unen en una pieza.
+- 1 unidad es 1 stud, en los ejes de Roblox: las armas apuntan a -Z y el origen es la mano.
+- Los puntos (`Boca`, `ManoIzquierda`, `Filo0`, `Filo1`...) y los huesos se llaman igual que en `client/View/WeaponMotion.luau`: si cambian aquí, cambian allí.
+- Lo que pesa, y cómo tiene que verse, en la [guía de estilo](../docs/estilo.md#armas-skins-y-auras).

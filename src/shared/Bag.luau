@@ -24,7 +24,7 @@ end
 -- ¿Sirve para curarse?
 function Bag.heals(id: string): boolean
 	local item = ItemConfig.Items[id]
-	return item ~= nil and (item.Heal > 0 or item.Regen ~= nil)
+	return item ~= nil and item.Heal > 0
 end
 
 -- Lo que gasta la tecla de curarse: el primer hueco con una curación.

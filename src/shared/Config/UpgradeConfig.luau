@@ -38,8 +38,8 @@ local Levels: { Modifier } = {
 -- Ejemplos de referencia, todavía no se venden.
 local Attachments: { [string]: Attachment } = {
 	mira_catalejo = {
-		Name = "Mira catalejo",
-		Text = "Más precisión y alcance",
+		Name = "Spyglass Sight",
+		Text = "More accuracy and range",
 		Slot = "Optic",
 		Fits = { "revolver", "pistola", "r15", "metralleta", "ak47", "rifle", "arponera" },
 		Price = 180,
@@ -47,8 +47,8 @@ local Attachments: { [string]: Attachment } = {
 		Mul = { Spread = 0.5, Range = 1.25 },
 	},
 	canon_coral = {
-		Name = "Cañón de coral",
-		Text = "Más daño, más retroceso",
+		Name = "Coral Barrel",
+		Text = "More damage, more recoil",
 		Slot = "Barrel",
 		Fits = { "revolver", "pistola", "trabuco", "r15", "metralleta", "ak47", "rifle" },
 		Price = 220,
@@ -56,8 +56,8 @@ local Attachments: { [string]: Attachment } = {
 		Mul = { Damage = 1.2, Kick = 1.3 },
 	},
 	cargador_caracola = {
-		Name = "Cargador caracola",
-		Text = "Más balas por recarga",
+		Name = "Seashell Magazine",
+		Text = "More bullets per reload",
 		Slot = "Magazine",
 		Fits = { "revolver", "pistola", "trabuco", "r15", "metralleta", "ak47", "rifle" },
 		Price = 200,

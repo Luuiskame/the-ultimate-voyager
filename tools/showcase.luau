@@ -3,11 +3,16 @@
 -- Se ejecuta en modo edición: pégalo en la barra de comandos de Studio (o pásalo por execute_luau, en Edit).
 -- Usa el código que haya en Studio en ese momento, así que tras cada cambio basta con ejecutarlo otra vez.
 -- Miran hacia -Z: para verlos de frente, pon la cámara por ese lado. Para quitarla: workspace.Vitrina:Destroy()
--- "Tragamares" o el Id de cualquier bicho de MonsterConfig. De entrada, todos los jefes; otros que probar: "arana", "tela",
--- "cangrejo", "piojito", "titereRoll" (una de las marionetas de Su Piojeza)... Los jefes de la isla 7 en adelante se pueden ver
+-- "Tragamares" o el Id de cualquier bicho de MonsterConfig. De entrada, todos los jefes; otros que probar: los Cachivaches
+-- ("cangrejo", que es la nasa; "planta", "coquero", "tiburon", "piranha", "medusa", "arana", "aranita" y "gallina"), "tela", "piojito" o
+-- "titereRoll" (una de las marionetas de Su Piojeza). Los jefes de la isla 7 en adelante se pueden ver
 -- en cualquiera de sus posturas (PoseConfig) y, detrás, con otro aspecto (su `Look`): "forjamares:Stuck", "farolero:Gape:1".
 local SHOW = {
-	"minijefe",
+	"pescador",
+	"entrenador",
+	"banista",
+	"costurera",
+	"diva",
 	"viuda",
 	"inquilino",
 	"chasquido",
@@ -18,7 +23,7 @@ local SHOW = {
 	"Tragamares",
 	"piojeza",
 }
-local TIER = 4 -- nivel de los bichos (1 a 4): cambia sus colores y su tamaño. Los jefes solo tienen uno
+local TIER = 4 -- nivel de los bichos (1 a 6): cambia sus colores y su tamaño. Los jefes solo tienen uno
 local GAP = 16
 
 local storage = game:GetService("ReplicatedStorage")

@@ -59,7 +59,7 @@ local function red(b: Fight, seconds: number)
 	local rules = RULES.Traffic
 	b:look(RED)
 	b:own("Light", RED, seconds)
-	b:tip("¡QUIETO!")
+	b:tip("FREEZE!")
 	b:pose(Pose.Gape)
 	b.Open, b.Still = true, "Freeze"
 	local grace = rules.Grace[b.Chapter]
@@ -91,7 +91,7 @@ local function green(b: Fight, seconds: number)
 	local rules = RULES.Traffic
 	b:look(GREEN)
 	b:own("Light", GREEN, seconds)
-	b:tip("¡MUÉVETE!")
+	b:tip("MOVE!")
 	b:pose(Pose.Cast)
 	local left, bluff = 0, nil :: number?
 	if b.Chapter > 1 and math.random() < rules.Bluff then
@@ -157,7 +157,7 @@ local function inhale(b: Fight)
 	b:look(ORANGE)
 	b:run(b.Home, 1.6, m.Speed * 1.6)
 	b:warn(Pose.Charge, rules.Warn)
-	b:tip("¡Escóndete tras una roca!")
+	b:tip("Hide behind a rock!")
 	b:watch(nil, rules.Warn, 5)
 	b:pose(Pose.Gape)
 	b.Open = true

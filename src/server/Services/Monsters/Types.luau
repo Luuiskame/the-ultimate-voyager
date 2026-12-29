@@ -70,7 +70,7 @@ export type SpawnOptions = {
 	OnBoat: boolean?,
 	State: string?,
 	Owner: Player?, -- a quién atrapa (telarañas)
-	Worth: number?, -- qué parte de sus monedas da (si no se dice, todas; los que nacen de otro, menos de la mitad)
+	Worth: number?, -- qué parte de sus monedas da (si no se dice, todas; los que nacen de otro, menos de la mitad). Con 0, ninguna
 	-- Exactos: ni el tier ni la tripulación los cambian (los secuaces de los jefes).
 	Health: number?,
 	Damage: number?,

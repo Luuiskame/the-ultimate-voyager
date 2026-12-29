@@ -105,7 +105,9 @@ function GuideUi.start()
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local sailing = player:GetAttribute("InVoyage") == true
-		if typeof(target) ~= "Vector3" or not root or not sailing or Input.MenuOpen then
+		-- Es para navegar: en tierra confundiría, porque ahí lo que toca lo dice la marca del objetivo.
+		local aboard = root ~= nil and (root:GetAttribute("OnBoat") == true or root:GetAttribute("Helm") == true)
+		if typeof(target) ~= "Vector3" or not root or not sailing or not aboard or Input.MenuOpen then
 			holder.Visible = false
 			return
 		end

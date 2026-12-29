@@ -12,20 +12,26 @@ local Boat = require(script.Parent.Boat)
 local Combat = require(script.Parent.Combat)
 local Monsters = require(script.Parent.Monsters)
 local Types = require(script.Parent.Monsters.Types)
+local State = require(script.Parent.State)
 
 local BoatDefenses = {}
 
 local nextMine = 0
 
--- Cuanto menor, antes le dispara. Primero los tiburones que aún están en el agua; lo que ya subió a
+-- Cuanto menor, antes le dispara. Primero los botes (tiburon) que aún están en el agua; lo que ya subió a
 -- cubierta es, sobre todo, cosa de la tripulación.
 local function urgency(m: Types.Monster, distance: number): number
 	return distance * (if m.OnBoat then 3 elseif m.Def.Behavior == "Boarder" then 0.3 else 1)
 end
 
+-- Con toda la tripulación fuera, el barco también calla: si no, ganaría la pelea él solo mientras alguien paga su vuelta.
+local function silent(): boolean
+	return State.get("LastCall") ~= nil
+end
+
 local function turretStep(index: number)
 	local root = Boat.Root
-	if not root then
+	if not root or silent() then
 		return
 	end
 	local config = ShopConfig.Turret
@@ -61,7 +67,7 @@ local function turretStep(index: number)
 	end
 end
 
--- El tiburón más cerca de saltar a cubierta: los que ya se preparan van primero.
+-- El bote más cerca de saltar a cubierta: los que ya se preparan van primero.
 local function shark(): Types.Monster?
 	local best, bestScore = nil, math.huge
 	for _, m in Monsters.All do
@@ -77,7 +83,7 @@ local function shark(): Types.Monster?
 	return best
 end
 
--- Lanza una mina desde la popa: revienta donde esté el tiburón al llegar y le corta el salto.
+-- Lanza una mina desde la popa: revienta donde esté el bote al llegar y le corta el salto.
 local function throwMine(): boolean
 	local root, target = Boat.Root, shark()
 	if not root or not target then
@@ -115,7 +121,7 @@ end
 -- Una banda dispara cuando tiene al Tragamares casi enfrente: arrimarle el costado es cosa de quien lleva el timón.
 local function broadside(side: number): boolean
 	local root = Boat.Root
-	if not root then
+	if not root or silent() then
 		return false
 	end
 	local rules = BoatConfig.Cannon

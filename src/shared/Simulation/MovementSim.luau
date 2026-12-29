@@ -31,7 +31,11 @@ local set, number = SimWorld.set, SimWorld.number
 
 local GRAPPLE_STOP = 7
 local JUMP_LOCK = 0.12 -- tras despegar, ignora el suelo un instante
+local KEEL = -4.4 -- un poco por debajo del fondo del casco (server/World/BoatModel)
+local SURFACE = 28 -- con qué salto sale a cubierta quien estaba dentro del casco
 local SNAGS = 12 -- cuántos pasos aguanta con algo encima de la cabeza al salir del agua
+local HOIST = 17 -- lo que lo levantan los hilos por encima del camino recto
+local HAUL_SPEED = 150 -- y lo más deprisa que lo llevan
 
 local MovementSim = {}
 
@@ -126,6 +130,39 @@ local function heldByWeb(frame: Frame): boolean
 	return true
 end
 
+-- Unos hilos lo llevan en vilo de un sitio a otro y lo sueltan: a quien se queda fuera del corro de un jefe
+-- (server/Services/Monsters/Ring). Mientras dura no manda nadie más.
+local function hauled(frame: Frame, dt: number): boolean
+	local root, now = frame.Root, frame.Now
+	local finish = number(root, "HaulUntil", 0)
+	if finish <= 0 then
+		return false
+	end
+	for _, name in { "GrapUntil", "DashUntil", "BurstUntil", "Slam", "Boost", "WebUntil" } do
+		set(root, name, 0)
+	end
+	set(root, "Kick", Vector3.zero)
+	set(root, "Vault", Vector3.zero)
+	set(root, "SlideOn", false)
+	set(root, "Fling", false)
+	set(root, "Air", true)
+	frame.Airborne = true
+	frame.Humanoid:ChangeState(HumanoidState.Freefall)
+	if now >= finish then
+		set(root, "HaulUntil", 0)
+		drive(frame, Vector3.zero, -12)
+		return true
+	end
+	local start = number(root, "HaulAt", 0)
+	local share = math.clamp((now + dt * 2 - start) / math.max(finish - start, 0.1), 0, 1)
+	local eased = share * share * (3 - 2 * share)
+	local goal = vectorOf(root, "HaulFrom"):Lerp(vectorOf(root, "HaulTo"), eased)
+		+ UP * math.sin(share * math.pi) * HOIST
+	local velocity = limit((goal - root.Position) / (dt * 2), HAUL_SPEED)
+	drive(frame, flat(velocity), velocity.Y)
+	return true
+end
+
 -- Algo lo chupa hacia un punto (la boca de El Farolero, un hilo de Su Piojeza): velocidad que se suma a la suya. Se puede
 -- correr en contra y el dash lo ignora.
 local function pullOf(frame: Frame): Vector3
@@ -145,6 +182,46 @@ local function insideBoat(boatRoot: BasePart, position: Vector3, already: boolea
 		and math.abs(point.Z) < half.Z + margin
 		and point.Y > 0
 		and point.Y < (if already then 70 else 45)
+end
+
+-- Nadie se queda dentro del casco. Es hueco y por abajo está abierto, así que quien acababa ahí (el barco le pasaba por
+-- encima, atracaba sobre quien nadaba, el ancla atravesaba la cubierta) no encontraba la salida. Sale por arriba, a la
+-- cubierta: que el barco te atropelle es la forma más rápida de subir a bordo.
+local function surface(frame: Frame, boatRoot: BasePart): boolean
+	local root = frame.Root
+	local point = boatRoot.CFrame:PointToObjectSpace(root.Position)
+	local long = BoatConfig.Hull.Z / 2 - 0.6
+	if point.Y > BoatConfig.DeckY or point.Y < KEEL or math.abs(point.Z) > long then
+		return false
+	elseif math.abs(point.X) > SimWorld.beamAt(point.Z) - 0.6 then
+		return false
+	end
+	-- Justo encima, sin caer en la borda, en el mascarón, en la silla ni en la caldera
+	local z = math.clamp(point.Z, -46, 60)
+	local x = math.clamp(point.X, -11, 11)
+	if z > 22 and math.abs(x) < 9 then
+		x = if x < 0 then -9 else 9
+	end
+	local reach = root.Size.Y / 2 + frame.Humanoid.HipHeight
+	local spot = boatRoot.CFrame * Vector3.new(x, BoatConfig.DeckY + reach + 0.1, z)
+	root.CFrame = CFrame.lookAlong(spot, unitOr(flat(root.CFrame.LookVector), Vector3.new(0, 0, -1)))
+	frame.Platform = SimWorld.velocityAt(boatRoot, spot)
+	set(root, "OnBoat", true)
+	set(root, "DashUntil", 0)
+	set(root, "BurstUntil", 0)
+	set(root, "GrapUntil", 0)
+	if number(root, "Slam", 0) ~= 0 then
+		-- Caía con el ancla: que el golpe se lo lleve la cubierta
+		frame.Humanoid:ChangeState(HumanoidState.Landed)
+		drive(frame, Vector3.zero, 0)
+		set(root, "Air", false)
+		return true
+	end
+	bump(root, "LeapSeq")
+	MovementSim.launch(frame, UP * SURFACE)
+	set(root, "AirJumps", 0)
+	set(root, "Air", true)
+	return true
 end
 
 local function helmSpot(boatRoot: BasePart, root: BasePart, humanoid: Humanoid): Vector3
@@ -356,6 +433,9 @@ function MovementSim.step(frame: Frame, dt: number)
 	if not humanoid.AutoRotate then
 		humanoid.AutoRotate = true
 	end
+	if boatRoot and surface(frame, boatRoot) then
+		return
+	end
 
 	local state = humanoid:GetState()
 	local locked = now < number(root, "JumpLock", 0)
@@ -397,12 +477,15 @@ function MovementSim.step(frame: Frame, dt: number)
 	local lookFlat = unitOr(flat(frame.Look), flat(root.CFrame.LookVector))
 	local sprinting = bit32.btest(frame.Held, Bits.Sprint)
 	local wishSpeed = if sprinting then MovementConfig.SprintSpeed else MovementConfig.RunSpeed
+	if now < number(humanoid, "SipUntil", 0) then
+		wishSpeed = MovementConfig.SipSpeed -- con la boca llena no se corre
+	end
 
 	-- El salto lo decidimos nosotros (margen de borde, memoria de salto y doble salto).
 	local holdingJump = bit32.btest(frame.Held, Bits.Jump)
 	local pressedJump = bit32.btest(frame.Pressed, Bits.Jump)
 
-	if heldByWeb(frame) then
+	if hauled(frame, dt) or heldByWeb(frame) then
 		return
 	end
 
@@ -644,6 +727,7 @@ end
 	GrapUntil / GrapPos / GrapBoat / GrapSpeed                                 Slam    1 subiendo, 2 cayendo
 	WebUntil    pegado a una telaraña hasta (lo pone el servidor; se suelta con el dash)
 	PullUntil / PullTo / PullSpeed          algo lo chupa hacia un punto (también lo pone el servidor)
+	HaulUntil / HaulAt / HaulFrom / HaulTo  unos hilos lo llevan en vilo (ídem)
 	JumpSeq AirJumpSeq DashSeq SlideSeq BounceSeq LeapSeq LandSeq: contadores para efectos
 ]]
 

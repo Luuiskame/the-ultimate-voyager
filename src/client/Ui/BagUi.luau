@@ -87,24 +87,28 @@ local function refresh()
 		local held = ItemConfig.Items[Bag.slot(player, pick.Slot) :: string]
 		item = held
 		nameText.Text = held.Name
-		infoText.Text = if moving then "¿A qué hueco? Toca otro." else held.Text
+		infoText.Text = if moving
+			then "Which slot? Tap another one."
+			elseif held.Fuel then held.Text
+			else `{held.Text}.\nTakes {held.Use} seconds: attacking cancels it.`
 	else
-		nameText.Text = "Elige algo"
-		infoText.Text = "Lo que sueltes se queda en el suelo, para quien lo quiera.\n\nLas armas van siempre contigo."
+		nameText.Text = "Pick something"
+		infoText.Text =
+			"Whatever you drop stays on the ground, for anyone who wants it.\n\nWeapons always stay with you."
 	end
 	useButton.Visible = item ~= nil and not moving
 	moveButton.Visible = item ~= nil
 	dropButton.Visible = item ~= nil and not moving
-	moveButton.Text = if moving then "Cancelar" else "Mover"
+	moveButton.Text = if moving then "Cancel" else "Move"
 	if item then
-		useButton.Text = if item.Fuel then "Echar a la caldera" else "Usar"
+		useButton.Text = if item.Fuel then "Into the boiler" else "Use"
 		useButton.TextSize = if item.Fuel then 17 else 20
 		useButton.BackgroundColor3 = if item.Fuel then C.Orange else C.Green
 	end
 	hint.Text = if Input.isTouch()
-		then "El botón de curarte gasta la del borde verde"
-		elseif Input.isGamepad() then "Y gasta la del borde verde"
-		else "F gasta la del borde verde"
+		then "The heal button uses the one with the green edge"
+		elseif Input.isGamepad() then "Y uses the one with the green edge"
+		else "F uses the one with the green edge"
 end
 
 local function choose(slot: number)
@@ -211,13 +215,17 @@ local function buildCard()
 			refresh()
 		end)
 	end
-	useButton = action("Usar", C.Green, UDim2.new(0, 10, 1, -72), UDim2.new(1, -20, 0, 58), function(slot)
+	useButton = action("Use", C.Green, UDim2.new(0, 10, 1, -72), UDim2.new(1, -20, 0, 58), function(slot)
+		local id = Bag.slot(player, slot)
 		send("Use", slot)
+		if id and Bag.heals(id) then
+			BagUi.close() -- que se vea cómo se lo toma, y lo que se le acerca mientras tanto
+		end
 	end)
-	moveButton = action("Mover", C.Blue, UDim2.new(0, 10, 1, -10), UDim2.new(0.5, -14, 0, 54), function()
+	moveButton = action("Move", C.Blue, UDim2.new(0, 10, 1, -10), UDim2.new(0.5, -14, 0, 54), function()
 		moving = not moving
 	end)
-	dropButton = action("Soltar", C.Orange, UDim2.new(0.5, 4, 1, -10), UDim2.new(0.5, -14, 0, 54), function(slot)
+	dropButton = action("Drop", C.Orange, UDim2.new(0.5, 4, 1, -10), UDim2.new(0.5, -14, 0, 54), function(slot)
 		send("Drop", slot)
 	end)
 end
@@ -236,7 +244,7 @@ local function build()
 	titleText = label({
 		Position = UDim2.fromOffset(24, 10),
 		Size = UDim2.fromOffset(120, 36),
-		Text = "BOLSA",
+		Text = "BAG",
 		TextSize = 32,
 		FontFace = Kit.NumberFont,
 		Parent = panel,
@@ -277,7 +285,7 @@ local function build()
 	label({
 		Position = UDim2.fromOffset(24, 158),
 		Size = UDim2.fromOffset(COLUMN, 22),
-		Text = "ARMAS · toca una para llevarla en la mano",
+		Text = "WEAPONS · tap one to hold it",
 		TextSize = 14,
 		TextColor3 = C.Muted,
 		Parent = panel,
@@ -303,7 +311,7 @@ local function build()
 		end)
 		local props = portrait()
 		props.Parent = made.Button
-		WeaponIcon.create(id, props)
+		WeaponIcon.live(id, props)
 		weapons[id] = made
 	end
 	buildCard()

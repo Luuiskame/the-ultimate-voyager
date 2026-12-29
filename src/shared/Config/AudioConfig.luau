@@ -22,6 +22,10 @@ local Music: { [string]: { Id: number, Volume: number } } = {
 	Ciudad = { Id = 1837464924, Volume = 0.34 }, -- Calypso Honey
 	Jefe = { Id = 1842925663, Volume = 0.36 }, -- Pirate Battle
 	-- Jefes con tema propio (BossConfig)
+	Entrenador = { Id = 9038867549, Volume = 0.95 }, -- Beat Out My Drums
+	Banista = { Id = 1838520295, Volume = 1.3 }, -- Elephant's Walk
+	Costurera = { Id = 1837484984, Volume = 0.85 }, -- Tango La Morte
+	Diva = { Id = 9042834345, Volume = 1.5 }, -- Carmen, Act I: L'amour est un oiseau rebelle (la canta ella)
 	Inquilino = { Id = 1837500144, Volume = 1.25 }, -- Fishy Story
 	Manta = { Id = 1846428560, Volume = 0.42 }, -- Forces Of Nature B
 	Pulpini = { Id = 1837417404, Volume = 0.75 }, -- The Dark Magician
@@ -60,16 +64,27 @@ local Sfx: { [string]: Sound } = {
 	Herido = { Id = 9113225979, Volume = 0.6, Speed = 1.1, Vary = 0.08, Range = 120 },
 	Chaleco = { Id = 9116673944, Volume = 0.28, Speed = 1.4, Range = 100 },
 
-	-- Bichos
+	-- Cachivaches: suenan a lo que son
+	Tablas = { Id = 9119167640, Volume = 3, Start = 0.72, Speed = 1.15, Vary = 0.12, Range = 160 }, -- una tabla que cae
+	Goma = { Id = 9118742154, Volume = 6.5, Start = 0.04, Vary = 0.15, Range = 160 },
+	Bocinazo = { Id = 9119077202, Volume = 1.1, Start = 0.1, Stop = 0.9, Speed = 2.1, Vary = 0.1, Range = 180 },
+	Laton = { Id = 9116739893, Volume = 6, Vary = 0.12, Range = 160 },
+	Crujido = { Id = 9114495060, Volume = 4.5, Start = 0.2, Stop = 1.4, Vary = 0.12, Range = 200 },
+	Cacareo = { Id = 9116332230, Volume = 1.5, Start = 0.58, Stop = 1, Speed = 1.15, Vary = 0.14, Range = 260 }, -- el cofre
+	-- Bichos y bestias
 	Cangrejo = { Id = 9113980480, Volume = 5, Vary = 0.15, Range = 160 },
-	Mono = { Id = 9119557011, Volume = 1.6, Start = 0.04, Vary = 0.15, Range = 180 },
-	Planta = { Id = 9119669074, Volume = 0.5, Start = 0.31, Vary = 0.15, Range = 180 },
 	Rey = { Id = 9113987603, Volume = 1.1, Start = 0.6, Range = 420 },
 	Tragamares = { Id = 9120653862, Volume = 1.1, Start = 0.6, Speed = 0.7, Range = 1600 },
 	TragamaresRugido = { Id = 9113980319, Volume = 2.2, Start = 0.14, Speed = 0.6, Range = 1600 },
 	Chispazo = { Id = 9116275998, Volume = 0.6, Start = 0.08, Vary = 0.1, Range = 260 },
 
 	-- Jefes
+	Silbato = { Id = 9118113825, Volume = 0.8, Range = 420 },
+	Foca = { Id = 9118876144, Volume = 2, Start = 0.1, Range = 420 },
+	-- Dame Jellybell: su voz, el gorgorito con el que ataca y la cadena que la sube
+	Diva = { Id = 9042835712, Volume = 1.8, Start = 0.15, Range = 420 },
+	Gorgorito = { Id = 9118776073, Volume = 2, Start = 0.1, Stop = 1.7, Range = 420 },
+	Cadena = { Id = 9113766302, Volume = 1.6, Start = 0.04, Vary = 0.06, Range = 300 },
 	Abismo = { Id = 9113985445, Volume = 1.25, Start = 0.45, Speed = 0.75, Range = 420 },
 	Fragua = { Id = 9116302309, Volume = 1, Start = 0.05, Speed = 0.8, Range = 420 },
 	Risa = { Id = 9116239118, Volume = 0.76, Start = 0.12, Range = 320 },

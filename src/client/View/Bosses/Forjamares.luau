@@ -359,7 +359,7 @@ function own.Stuck(view)
 	Fx.emit("Spark", spot + UP, 26, HOT, 1.8)
 	Fx.ring(spot + UP * 0.4, 1, 12, IVORY, 0.4, 2)
 	Audio.play("Yunque", spot, 1.4, 1.35)
-	BossFx.write(spot + UP * 14, "¡SE HA ATASCADO!", "Good", 48, 1.6)
+	BossFx.write(spot + UP * 14, "IT'S STUCK!", "Good", 48, 1.6)
 end
 
 function own.Forge(view, on: boolean)
@@ -376,7 +376,7 @@ function own.Drop(view)
 	Fx.emit("Smoke", spot, 18, nil, 2.4)
 	Audio.play("Cristal", spot, 1.2, 0.8)
 	Audio.play("Vapor", spot, 1.4)
-	BossFx.write(spot + UP * 10, "¡SE LE CAYÓ!", "Good", 52, 1.8)
+	BossFx.write(spot + UP * 10, "HE DROPPED IT!", "Good", 52, 1.8)
 	CameraController.shakeFrom(spot, 0.6, 150)
 end
 
@@ -423,9 +423,10 @@ end
 return {
 	{
 		Species = "forjamares",
+		Face = { At = Vector3.new(0, 7.2, -0.8), Size = 7 },
 		Behavior = "Smith",
 		Voice = "Fragua",
-		Exposed = "¡Está desarmado!",
+		Exposed = "He's unarmed!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

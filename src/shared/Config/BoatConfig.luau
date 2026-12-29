@@ -5,7 +5,7 @@
 -- que caber.
 
 return table.freeze({
-	Name = "La Patita Valiente",
+	Name = "The Brave Duckling",
 
 	Hull = Vector3.new(44, 6, 130),
 	RideHeight = 1.4, -- altura del centro del casco sobre el agua
@@ -47,8 +47,9 @@ return table.freeze({
 		Vector3.new(18.6, 3, -11),
 		Vector3.new(18.6, 3, 21),
 	},
-	-- Arc = grados a cada lado del costado. Speed = lo que corre la bala.
-	Cannon = { Range = 290, Arc = 34, Damage = 88, Reload = 3.1, Stagger = 0.14, Speed = 300 },
+	-- Arc = grados a cada lado del costado. Speed = lo que corre la bala. Damage va con la vida del Tragamares (MonsterConfig):
+	-- entre los seis hacen casi la mitad del trabajo.
+	Cannon = { Range = 290, Arc = 34, Damage = 150, Reload = 3.1, Stagger = 0.14, Speed = 300 },
 
 	-- Puntos del borde que "tocan fondo": empujan el barco lejos de islas y muelles.
 	Bumpers = {

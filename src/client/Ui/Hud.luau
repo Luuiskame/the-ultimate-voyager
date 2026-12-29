@@ -18,6 +18,7 @@ local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
 local Fingers = require(script.Parent.Parent.Controllers.Fingers)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Actions = require(script.Parent.Actions)
+local CrewColors = require(script.Parent.CrewColors)
 local Icons = require(script.Parent.Icons)
 local ItemIcon = require(script.Parent.ItemIcon)
 local Kit = require(script.Parent.Kit)
@@ -32,6 +33,8 @@ local make, label = Kit.make, Kit.label
 local Hud = {}
 Hud.Screen = nil :: ScreenGui?
 Hud.Guide = nil :: Frame? -- flecha a la siguiente isla (Ui/GuideUi)
+Hud.Revive = nil :: Frame? -- la tarjeta de volver (Ui/ReviveUi)
+Hud.Crew = nil :: Frame? -- la lista de la tripulación: de ahí cuelga el botón de traer a alguien de vuelta
 Hud.ROW = 106 -- alto de la fila de botones redondos de abajo, con sus nombres
 
 local screen: ScreenGui
@@ -90,7 +93,7 @@ local function stepVitals(humanoid: Humanoid?, now: number)
 	hurt = ratio < 1
 	health.Set(ratio, `{math.ceil(value)}/{math.round(maximum)}`)
 	local color = if ratio > 0.6 then C.Green elseif ratio > 0.28 then C.Yellow else C.Red
-	-- Con la poción verde haciendo efecto, la barra respira.
+	-- Mientras le hace efecto lo que se ha tomado, la barra respira.
 	local soothed = player:GetAttribute("Soothed") == true
 	health.Fill.BackgroundColor3 = if soothed then color:Lerp(C.White, 0.3 + math.sin(now * 6) * 0.25) else color
 	-- El corazón va donde acaba la vida, con el número al lado que tenga sitio.
@@ -135,8 +138,8 @@ local function buildActions()
 		})
 	end
 	dashButton = place({ Name = "Dash", Icon = "Dash", Size = 92, Ring = MovementConfig.Dash.Charges }, 0)
-	powerButton = place({ Name = "Poder", Icon = "Power", Size = 76, Ring = 1 }, 116)
-	healButton = place({ Name = "Curarse", Icon = "Heal", Size = 68, Ring = 1 }, 222)
+	powerButton = place({ Name = "Power", Icon = "Power", Size = 76, Ring = 1 }, 116)
+	healButton = place({ Name = "Heal", Icon = "Heal", Size = 68, Ring = 1 }, 222)
 	healIcon = Hud.healIcon(healButton)
 end
 
@@ -159,7 +162,7 @@ local function stepActions(voyage: boolean)
 		local heal, id, count = Actions.heal()
 		healButton.Ring(heal)
 		healButton.Key(if pad then "Y" else "F")
-		healButton.Name.Text = if id then Kit.upper(ItemConfig.Items[id].Name) else "SIN CURAS"
+		healButton.Name.Text = if id then Kit.upper(ItemConfig.Items[id].Name) else "NO HEALS"
 		healButton.Count.Text = if id then tostring(count) else ""
 		healButton.Icon.Visible = id == nil
 		Icons.tint(healButton.Icon, DIM)
@@ -174,7 +177,6 @@ type SlotView = {
 	Button: TextButton,
 	Border: UIStroke,
 	Number: TextLabel,
-	Ammo: TextLabel,
 	Scale: UIScale,
 	Index: number, -- su posición entre las armas que se llevan (0 = no la tiene)
 }
@@ -229,7 +231,7 @@ local function buildWeapon()
 		}, { Kit.corner(7) })
 		local border = Kit.stroke(C.Ink, 1.5)
 		border.Parent = button
-		WeaponIcon.create(id, {
+		WeaponIcon.live(id, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.48),
 			Size = UDim2.fromScale(0.94, 0.94),
@@ -240,17 +242,6 @@ local function buildWeapon()
 			Size = UDim2.fromOffset(20, 18),
 			Text = "",
 			TextSize = 13,
-			ZIndex = 3,
-			Outline = 1.6,
-			Parent = button,
-		})
-		local ammo = label({
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -5, 1, 0),
-			Size = UDim2.fromOffset(50, 18),
-			FontFace = Kit.NumberFont,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = 15,
 			ZIndex = 3,
 			Outline = 1.6,
 			Parent = button,
@@ -270,7 +261,6 @@ local function buildWeapon()
 			Button = button,
 			Border = border,
 			Number = number,
-			Ammo = ammo,
 			Scale = make("UIScale", { Parent = button }) :: UIScale,
 			Index = 0,
 		}
@@ -344,7 +334,7 @@ local function placeSlots(current: number)
 		view.Button.Position = if touch then cell(0, column) else cell(line, column + (PER_ROW - inLine) / 2)
 	end
 	flip.Visible = paged
-	flip.Text = `{page + 1}/{pages}\n<font size="13">MÁS</font>`
+	flip.Text = `{page + 1}/{pages}\n<font size="13">MORE</font>`
 	flip.Position = cell(0, columns - 1)
 end
 
@@ -358,7 +348,6 @@ local function stepWeapon(humanoid: Humanoid?, dt: number)
 	owned = count
 	placeSlots(current)
 	local loadout = player:FindFirstChild("Loadout")
-	local free = player:GetAttribute("FreeAmmo") == true
 	for slot, id in WeaponConfig.Order do
 		local view = slots[slot]
 		local item = loadout and loadout:FindFirstChild(id)
@@ -369,17 +358,6 @@ local function stepWeapon(humanoid: Humanoid?, dt: number)
 			view.Button.BackgroundTransparency = if active then 0.25 else 0.5
 			local goal = if active then 1.06 else 0.96
 			view.Scale.Scale += (goal - view.Scale.Scale) * (1 - math.exp(-16 * dt))
-			local def = WeaponStats.resolve(id, item)
-			local mag, reserve = attribute(humanoid, "Mag" .. slot, 0), attribute(humanoid, "Res" .. slot, 0)
-			if def.Mag <= 0 then
-				view.Ammo.Text = ""
-			elseif def.InfiniteReserve or free then
-				view.Ammo.Text = "∞"
-				view.Ammo.TextColor3 = C.White
-			else
-				view.Ammo.Text = tostring(mag + reserve)
-				view.Ammo.TextColor3 = if mag + reserve == 0 then C.Red else C.White
-			end
 		end
 	end
 	local id = WeaponStats.idOfSlot(current)
@@ -405,16 +383,16 @@ local function stepWeapon(humanoid: Humanoid?, dt: number)
 	end
 	ammoText.Text = if attribute(humanoid, "ReloadEnd", 0) > 0 then "···" else tostring(mag)
 	ammoText.TextColor3 = if mag <= math.max(1, stats.Mag * 0.2) then C.Red else C.White
-	reserveText.Text = if stats.InfiniteReserve or free then "/ ∞" else `/ {attribute(humanoid, "Res" .. current, 0)}`
+	reserveText.Text = "/ ∞"
 end
 
--- Monedas y flotadores -----------------------------------------------------------------------------
+-- Monedas y vidas ----------------------------------------------------------------------------------
 
 local purse: Frame
 local coinText: TextLabel
 local coinScale: UIScale
 local shownCoins = 0
-local buoyText: TextLabel
+local livesText: TextLabel
 local cargoText: TextLabel
 
 local function buildPurse()
@@ -442,7 +420,7 @@ local function buildPurse()
 	coinScale = make("UIScale", { Parent = coinText })
 	make("Frame", { LayoutOrder = 2, Size = UDim2.fromOffset(6, 1), BackgroundTransparency = 1, Parent = purse })
 	Icons.create("Buoy", 27, { LayoutOrder = 3, Parent = purse })
-	buoyText = label({
+	livesText = label({
 		LayoutOrder = 4,
 		Size = UDim2.fromOffset(0, 46),
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -467,7 +445,7 @@ function Hud.bumpCoins()
 	coinScale.Scale = 1.2
 end
 
-local function stepPurse(state: Instance, voyage: boolean, dt: number)
+local function stepPurse(voyage: boolean, now: number, dt: number)
 	local coins = attribute(player, "Coins", 0)
 	local gap = coins - shownCoins
 	if math.abs(gap) < 1 then
@@ -478,10 +456,14 @@ local function stepPurse(state: Instance, voyage: boolean, dt: number)
 	coinScale.Scale += (1 - coinScale.Scale) * (1 - math.exp(-10 * dt))
 	coinText.Text = tostring(math.round(shownCoins))
 	purse.Visible = voyage
-	buoyText.Text = tostring(attribute(state, "Lifebuoys", 0))
+	-- La última vida late: a la siguiente caída, fuera
+	local lives = attribute(player, "Lives", 0)
+	livesText.Text = tostring(lives)
+	livesText.TextColor3 = if lives > 1 then C.White elseif lives == 1 then C.Orange else C.Red
+	livesText.TextTransparency = if lives == 1 then 0.2 + math.sin(now * 3) * 0.2 else 0
 	local cargo = Bag.count(player, "barril")
 	cargoText.Visible = voyage and cargo > 0
-	cargoText.Text = `Llevas {cargo} {if cargo == 1 then "barril" else "barriles"}: a la caldera del barco`
+	cargoText.Text = `{cargo} {if cargo == 1 then "barrel" else "barrels"} on you: off to the boat's boiler`
 end
 
 -- Objetivo y jefe ----------------------------------------------------------------------------------
@@ -594,7 +576,8 @@ end
 
 local function stepTop(state: Instance, voyage: boolean)
 	local goal = state:FindFirstChild("Objective") :: StringValue?
-	local text = if voyage and goal then goal.Value else ""
+	-- Con toda la tripulación caída no hay nada que hacer ahí fuera: manda la tarjeta de volver (Ui/ReviveUi)
+	local text = if voyage and goal and state:GetAttribute("LastCall") == nil then goal.Value else ""
 	if text ~= lastObjective or objectiveRoom ~= lastRoom then
 		lastObjective, lastRoom = text, objectiveRoom
 		local base = Kit.baseScale(objectiveScale)
@@ -757,19 +740,19 @@ local function stepHint(helm: boolean, empty: boolean, humanoid: Humanoid?, now:
 	end
 	hintText.TextColor3 = if empty then rgb(236, 74, 64) else C.White
 	local text = {
-		"W A S D: conducir  ·  SHIFT: turbo  ·  ESPACIO: soltar el timón",
-		"ESPACIO: subir y saltar  ·  C: bucear",
+		"W A S D: steer  ·  SHIFT: turbo  ·  SPACE: let go of the helm",
+		"SPACE: climb and jump  ·  C: dive",
 	}
 	if Input.isGamepad() then
-		text = { "Palanca: conducir  ·  L3: turbo  ·  A: soltar el timón", "A: subir y saltar  ·  L1: bucear" }
+		text = { "Stick: steer  ·  L3: turbo  ·  A: let go of the helm", "A: climb and jump  ·  L1: dive" }
 	elseif Input.isTouch() then
 		text = {
-			"Palanca: conducir  ·  Dash: turbo  ·  Saltar: soltar el timón",
-			"Salto: subir y saltar  ·  Bucear: bajar",
+			"Stick: steer  ·  Dash: turbo  ·  Jump: let go of the helm",
+			"Jump: climb and jump  ·  Dive: go down",
 		}
 	end
 	hintText.Text = if empty
-		then "¡Sin combustible! Toca remar... busca barriles en las islas"
+		then "Out of fuel! Time to row... look for barrels on the islands"
 		elseif helm then text[1]
 		else text[2]
 end
@@ -780,7 +763,7 @@ local function stepBoat(root: BasePart?, humanoid: Humanoid?, voyage: boolean, n
 	local _, boat = SimWorld.getBoat()
 	local helm = root ~= nil and root:GetAttribute("Helm") == true
 	local aboard = root ~= nil and (root:GetAttribute("OnBoat") == true or helm)
-	boatPanel.Visible = voyage and boat ~= nil and aboard
+	boatPanel.Visible = voyage and boat ~= nil and aboard and not player:GetAttribute("Out")
 	if not boat or not boatPanel.Visible then
 		stepHint(false, false, humanoid, now)
 		return
@@ -800,16 +783,16 @@ local function stepBoat(root: BasePart?, humanoid: Humanoid?, voyage: boolean, n
 	Icons.tint(pump, if low and math.floor(now * 4) % 2 == 0 then C.Red else C.White)
 	fuelText.TextColor3 = if low then C.Red else C.Muted
 	local velocity = boat.AssemblyLinearVelocity
-	local knots = Vector3.new(velocity.X, 0, velocity.Z).Magnitude * 0.5
-	speedText.Text = `{math.round(knots)}<font size="20"> nudos</font>`
+	local knots = math.round(Vector3.new(velocity.X, 0, velocity.Z).Magnitude * 0.5)
+	speedText.Text = `{knots}<font size="20"> {if knots == 1 then "knot" else "knots"}</font>`
 	stepHint(helm, helm and fuel <= 0 and not endless, humanoid, now)
 end
 
 -- Cuántos píxeles ocupa desde abajo lo que hay en el centro: los diálogos van encima.
 function Hud.bottomEdge(): number
 	local top = math.huge
-	for _, frame in { vitals, row, hint, boatPanel } do
-		if frame.Visible and frame.AnchorPoint.Y == 1 and frame.AnchorPoint.X == 0.5 then
+	for _, frame in { vitals, row, hint, boatPanel, Hud.Revive } do
+		if frame and frame.Visible and frame.AnchorPoint.Y == 1 and frame.AnchorPoint.X == 0.5 then
 			top = math.min(top, frame.AbsolutePosition.Y)
 		end
 	end
@@ -829,13 +812,14 @@ end
 
 -- Tripulación --------------------------------------------------------------------------------------
 
-type Mate = { Frame: Frame, Bar: Kit.Bar, Name: TextLabel, Ratio: number }
+type Mate = { Frame: Frame, Bar: Kit.Bar, Name: TextLabel, Out: TextLabel, Color: Color3, Ratio: number }
 local crewHolder: Frame
 local mates: { [Player]: Mate } = {}
 
 local function buildCrew()
 	crewHolder = holder("Tripulacion", 200, 180, { Kit.list(Enum.FillDirection.Vertical, 4) })
 	Kit.scaled(crewHolder)
+	Hud.Crew = crewHolder
 end
 
 local function forget(other: Player)
@@ -852,12 +836,27 @@ local function stepCrew(voyage: boolean)
 		local show = voyage and other ~= player and other:GetAttribute("InVoyage") == true
 		local mate = mates[other]
 		if show and not mate then
-			local frame =
-				make("Frame", { Size = UDim2.fromOffset(190, 31), BackgroundTransparency = 1, Parent = crewHolder })
+			local color = CrewColors.of(other)
+			local frame = make("Frame", {
+				Size = UDim2.fromOffset(38 + 150, 31),
+				BackgroundTransparency = 1,
+				Parent = crewHolder,
+			})
+			-- Su cara, con el aro de su color: la misma con la que se le señala (MateUi)
+			local face: ImageLabel = make("ImageLabel", {
+				Position = UDim2.fromOffset(2, 1),
+				Size = UDim2.fromOffset(28, 28),
+				BackgroundColor3 = C.InkSoft,
+				BorderSizePixel = 0,
+				Parent = frame,
+			}, { make("UICorner", { CornerRadius = UDim.new(0.5, 0) }), Kit.stroke(color, 2.5) })
+			Kit.photo(other.UserId, face)
 			mate = {
 				Frame = frame,
+				Color = color,
 				Name = label({
-					Size = UDim2.new(1, 0, 0, 18),
+					Position = UDim2.fromOffset(38, 0),
+					Size = UDim2.new(1, -38, 0, 18),
 					Text = other.DisplayName,
 					TextSize = 14,
 					TextTruncate = Enum.TextTruncate.AtEnd,
@@ -865,10 +864,20 @@ local function stepCrew(voyage: boolean)
 					Parent = frame,
 				}),
 				Bar = Kit.bar(
-					{ Position = UDim2.fromOffset(0, 20), Size = UDim2.fromOffset(150, 8), Parent = frame },
+					{ Position = UDim2.fromOffset(38, 20), Size = UDim2.fromOffset(150, 8), Parent = frame },
 					C.Green,
 					10
 				),
+				Out = label({
+					Position = UDim2.fromOffset(38, 15),
+					Size = UDim2.new(1, -38, 0, 18),
+					Text = "OUT OF LIVES",
+					TextSize = 15,
+					TextColor3 = C.Orange,
+					Outline = 1.6,
+					Visible = false,
+					Parent = frame,
+				}),
 				Ratio = 1,
 			}
 			mates[other] = mate :: Mate
@@ -881,14 +890,17 @@ local function stepCrew(voyage: boolean)
 			local character = other.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			-- Sin personaje puede ser que esté muy lejos (su zona no está cargada): vale lo último que se supo.
-			local ratio = if humanoid
-				then humanoid.Health / math.max(humanoid.MaxHealth, 1)
+			local out = other:GetAttribute("Out") == true
+			local ratio = if out
+				then 0
+				elseif humanoid then humanoid.Health / math.max(humanoid.MaxHealth, 1)
 				elseif other:GetAttribute("RespawnAt") then 0
 				else mate.Ratio
 			mate.Ratio = ratio
 			mate.Bar.Set(ratio)
 			mate.Bar.Fill.BackgroundColor3 = if ratio > 0.5 then C.Green elseif ratio > 0.25 then C.Yellow else C.Red
-			mate.Name.TextColor3 = if ratio <= 0 then C.Red else C.White
+			mate.Bar.Frame.Visible, mate.Out.Visible = not out, out
+			mate.Name.TextColor3 = if out then C.Muted elseif ratio <= 0 then C.Red else mate.Color
 		end
 	end
 	for other in mates do
@@ -909,10 +921,14 @@ local function arrange()
 	-- El panel de la tripulación (lobby) ocupa el centro de abajo. En un teléfono, al timón las armas dejan ver el mar.
 	local choosing = attribute(player, "CrewId", 0) ~= 0
 	-- En el lobby nada hace daño: ahí la vida solo sale si falta (en un teléfono taparía el Salón de la Fama).
-	vitals.Visible = (touch or not choosing) and (hurt or player:GetAttribute("InVoyage") == true)
-	row.Visible = not choosing and not (touch and Input.atHelm())
-	card.Visible = not choosing and not touch -- con el dedo, las balas van en el botón de disparar
-	actions.Visible = not touch and not choosing
+	-- Fuera, sin vidas, no hay nada que manejar: ahí va la tarjeta de volver.
+	local idle = choosing or player:GetAttribute("Out") == true
+	vitals.Visible = (touch or not choosing)
+		and (hurt or player:GetAttribute("InVoyage") == true)
+		and not player:GetAttribute("Out")
+	row.Visible = not idle and not (touch and Input.atHelm())
+	card.Visible = not idle and not touch -- con el dedo, las balas van en el botón de disparar
+	actions.Visible = not touch and not idle
 	-- Por dónde los esquiva la flecha del objetivo
 	Kit.Solid[purse] = "Derecha"
 	Kit.Solid[vitals] = if touch then "Derecha" else "Encima"
@@ -989,7 +1005,7 @@ function Hud.start()
 		stepVitals(humanoid, now)
 		stepActions(voyage)
 		stepWeapon(humanoid, dt)
-		stepPurse(state, voyage, dt)
+		stepPurse(voyage, now, dt)
 		stepTop(state, voyage)
 		stepBoat(root, humanoid, voyage, now, dt)
 		slow += dt

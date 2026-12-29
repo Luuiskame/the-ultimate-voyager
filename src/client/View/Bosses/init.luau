@@ -8,9 +8,16 @@ local Bosses = {}
 Bosses.Skins = {} :: { [string]: Sculpt.Skin } -- por especie
 Bosses.Build = {} :: { [string]: any }
 Bosses.Animate = {} :: { [string]: (Sculpt.View, number, number, number) -> CFrame } -- por Behavior
+-- Quién tiene retrato en los diálogos, por especie. La Viuda no tiene archivo aquí: la dibuja MonsterModels
+Bosses.Faces = { viuda = { At = Vector3.new(0, 3.2, -2.4), Size = 6 } } :: { [string]: Sculpt.Face }
 
 -- Cada archivo devuelve una lista: el jefe y, si trae ayudantes con dibujo propio, también ellos.
 local FILES: { { Sculpt.Skin } } = {
+	require(script.Pescador),
+	require(script.Entrenador),
+	require(script.Banista),
+	require(script.Costurera),
+	require(script.Diva),
 	require(script.Inquilino),
 	require(script.Chasquido),
 	require(script.Manta),
@@ -27,6 +34,7 @@ for _, skins in FILES do
 		Bosses.Skins[skin.Species] = skin
 		Bosses.Build[skin.Species] = skin.Build
 		Bosses.Animate[skin.Behavior] = skin.Animate
+		Bosses.Faces[skin.Species] = skin.Face :: any
 	end
 end
 

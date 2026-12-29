@@ -13,13 +13,10 @@ local LootModels = require(ReplicatedStorage.Shared.LootModels)
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
-local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
-local upper = require(ReplicatedStorage.Shared.Upper)
 local Build = require(script.Parent.Parent.World.Build)
 local Boat = require(script.Parent.Boat)
 local Items = require(script.Parent.Items)
 local Monsters = require(script.Parent.Monsters)
-local Fight = require(script.Parent.Monsters.Fight)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
 
@@ -37,8 +34,8 @@ type Chest = {
 	Guard: string?,
 	Keeper: string?,
 }
--- Lo que espera dentro de una casa. Kind = "Coins", "Chest", "Ammo" o el id de una curación (ItemConfig).
--- Los barriles no están aquí: son cosas del suelo (Items).
+-- Las monedas que esperan dentro de una casa: Kind = "Coins" o "Chest". Lo demás (curaciones y barriles) son cosas del
+-- suelo, que se recogen pulsando (Items).
 type Find = { Model: Model, Position: Vector3, Stop: string, Kind: string }
 
 local Loot = {}
@@ -68,35 +65,6 @@ local function crew(): { Player }
 	return list
 end
 
--- Las armas de esa persona que gastan munición. Ninguna, si dispara gratis: a ella no le sirve de nada.
-local function guns(player: Player): { string }
-	local list: { string } = {}
-	if player:GetAttribute("FreeAmmo") == true then
-		return list
-	end
-	for _, id in WeaponConfig.Order do
-		if WeaponConfig.Weapons[id].AmmoPack > 0 and Profiles.has(player, id) then
-			table.insert(list, id)
-		end
-	end
-	return list
-end
-
--- Munición para una de sus armas: `share` = qué parte de una caja de la armería. Devuelve si le cabía alguna bala. Cuando son
--- varias armas de golpe, `order` va contando: así sus rótulos y sus sonidos no salen todos a la vez.
-local function load(player: Player, id: string, share: number, at: Vector3, order: number?): boolean
-	if not Profiles.addAmmo(player, id, math.ceil(WeaponConfig.Weapons[id].AmmoPack * share)) then
-		return false
-	end
-	local turn = order or 0
-	task.delay(turn * 0.15, function()
-		if player.Parent == Players then
-			Net.event("Reward"):FireClient(player, "Ammo", id, at + Vector3.yAxis * (turn * 2))
-		end
-	end)
-	return true
-end
-
 -- Aviso que no se repite mientras alguien siga parado encima.
 local function warn(player: Player, text: string)
 	if os.clock() > (warned[player] or 0) then
@@ -117,7 +85,7 @@ end
 
 -- Un barril más en el suelo de esa isla.
 function Loot.barrel(position: Vector3, stopId: string)
-	Items.place("barril", 1, position, false, nil, stopId)
+	Items.place("barril", 1, position, false, stopId)
 end
 
 -- Cofre de madera con herrajes. Devuelve el modelo, la caja y la tapa, que gira sobre su bisagra.
@@ -170,7 +138,7 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 		return
 	end
 	if chest.Guard and Monsters.countGroup(chest.Guard) > 0 then
-		State.notice(player, `Está cerrado: lo vigila {chest.Keeper}`, "Error")
+		State.notice(player, `It's locked: {chest.Keeper} is guarding it`, "Error")
 		return
 	end
 	chest.Opened = true
@@ -182,28 +150,19 @@ local function openChest(chest: Chest, player: Player, stop: RouteConfig.Stop)
 	end
 	local position = chest.Model:GetPivot().Position
 	Net.event("FxEvent"):FireAllClients("Chest", position)
-	for _, member in crew() do
+	local members = crew()
+	for _, member in members do
 		Profiles.addCoins(member, info.Coins, position)
 		if info.Heart and Profiles.addHeart(member, info.Heart, stop.Id) then
 			Net.event("Reward"):FireClient(member, "Heart", info.Heart, position)
 		end
-		for _, gift in info.Items or {} do
-			for _ = Items.give(member, gift.Id, gift.Count) + 1, gift.Count do
-				Items.spill(gift.Id, position + Vector3.new(math.random(-6, 6), 2, math.random(4, 8)))
-			end
-			Net.event("Reward"):FireClient(member, "Item", gift.Id, position, gift.Count)
+		if info.Weapon and Profiles.earnWeapon(member, info.Weapon) then
+			Net.event("Reward"):FireClient(member, "Weapon", info.Weapon)
 		end
-		for order, id in if info.Ammo then guns(member) else {} do
-			load(member, id, info.Ammo :: number, position, order)
-		end
-		if info.Weapon then
-			local def = WeaponConfig.Weapons[info.Weapon]
-			if Profiles.earnWeapon(member, info.Weapon) then
-				Net.event("Reward"):FireClient(member, "Weapon", info.Weapon)
-			else
-				Profiles.addAmmo(member, info.Weapon, def.AmmoPack)
-			end
-		end
+	end
+	-- Las pociones salen de un salto, una por persona, y cada quien recoge la suya
+	if info.Items then
+		Items.burst(info.Items, position, chest.Model:GetPivot().LookVector, #members, stop.Id)
 	end
 	if Loot.OnChest then
 		Loot.OnChest(stop.Id)
@@ -223,7 +182,7 @@ local function chest(stop: RouteConfig.Stop)
 	local model, base = buildChest(cf, 1)
 	beacon(model, position + Vector3.new(0, 3, 0), rgb(150, 100, 44), 70).Name = "Columna"
 	Build.light(base, rgb(255, 208, 120), 20, 1)
-	local prompt = Build.prompt(base, "Abrir", "Cofre", 11)
+	local prompt = Build.prompt(base, "Open", "Chest", 11)
 
 	local entry: Chest = {
 		Model = model,
@@ -249,27 +208,17 @@ end
 
 -- Botín de las casas ---------------------------------------------------------------------------------
 
-local NAMES = { Coins = "MONEDAS", Chest = "COFRE", Ammo = "MUNICIÓN" }
+local NAMES: { [string]: string } = { Coins = "COINS", Chest = "CHEST" }
 
--- ¿Alguien de la tripulación lleva un arma que gaste munición?
-local function usesAmmo(): boolean
-	for _, player in crew() do
-		if #guns(player) > 0 then
-			return true
-		end
-	end
-	return false
-end
-
--- Qué hay en un sitio, según su peso. Si nadie puede usar munición, sale otra cosa.
-local function pickKind(ammo: boolean): string
+-- Qué hay en un sitio, según su peso.
+local function pickKind(): string
 	local total = 0
-	for kind, weight in HOUSES.Weights do
-		total += if kind == "Ammo" and not ammo then 0 else weight
+	for _, weight in HOUSES.Weights do
+		total += weight
 	end
 	local roll = math.random() * total
 	for kind, weight in HOUSES.Weights do
-		roll -= if kind == "Ammo" and not ammo then 0 else weight
+		roll -= weight
 		if roll < 0 then
 			return kind
 		end
@@ -278,16 +227,16 @@ local function pickKind(ammo: boolean): string
 end
 
 local function furnish(stop: RouteConfig.Stop, houses: { { Vector3 } })
-	local ammo = usesAmmo()
 	for _, spots in houses do
 		for index, spot in spots do
-			local kind = pickKind(ammo)
+			local kind = pickKind()
 			if index == 1 then
 				kind = if math.random() < HOUSES.ChestChance then "Chest" else "Coins"
+			elseif math.random() < HOUSES.Empty then
+				continue
 			end
-			local item = ItemConfig.Items[kind]
-			if item and item.Manual then
-				Items.place(kind, 1, spot, false, nil, stop.Id)
+			if ItemConfig.Items[kind] then
+				Items.place(kind, 1, spot, false, stop.Id)
 				continue
 			end
 			local frame = CFrame.new(spot) * CFrame.Angles(0, math.random() * 6, 0)
@@ -295,7 +244,7 @@ local function furnish(stop: RouteConfig.Stop, houses: { { Vector3 } })
 			model.Parent = folder
 			Build.billboard(
 				model:FindFirstChildWhichIsA("BasePart") :: BasePart,
-				if item then upper(item.Name) else NAMES[kind],
+				NAMES[kind],
 				UDim2.new(2, 40, 0.32, 7),
 				Vector3.new(0, 3, 0),
 				50
@@ -305,39 +254,19 @@ local function furnish(stop: RouteConfig.Stop, houses: { { Vector3 } })
 	end
 end
 
--- Le toca a `player`, que está encima. Las monedas son para toda la tripulación. Devuelve si se lo llevó.
-local function collect(player: Player, find: Find): boolean
-	if find.Kind == "Coins" or find.Kind == "Chest" then
-		local amount = if find.Kind == "Chest" then HOUSES.ChestCoins else HOUSES.Coins
-		for _, member in crew() do
-			Profiles.addCoins(member, amount, find.Position)
-		end
-		return true
-	elseif find.Kind == "Ammo" then
-		if player:GetAttribute("FreeAmmo") == true then
-			return false -- con balas infinitas no le hace falta: se queda para los demás
-		end
-		local owned = guns(player)
-		for _, id in owned do
-			if load(player, id, HOUSES.AmmoShare, find.Position) then
-				return true
-			end
-		end
-		warn(player, if #owned > 0 then "No te cabe más munición" else "Munición: te falta un arma que la use")
-		return false
+-- Alguien está encima: las monedas son para toda la tripulación.
+local function collect(find: Find)
+	local amount = if find.Kind == "Chest" then HOUSES.ChestCoins else HOUSES.Coins
+	for _, member in crew() do
+		Profiles.addCoins(member, amount, find.Position)
 	end
-	if Items.give(player, find.Kind, 1) == 0 then
-		warn(player, "Tu bolsa está llena")
-		return false
-	end
-	Net.event("Reward"):FireClient(player, "Item", find.Kind, find.Position)
-	return true
 end
 
-local function search(player: Player, position: Vector3)
+local function search(position: Vector3)
 	for index = #finds, 1, -1 do
 		local find = finds[index]
-		if (find.Position - position).Magnitude < HOUSES.Radius and collect(player, find) then
+		if (find.Position - position).Magnitude < HOUSES.Radius then
+			collect(find)
 			table.remove(finds, index)
 			if find.Kind == "Chest" then
 				-- El cofre se queda ahí, abierto y vacío, hasta que se rellene la isla.
@@ -392,15 +321,15 @@ local function feed(player: Player)
 	end
 	local carried = Bag.count(player, "barril")
 	if carried == 0 then
-		warn(player, "No llevas barriles: están en las islas")
+		warn(player, "You're not carrying any barrels: look for them on the islands")
 		return
 	elseif (boat.CFrame:PointToObjectSpace(root.Position) - BoatConfig.FuelTank).Magnitude > 16 then
-		warn(player, "Llévalo hasta la caldera del barco")
+		warn(player, "Carry it to the boat's boiler")
 		return
 	end
 	local missing = Boat.number("FuelMax") - Boat.number("Fuel")
 	if missing < 1 then
-		warn(player, "El tanque está lleno: guarda el barril para luego")
+		warn(player, "The tank is full: save the barrel for later")
 		return
 	end
 	local each = ItemConfig.Items.barril.Fuel :: number
@@ -427,9 +356,9 @@ local function randomItem(): string?
 end
 
 local function monsterDied(m: any, by: Player?)
-	-- Los que ayudan a un jefe no dan monedas (vuelven sin parar, y son más cuanta más gente). Sueltan munición más a menudo que
-	-- los demás bichos, y curaciones, igual de poco: así, vencerlos ayuda en una pelea larga
-	local helper = m.Memory.Chief ~= nil or HELPERS[m.Def.Behavior] == true
+	-- Los que ayudan a un jefe no dan monedas (vuelven sin parar, y son más cuanta más gente), pero sí sueltan curaciones, igual
+	-- de poco que los demás bichos: así, vencerlos ayuda en una pelea larga
+	local helper = m.Memory.Chief ~= nil or m.Worth == 0 or HELPERS[m.Def.Behavior] == true
 	if m.Def.Coins <= 0 and not helper then
 		return -- muñecos, telarañas y las arañas pequeñas que manda la jefa
 	end
@@ -438,25 +367,10 @@ local function monsterDied(m: any, by: Player?)
 	for _, member in if helper then {} else crew() do
 		Profiles.addCoins(member, math.max(1, coins), center)
 	end
-	-- Lo demás vuela directo hacia quien lo derrotó.
-	if by and Profiles.isAlive(by) then
-		local found = if math.random() < RULES.ItemChance then randomItem() else nil
-		if found then
-			if Items.give(by, found, 1) > 0 then
-				Net.event("Reward"):FireClient(by, "Item", found, center)
-			else
-				Items.spill(found, center)
-			end
-		elseif math.random() < (if helper then RULES.MinionAmmo else RULES.AmmoChance) then
-			-- Para cualquiera de sus armas, menos las que ya van llenas
-			local owned = guns(by)
-			while #owned > 0 do
-				local id = table.remove(owned, math.random(#owned)) :: string
-				if load(by, id, RULES.AmmoShare, center) then
-					break
-				end
-			end
-		end
+	-- La curación se queda donde cayó: quien la quiera, que se acerque y la recoja.
+	local found = if math.random() < RULES.ItemChance then randomItem() else nil
+	if found then
+		Items.spill(found, center, by)
 	end
 end
 
@@ -464,11 +378,6 @@ function Loot.start()
 	table.insert(Monsters.Died, monsterDied)
 	Boat.OnFeed = feed
 	Items.OnFuel = feed
-	Fight.OnCall = function(player)
-		if #guns(player) > 0 then
-			State.notice(player, "Sus secuaces suelen soltar munición", "Info")
-		end
-	end
 	Players.PlayerRemoving:Connect(function(player)
 		warned[player] = nil
 	end)
@@ -480,7 +389,7 @@ function Loot.start()
 				if not root or not Profiles.isAlive(player) then
 					continue
 				end
-				search(player, root.Position - Vector3.yAxis * 2.5)
+				search(root.Position - Vector3.yAxis * 2.5)
 			end
 		end
 	end)

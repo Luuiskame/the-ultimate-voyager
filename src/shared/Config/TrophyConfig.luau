@@ -14,19 +14,19 @@ export type Trophy = { Id: string, Name: string, How: string, Badge: number, Col
 local GOLD, RED = Color3.fromRGB(255, 205, 66), Color3.fromRGB(226, 44, 60)
 
 local TrophyConfig: { Trophy } = {
-	{ Id = "Gold", Name = "Corona", How = "Pasar el juego", Badge = 0, Color = GOLD },
+	{ Id = "Gold", Name = "Crown", How = "Beat the game", Badge = 0, Color = GOLD },
 	{
 		Id = "Bosses",
-		Name = "Corona de rubíes",
-		How = "Vencer a todos los jefes en un viaje",
+		Name = "Ruby Crown",
+		How = "Beat every boss in one voyage",
 		Badge = 0,
 		Color = GOLD,
 		Gems = RED,
 	},
 	{
 		Id = "Red",
-		Name = "Corona roja",
-		How = "Estar entre las 10 personas con más victorias",
+		Name = "Red Crown",
+		How = "Be among the 10 people with the most wins",
 		Badge = 0,
 		Color = RED,
 	},

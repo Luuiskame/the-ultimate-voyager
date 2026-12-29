@@ -13,11 +13,15 @@ local UP = Vector3.yAxis
 local TAU = math.pi * 2
 local M = Enum.Material
 local Block, Wedge, Ball = Enum.PartType.Block, Enum.PartType.Wedge, Enum.PartType.Ball
+local Cylinder = Enum.PartType.Cylinder
 
 local EMBER, HOT = rgb(196, 78, 24), rgb(232, 130, 48)
 local BOLT, PALE = rgb(92, 160, 220), rgb(210, 232, 244)
 local GOLD, SHINE = rgb(162, 112, 34), rgb(200, 168, 110) -- hilos y luz robada: Su Piojeza
 local WARNING = rgb(255, 70, 70)
+-- De Madame Bobbin: su hilo, el acero de sus tijeras y los retales de la sábana
+local STITCH, STEEL, GRIP = rgb(150, 26, 44), rgb(196, 202, 206), rgb(150, 50, 62)
+local PATCHES = { rgb(236, 226, 204), rgb(150, 50, 62), rgb(236, 226, 204), rgb(62, 126, 130), rgb(214, 160, 62) }
 
 local BossFx = {}
 
@@ -88,7 +92,47 @@ local function threadWave(from: Vector3, direction: Vector3, length: number, wid
 	end)
 end
 
--- style: "Water" = ola; "Thread" = hilo. Si no, fuego. Los que se saltan son bajos y llevan una raya clara encima.
+-- Unas tijeras de gigante que andan solas, abriendo y cerrando, y el corte que van dejando.
+local function snipWave(from: Vector3, direction: Vector3, length: number, width: number, speed: number)
+	local parts: { Part } = {}
+	for _ = 1, 2 do
+		table.insert(parts, Fx.take(Block, STEEL, M.Metal, 0))
+		table.insert(parts, Fx.take(Block, GRIP, M.SmoothPlastic, 0))
+		table.insert(parts, Fx.take(Cylinder, GRIP, M.SmoothPlastic, 0))
+	end
+	local slit = Fx.take(Block, rgb(28, 27, 32), M.SmoothPlastic, 0.25)
+	table.insert(parts, slit)
+	local base = CFrame.lookAlong(from, direction)
+	local blade = width * 0.92
+	local snip = 0
+	show(parts, length / speed, function(age, dt)
+		local gone = speed * age
+		local open = 0.1 + 0.52 * math.abs(math.sin(age * 9))
+		-- Un poco picadas, para que se vean desde detrás de una persona
+		local pivot = base * CFrame.new(0, 3.4, -gone + 2) * CFrame.Angles(-0.2, 0, 0)
+		for index, side in { -1, 1 } do
+			local arm = pivot * CFrame.Angles(0, side * open, 0) * CFrame.new(0, side * 0.35, 0)
+			local first = index * 3 - 2
+			parts[first].Size = Vector3.new(1.9, 0.6, blade)
+			parts[first].CFrame = arm * CFrame.new(0, 0, -blade / 2)
+			parts[first + 1].Size = Vector3.new(1.3, 0.9, 5)
+			parts[first + 1].CFrame = arm * CFrame.new(0, 0, 2.5)
+			parts[first + 2].Size = Vector3.new(1, 4.4, 4.4)
+			parts[first + 2].CFrame = arm * CFrame.new(side * -0.8, 0, 6.4) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		slit.Size = Vector3.new(0.7, 0.2, math.max(gone, 0.1))
+		slit.CFrame = base * CFrame.new(0, 0.12, -gone / 2)
+		snip += dt
+		if snip > 0.35 then
+			snip = 0
+			Audio.play("Corte", pivot.Position, 0.9, 1.5)
+			Fx.emit("Dust", (base * CFrame.new(0, 0.6, -gone)).Position, 2)
+		end
+	end)
+end
+
+-- style: "Water" = ola; "Thread" = hilo; "Snip" = tijeras; "Cloth" = una sábana sacudida. Si no, fuego. Los que se saltan son
+-- bajos y llevan una raya clara encima.
 function on.Wave(
 	from: Vector3,
 	direction: Vector3,
@@ -102,20 +146,31 @@ function on.Wave(
 		threadWave(from, direction, length, width, speed)
 		return
 	end
-	local water = style == "Water"
+	if style == "Snip" then
+		snipWave(from, direction, length, width, speed)
+		return
+	end
+	local water, cloth = style == "Water", style == "Cloth"
 	local count = math.clamp(math.ceil(width / 7), 2, 14)
 	local step = width / count
 	local low = tall <= 5
 	local height = if low then 3.6 else tall
 	local parts: { Part } = {}
 	for index = 1, count do
+		if cloth then
+			table.insert(parts, Fx.take(Wedge, PATCHES[(index - 1) % #PATCHES + 1], M.SmoothPlastic, 0))
+			table.insert(parts, Fx.take(Block, rgb(150, 142, 124), M.Neon, 0))
+			continue
+		end
 		local color = if water then rgb(56, 120, 138) elseif index % 2 == 0 then EMBER else HOT
 		table.insert(parts, Fx.take(Wedge, color, if water then M.Glass else M.Neon, if water then 0.15 else 0.25))
 		table.insert(parts, Fx.take(Block, if water then rgb(214, 232, 236) else rgb(240, 190, 110), M.Neon, 0.2))
 	end
 	local base = CFrame.lookAlong(from, direction)
 	local spray = 0
-	Audio.play(if water then "Ola" else "Llamarada", from, 1.2, if low then 1.15 else 0.8)
+	if not cloth then
+		Audio.play(if water then "Ola" else "Llamarada", from, 1.2, if low then 1.15 else 0.8)
+	end
 	show(parts, length / speed, function(age, dt)
 		local front = base * CFrame.new(0, 0, -speed * age)
 		local grow = math.min(age / 0.18, 1)
@@ -132,7 +187,11 @@ function on.Wave(
 		if spray > 0.05 then
 			spray = 0
 			local spot = (front * CFrame.new((math.random() - 0.5) * width, height * 0.8, 0)).Position
-			Fx.emit(if water then "Foam" else "Fire", spot, 3, nil, if low then 1.2 else 2.2)
+			if cloth then
+				Fx.emit("Dust", spot - UP * height * 0.7, 1)
+			else
+				Fx.emit(if water then "Foam" else "Fire", spot, 3, nil, if low then 1.2 else 2.2)
+			end
 		end
 	end)
 end
@@ -194,10 +253,11 @@ end
 
 -- Cable entre dos puntos -------------------------------------------------------------------------------------
 
--- style: "Thread" = hilo de luz robada (Su Piojeza). Si no, cable eléctrico.
+-- style: "Thread" = hilo de luz robada (Su Piojeza); "Stitch" = hilo de coser. Si no, cable eléctrico.
 function on.Wire(a: Vector3, b: Vector3, warn: number, live: number, style: string?)
-	local thread = style == "Thread"
-	local color = if thread then GOLD else BOLT
+	local stitch = style == "Stitch"
+	local thread = stitch or style == "Thread"
+	local color = if stitch then STITCH elseif thread then GOLD else BOLT
 	local length = (b - a).Magnitude
 	local frame = CFrame.lookAt(a, b)
 	local count = math.clamp(math.ceil(length / 14), 2, 8)

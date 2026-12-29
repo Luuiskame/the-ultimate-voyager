@@ -344,10 +344,11 @@ end
 return {
 	{
 		Species = "inquilino",
+		Face = { At = Vector3.new(0, 3.9, -2), Size = 6.2 },
 		Behavior = "Tenant",
 		Voice = "Rey",
 		Pitch = 1.25,
-		Exposed = "¡Dale ahora!",
+		Exposed = "Hit him now!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

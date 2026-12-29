@@ -20,6 +20,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Pose = require(ReplicatedStorage.Shared.Config.PoseConfig)
 local Health = require(script.Parent.Parent.Health)
 local Moves = require(script.Parent.Moves)
+local Ring = require(script.Parent.Ring)
 local Types = require(script.Parent.Types)
 
 type Monster = Types.Monster
@@ -29,6 +30,8 @@ local UP = Vector3.yAxis
 local TAU = math.pi * 2
 local flat, unit = Moves.flat, Moves.unit
 
+local ROPES = 15 -- a esta distancia del borde, un empujón hacia fuera se vuelve hacia dentro
+
 -- De los secuaces
 local DIG = 1.1 -- segundos que se remueve la tierra antes de que asome uno
 local CLEAR = 24 -- salen, como poco, a esta distancia de todo el mundo (a la mitad, si no hay otro sitio)
@@ -37,8 +40,6 @@ local SPARE = 6 -- bichos que se dejan libres (de MaxAlive) para los trucos de s
 
 local Fight = {}
 Fight.__index = Fight
--- Para cada persona de la arena, la primera vez que en esta pelea llama a los suyos (lo usa Loot).
-Fight.OnCall = nil :: ((Player) -> ())?
 
 -- Un golpe. Damage multiplica el del jefe (el de su especie por el de su nivel).
 export type Blow = {
@@ -59,8 +60,10 @@ type Fields = {
 	Plan: Plan,
 	Home: Vector3, -- centro de su arena, a ras de suelo
 	Arena: number, -- hasta dónde se mueve
+	Ring: Ring.Ring?, -- hasta dónde se le puede hacer daño, y qué pasa con quien se queda fuera
 	Targets: { Target }, -- toda la tripulación que se puede atacar
-	Present: { Target }, -- la que está en la arena
+	Present: { Target }, -- la que está en el corro o, si no hay nadie dentro, la que ande cerca
+	Near: { Target }, -- toda la que anda cerca: a esa la persiguen los secuaces
 	Seen: { [Player]: boolean }, -- quién ha peleado aquí desde que despertó
 	Dt: number,
 	Awake: boolean,
@@ -102,6 +105,7 @@ export type Plan = {
 	Ended: ((Fight) -> ())?, -- cae o se duerme: recoge lo que haya dejado por ahí
 	Land: ((Fight) -> ())?, -- cómo se recoloca al cambiar de tramo, si no pisa el suelo
 	Shy: boolean?, -- su nombre no sale al despertar: lo dirá su Intro (Fight:title)
+	Open: boolean?, -- sin corro: se le puede dar desde cualquier sitio (la batalla del mar)
 }
 
 function Fight.new(boss: Monster, core: Types.Core, plan: Plan): Fight
@@ -112,8 +116,10 @@ function Fight.new(boss: Monster, core: Types.Core, plan: Plan): Fight
 		Plan = plan,
 		Home = boss.Home,
 		Arena = rules.Arena,
+		Ring = nil,
 		Targets = {},
 		Present = {},
+		Near = {},
 		Seen = {},
 		Dt = 0,
 		Awake = false,
@@ -139,6 +145,9 @@ function Fight.new(boss: Monster, core: Types.Core, plan: Plan): Fight
 	}
 	local self = setmetatable(fields, Fight)
 	boss.Holder:SetAttribute("Home", boss.Home)
+	if not plan.Open then
+		self.Ring = Ring.new(boss, rules.Ring or rules.Arena + MonsterConfig.Ring.Margin, boss.Def.Aggro)
+	end
 	local marks: { string } = {}
 	for _, chapter in plan.Chapters do
 		if chapter.Until > 0 then
@@ -471,8 +480,19 @@ end
 
 -- Golpear ------------------------------------------------------------------------------------------------
 
+-- Como en las cuerdas de un ring: quien esté cerca del borde sale empujado hacia dentro. Fuera no se puede pelear, así que
+-- ningún golpe tiene que echar a nadie.
+local function inward(self: Fight, target: Target, way: Vector3): Vector3
+	local offset = flat(target.Position - self.Home)
+	if not self.Ring or offset.Magnitude < self.Arena - ROPES then
+		return way
+	end
+	local out = offset.Unit
+	return way - out * math.max(way:Dot(out), 0) * 2
+end
+
 function Fight.hurt(self: Fight, target: Target, blow: Blow, from: Vector3, way: Vector3?): boolean
-	local out = way or unit(flat(target.Position - from))
+	local out = inward(self, target, way or unit(flat(target.Position - from)))
 	local hit = Health.damage(target.Player, self.Boss.Damage * blow.Damage, {
 		From = from,
 		Kick = out * (blow.Push or 34) + UP * (blow.Lift or 28),
@@ -880,6 +900,13 @@ function Fight.gang(self: Fight): { Monster }
 	return list
 end
 
+-- Lo pone a sus órdenes (Behaviors): avisa un poco más antes de pegar y espera su turno.
+function Fight.enlist(self: Fight, minion: Monster)
+	minion.Memory.Chief = self
+	minion.Memory.Windup = math.max(minion.Def.Windup, NOTICE)
+	minion.NextAttack = os.clock() + 1.4 + math.random()
+end
+
 -- Manda por los aires a uno de los suyos: no le duele, pero pierde el turno.
 function Fight.toss(self: Fight, minion: Monster, speed: number)
 	minion.Air = math.max(minion.Air, 0.1)
@@ -920,12 +947,10 @@ local function enter(self: Fight, rules: BossConfig.Minions, arrival: Arrival)
 		Damage = rules.Damage,
 	})
 	if minion then
-		minion.Memory.Chief = self
-		minion.Memory.Windup = math.max(minion.Def.Windup, NOTICE)
+		self:enlist(minion)
 		minion.Home = self.Home
 		minion.Yaw = Moves.yawOf(unit(flat(self.Home - arrival.At)))
 		minion.Air, minion.AirVelocity = 0.5, 44
-		minion.NextAttack = os.clock() + 1.4 + math.random()
 	end
 end
 
@@ -962,7 +987,7 @@ local function reinforce(self: Fight)
 	elseif now < self.Call or #self.Present == 0 or self.Open or self.Immune or self.Still then
 		return
 	end
-	local first, called = self.Called == 0, 0
+	local called = 0
 	for _ = 1, math.min(missing, room(self)) do
 		local at = doorway(self)
 		if at then
@@ -980,12 +1005,6 @@ local function reinforce(self: Fight)
 	end
 	self.Call = now + rules.Every
 	self:say("Secuaces")
-	local onCall = Fight.OnCall
-	if first and onCall then
-		for _, target in self.Present do
-			task.spawn(onCall, target.Player)
-		end
-	end
 end
 
 -- La marcha de la pelea -----------------------------------------------------------------------------------
@@ -1013,6 +1032,9 @@ function Fight.rest(self: Fight)
 	m.Holder:SetAttribute("Awake", false)
 	m.Holder:SetAttribute("Gone", nil)
 	table.clear(self.Seen)
+	if self.Ring then
+		Ring.clear(self.Ring)
+	end
 	if self.Plan.Ready then
 		self.Plan.Ready(self)
 	end
@@ -1021,6 +1043,9 @@ end
 function Fight.close(self: Fight)
 	self:cancel()
 	table.clear(self.Coming)
+	if self.Ring then
+		Ring.clear(self.Ring)
+	end
 	self:dismiss()
 	if self.Plan.Ended then
 		self.Plan.Ended(self)
@@ -1086,13 +1111,20 @@ function Fight.step(self: Fight, targets: { Target }, dt: number)
 	local m = self.Boss
 	self.Targets, self.Dt = targets, dt
 	m.Push = Vector3.zero -- los tiros no lo mueven (y el que vuela se caería)
-	table.clear(self.Present)
-	for _, target in targets do
-		local offset = target.Position - self.Home
-		if flat(offset).Magnitude < m.Def.Aggro and offset.Y > -10 and offset.Y < 90 then
-			table.insert(self.Present, target)
+	local ring, inside = self.Ring, nil :: { Target }?
+	if ring then
+		inside, self.Near = Ring.sort(ring, targets)
+	else
+		self.Near = {}
+		for _, target in targets do
+			local offset = target.Position - self.Home
+			if flat(offset).Magnitude < m.Def.Aggro and offset.Y > -10 and offset.Y < 90 then
+				table.insert(self.Near, target)
+			end
 		end
 	end
+	-- Mientras haya alguien dentro, el jefe no pierde el tiempo con quien está fuera
+	self.Present = if inside and #inside > 0 then inside else self.Near
 	if not self.Awake then
 		if #self.Present > 0 then
 			local wakes = self.Plan.Wakes
@@ -1104,10 +1136,15 @@ function Fight.step(self: Fight, targets: { Target }, dt: number)
 		return
 	end
 
-	for _, target in self.Present do
+	for _, target in inside or self.Present do
 		self.Seen[target.Player] = true
 	end
-	self.Alone = if #self.Present > 0 then 0 else self.Alone + dt
+	if ring then
+		Ring.step(ring, self.Core, self.Near, dt, function(minion)
+			self:enlist(minion)
+		end)
+	end
+	self.Alone = if #self.Present > 0 or Moves.patient() then 0 else self.Alone + dt
 	if self.Alone > (self.Plan.Forget or 6) then
 		self:close()
 		self:rest()

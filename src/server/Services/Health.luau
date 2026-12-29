@@ -1,5 +1,5 @@
 --!strict
--- Vida de los jugadores: daño, chaleco, esquivas, quemaduras, regeneración y pociones que curan poco a poco.
+-- Vida de los jugadores: daño, chaleco, esquivas, quemaduras, regeneración y curaciones, que entran poco a poco.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,23 +20,58 @@ local Health = {}
 
 local lastHurt: { [Player]: number } = {}
 local burning: { [Player]: number } = {}
-local soothing: { [Player]: { Humanoid: Humanoid, Until: number, PerSecond: number } } = {}
+-- Lo que cada quien se ha tomado y todavía le está haciendo efecto.
+type Dose = { Left: number, PerSecond: number }
+local soothing: { [Player]: { Humanoid: Humanoid, Doses: { [string]: Dose } } } = {}
 
--- Cura poco a poco, aunque te peguen mientras tanto. Otra dosis alarga la que ya haya.
-function Health.soothe(player: Player, perSecond: number, seconds: number)
+-- Cura `amount` poco a poco, en `seconds`, aunque le peguen mientras tanto. Dos cosas distintas se suman; otra igual (`id`)
+-- alarga la que ya haya: así no se apilan cuatro pociones verdes.
+function Health.soothe(player: Player, id: string, amount: number, seconds: number)
 	local humanoid = Profiles.humanoid(player)
 	if not humanoid then
 		return
 	end
-	local now = os.clock()
 	local active = soothing[player]
-	local from = if active and active.Humanoid == humanoid then math.max(active.Until, now) else now
-	soothing[player] = { Humanoid = humanoid, Until = from + seconds, PerSecond = perSecond }
+	if not active or active.Humanoid ~= humanoid then
+		active = { Humanoid = humanoid, Doses = {} }
+		soothing[player] = active
+	end
+	local dose = active.Doses[id]
+	active.Doses[id] = { Left = amount + (if dose then dose.Left else 0), PerSecond = amount / seconds }
 	player:SetAttribute("Soothed", true) -- lo leen los efectos y la interfaz
 end
 
+-- Un cuarto de segundo de todo lo que le esté haciendo efecto.
+local function stepDoses(player: Player, humanoid: Humanoid?)
+	local active = soothing[player]
+	if not active then
+		return
+	end
+	local total = 0
+	if humanoid and humanoid == active.Humanoid and humanoid.Health > 0 then
+		for id, dose in active.Doses do
+			local gain = math.min(dose.PerSecond * 0.25, dose.Left)
+			dose.Left -= gain
+			total += gain
+			if dose.Left <= 0.01 then
+				active.Doses[id] = nil
+			end
+		end
+	end
+	if total > 0 then
+		active.Humanoid.Health = math.min(active.Humanoid.Health + total, active.Humanoid.MaxHealth)
+	else
+		soothing[player] = nil
+		player:SetAttribute("Soothed", nil)
+	end
+end
+
+-- A salvo del todo: en un puerto, o recién aparecido (el escudo lo pone Spawner).
 function Health.isProtected(player: Player): boolean
-	return player:GetAttribute("Safe") == true or player:GetAttribute("God") == true
+	local character = player.Character
+	return player:GetAttribute("Safe") == true
+		or player:GetAttribute("God") == true
+		or character ~= nil and character:FindFirstChildOfClass("ForceField") ~= nil
 end
 
 -- ¿Lo esquiva? Intocable (en pleno dash) o a salvo.
@@ -126,15 +161,7 @@ function Health.start()
 			task.wait(0.25)
 			for _, player in Players:GetPlayers() do
 				local humanoid = Profiles.humanoid(player)
-				local dose = soothing[player]
-				if dose then
-					if not humanoid or dose.Humanoid ~= humanoid or humanoid.Health <= 0 or os.clock() > dose.Until then
-						soothing[player] = nil
-						player:SetAttribute("Soothed", nil)
-					else
-						humanoid.Health = math.min(humanoid.Health + dose.PerSecond * 0.25, humanoid.MaxHealth)
-					end
-				end
+				stepDoses(player, humanoid)
 				if humanoid and humanoid.Health > 0 and os.clock() - (lastHurt[player] or 0) > rules.RegenDelay then
 					local cap = humanoid.MaxHealth * rules.RegenCap
 					if humanoid.Health < cap then

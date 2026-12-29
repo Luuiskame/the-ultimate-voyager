@@ -115,7 +115,7 @@ end
 local blast = Moves.hurtAround
 function Moves.hurtAround(m, ...)
 	local before = helping
-	helping = before or (m == nil and score.Helpers > 0) -- un coco: cae sin decir de quién es
+	helping = before or (m == nil and score.Helpers > 0) -- lo que tira un impermeable: cae sin decir de quién es
 	blast(m, ...)
 	helping = before
 	return m
@@ -209,11 +209,11 @@ function Monsters.damage(m, amount, info)
 	return done, died
 end
 
--- Se mide el arma y no el bolsillo: balas infinitas, sin chaleco y sin el modo dueño.
+-- Se mide el arma y no el bolsillo: sin chaleco y sin el modo dueño.
 local function equip(id: string)
 	Profiles.setOwner(player, false)
 	Profiles.setArmor(player, 0)
-	Profiles.setWeapons(player, if id == WeaponConfig.Starter then { id } else { WeaponConfig.Starter, id }, true)
+	Profiles.setWeapons(player, if id == WeaponConfig.Starter then { id } else { WeaponConfig.Starter, id })
 	ask("equip", WeaponConfig.Weapons[id].Slot)
 end
 

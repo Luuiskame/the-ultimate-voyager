@@ -55,6 +55,9 @@ for boss, rules in BossConfig do
 	for _, species in if rules.Minions then rules.Minions.Species else {} do
 		HELPERS[boss][species] = true
 	end
+	for _, kind in if rules.Spill then rules.Spill.Kinds else {} do
+		HELPERS[boss][kind.Species] = true
+	end
 end
 
 -- Controles ----------------------------------------------------------------------------------------
@@ -225,6 +228,8 @@ local read: { [string]: (now: number, ...any) -> any } = {
 local frozen, thaw = 0, 0 -- entre estas horas se queda quieto (la luz roja del Farolero)
 local hideUntil = 0 -- hasta cuándo busca una roca (el Farolero aspira, o Su Piojeza le echa el hilo)
 local markedUntil = 0 -- hasta cuándo lo persigue un rayo (Manta): se lo lleva a un mástil
+local climbFrom, climbUntil = 0, 0 -- entre estas horas se sube a un cajón (Coach Puffer: el suelo es lava)
+local climbReady = 0 -- cuándo puede volver a saltar para subirse
 local burnt: { [number]: number } = {} -- mástiles que ya no sirven, y hasta cuándo
 local readOwn: { [string]: (now: number, ...any) -> any } = {
 	Light = function(now, color, seconds)
@@ -239,6 +244,16 @@ local readOwn: { [string]: (now: number, ...any) -> any } = {
 		hideUntil = now + seconds
 		return nil
 	end,
+	Lava = function(now, _, _, warn, seconds)
+		if math.random() < skill.Dodge then
+			climbFrom, climbUntil = now + skill.React * between(0.8, 1.6), now + warn + seconds + 0.2
+		end
+		return nil
+	end,
+	-- El desagüe (Sir Sudsworth): nadie quiere acabar en el centro
+	Plug = function(now, middle, warn, seconds)
+		return { Hit = now + warn, To = now + warn + seconds, Inside = disc(middle, 17) }
+	end,
 	Rope = function(now, home, start, speed, length, warn, seconds)
 		return {
 			Hit = now + warn,
@@ -251,6 +266,22 @@ local readOwn: { [string]: (now: number, ...any) -> any } = {
 				local along = offset.X * math.cos(angle) + offset.Z * math.sin(angle)
 				local aside = math.abs(offset.X * math.sin(angle) - offset.Z * math.cos(angle))
 				return clock > now + warn - 0.1 and math.abs(along) < length and aside < 2.4
+			end,
+		}
+	end,
+	-- El carrusel (Dame Jellybell): tiras de luces que dan vueltas (la misma cuenta que su guion)
+	Carousel = function(now, home, start, speed, arms, reach, warn, seconds)
+		local gap = math.pi * 2 / arms
+		return {
+			Hit = now + warn,
+			To = now + warn + seconds,
+			Jump = true,
+			Again = 0.8,
+			Inside = function(point, clock)
+				local offset = flat(point - home)
+				local angle = start + speed * (clock - now - warn)
+				local away = (math.atan2(offset.Z, offset.X) - angle + gap / 2) % gap - gap / 2
+				return clock > now + warn - 0.1 and offset.Magnitude < reach and math.abs(away) * offset.Magnitude < 2.4
 			end,
 		}
 	end,
@@ -335,7 +366,7 @@ Net.event("MonsterEvent").OnClientEvent:Connect(function(kind: string, ...)
 			notice(now, threat)
 		end
 	elseif kind == "Windup" then
-		-- El tajo de un cangrejo: levanta la pinza y se lanza hacia delante. A los jefes se les lee por lo que marcan en el suelo
+		-- El tajo de una nasa (cangrejo): levanta la pinza y se lanza hacia delante. A los jefes se les lee por lo que marcan en el suelo
 		local id, seconds = ...
 		local view = MonsterView.All[id]
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -643,6 +674,26 @@ local function shelter(species: string, body: Vector3, foe: Vector3, now: number
 	return best
 end
 
+-- Adónde ir para subirse al cajón más cercano (Coach Puffer). Salta al llegar, y arriba se queda quieto.
+local function climb(species: string, body: Vector3, now: number): Vector3
+	local boxes = BossConfig[species].Boxes
+	local best, distance = body, math.huge
+	for index = 1, boxes.Count do
+		local angle = (index + boxes.Turn) / boxes.Count * math.pi * 2
+		local spot = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * boxes.Reach
+		local gap = flat(spot - body).Magnitude
+		if gap < distance then
+			best, distance = spot, gap
+		end
+	end
+	local above = body.Y - center.Y > boxes.Tall + 1.5
+	if not above and distance < 13 and now > climbReady then
+		climbReady = now + 0.75
+		tap("JumpAction")
+	end
+	return if distance > 2 then flat(best - body).Unit else Vector3.zero
+end
+
 local function step(dt: number)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -727,7 +778,10 @@ local function step(dt: number)
 		press("FireAction", view ~= nil)
 		return
 	end
-	if now > planAt or not planned then
+	local climbing = species == "entrenador" and now > climbFrom and now < climbUntil
+	if climbing then
+		planned = climb(species, body, now)
+	elseif now > planAt or not planned then
 		planAt = now + 0.06
 		planned, urgent = route(body, way, now)
 	end
@@ -965,6 +1019,7 @@ end
 function orders.fight(level: string, home: Vector3, limit: number)
 	skill, center, reach, wantsWeak = LEVELS[level], home, limit, false
 	frozen, thaw, hideUntil, markedUntil = 0, 0, 0, 0
+	climbFrom, climbUntil = 0, 0
 	helper, cleanUntil = nil, 0
 	table.clear(snubbed)
 	table.clear(burnt)

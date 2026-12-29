@@ -1,274 +1,427 @@
 --!strict
--- Textos de la historia. La lógica (cuándo pasa cada cosa) está en server/Services/Voyage.
--- El Tragamares aparece al comienzo, se traga la luz y se hunde. Vuelve en la batalla final: ahí se descubre quién lo manejaba.
+-- Textos de la historia, en inglés como todo el juego. La lógica (cuándo pasa cada cosa) está en server/Services/Voyage.
+-- El Tragamares aparece al comienzo, se traga la luz y se hunde. Vuelve en la batalla final: ahí se descubre que era el títere de
+-- Su Piojeza. Hasta entonces se van dejando pistas: los hilos dorados que le salen de la boca, que él nunca había hecho daño a
+-- nadie y, en la batalla, una voz que le da órdenes desde dentro (el "???", con su retrato en sombra).
+-- "The Flotsam" son los Cachivaches: los trastos del puerto que despiertan con las migas de luz que se le caen.
 
 export type Line = { Who: string, Text: string }
 
 local Speakers: { [string]: Color3 } = {
-	["Abuela Marea"] = Color3.fromRGB(124, 172, 200),
+	["Granny Tide"] = Color3.fromRGB(124, 172, 200),
 	["Tragamares"] = Color3.fromRGB(156, 116, 188),
-	["Farero Lucio"] = Color3.fromRGB(214, 168, 92),
-	["Capitana Tuerca"] = Color3.fromRGB(196, 132, 92),
-	["Su Piojeza"] = Color3.fromRGB(226, 178, 78),
+	["Keeper Lucio"] = Color3.fromRGB(214, 168, 92),
+	["Captain Sprocket"] = Color3.fromRGB(196, 132, 92),
+	["Her Lousiness"] = Color3.fromRGB(226, 178, 78),
+	["???"] = Color3.fromRGB(226, 178, 78),
+	-- Los jefes, cuando caen
+	["Cap'n Crabtree"] = Color3.fromRGB(126, 164, 184),
+	["Coach Puffer"] = Color3.fromRGB(226, 170, 100),
+	["Sir Sudsworth"] = Color3.fromRGB(200, 180, 164),
+	["Madame Bobbin"] = Color3.fromRGB(130, 162, 206),
+	["Dame Jellybell"] = Color3.fromRGB(228, 142, 168),
+	["The Crowned Widow"] = Color3.fromRGB(210, 86, 86),
+	["The Tenant"] = Color3.fromRGB(210, 130, 92),
+	["Maestro Snap"] = Color3.fromRGB(216, 126, 100),
+	["The Electric Blanket"] = Color3.fromRGB(126, 150, 208),
+	["The Great Octodini"] = Color3.fromRGB(180, 118, 196),
+	["The Lamplighter"] = Color3.fromRGB(156, 148, 182),
+	["Tideforger"] = Color3.fromRGB(152, 172, 192),
 }
 
 local Lines: { [string]: { Line } } = {
 	Fiesta = {
 		{
-			Who = "Abuela Marea",
-			Text = "¡Llegaron! Hoy es la Fiesta del Faro: su luz guía a todos los barcos del mar.",
+			Who = "Granny Tide",
+			Text = "You made it! Tonight is the Lighthouse Festival: its light guides every boat on the sea.",
 		},
-		{ Who = "Farero Lucio", Text = "¿Nos hacen el honor? ¡Suban y toquen la campana para encenderlo!" },
+		{ Who = "Keeper Lucio", Text = "Will you do the honors? Climb up and ring the bell to light it!" },
 	},
 	Aparicion = {
-		{ Who = "Farero Lucio", Text = "¡Se encendió! Un momento... ¿por qué tiembla el agua?" },
+		{ Who = "Keeper Lucio", Text = "It's lit! Hang on... why is the water shaking?" },
 	},
 	Tragada = {
-		{ Who = "Tragamares", Text = "¡GLUP! Mmm... luz de faro. ¡Mi favorita!" },
+		{ Who = "Tragamares", Text = "GULP! ...Huh? Why did I do THAT?" },
 		{
-			Who = "Abuela Marea",
-			Text = "¡¡EL TRAGAMARES!! ¡Se tragó la luz! Sin ella, ningún barco volverá a casa.",
+			Who = "Granny Tide",
+			Text = "THE TRAGAMARES!! He swallowed the light! Without it, no boat will ever find its way home.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "¡Se hunde con ella! Y su oleaje llenó la playa de cangrejos. ¡Defiendan la isla!",
+			Who = "Keeper Lucio",
+			Text = "And he chews with his mouth open! Every crumb of light he drops wakes up a piece of junk. Defend the island!",
 		},
 	},
 	Zarpar = {
 		{
-			Who = "Abuela Marea",
-			Text = "Se fue al fondo, y nadie sabe dónde duerme. Solo que es mar adentro, muy adentro.",
+			Who = "Keeper Lucio",
+			Text = "I don't get it... he used to wave at me every morning! And did you see those golden threads in his mouth?",
 		},
 		{
-			Who = "Abuela Marea",
-			Text = "Llévense a La Patita Valiente y mi brújula: su flecha apunta siempre a la siguiente isla.",
+			Who = "Granny Tide",
+			Text = "He's gone, far out at sea. Take The Brave Duckling and my compass: its arrow always points to the next island.",
 		},
 	},
 	Timon = {
 		{
-			Who = "Abuela Marea",
-			Text = "Va con poco combustible: traigan barriles de las islas y échenlos en la caldera. ¡Buen viento!",
+			Who = "Granny Tide",
+			Text = "She's low on fuel: bring barrels from the islands and toss them in the boiler. Fair winds!",
 		},
 	},
 	Cangrejal = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Cangrejal. Se mudaron todos por los cangrejos... y dejaron las casas abiertas.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Crabpot Cay. The fishers all left... but their crab pots stayed. And now it's the pots that fish.",
 		},
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Registren lo que quieran. Y arriba del todo, pasando los puentes, brilla algo...",
+			Who = "Granny Tide",
+			Text = "(on the radio) One fisher never left: Cap'n Crabtree, right at the top. He's sitting on a chest... and fishing for VISITORS.",
 		},
 	},
 	SelvaRebote = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) ¡Selva Rebote! Esos hongos lanzan de verdad: súbanse para llegar a los pisos de arriba.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) Bounce Jungle! Those trampolines really do launch you: hop on to reach the upper levels.",
+		},
+		{
+			Who = "Keeper Lucio",
+			Text = "(on the radio) Hear that whistle at the top? That's Coach Puffer. Nobody has EVER passed his gym class!",
 		},
 	},
 	Volcancito = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Volcancito está de mal humor: la lava quema. Y en lo más alto, algo chapotea.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Lil' Volcano is in a bad mood: the lava burns. And at the very top, something's splashing.",
 		},
-		{ Who = "Abuela Marea", Text = "(por radio) No hace falta subir. Pero si suben... ¡agárrense el sombrero!" },
+		{
+			Who = "Granny Tide",
+			Text = "(on the radio) That's Sir Sudsworth, having his bath. He won't share his chest. Or his rubber duck.",
+		},
 	},
 	PuertoAlegre = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) ¡Puerto Alegre! Entren por el canal, que cabe. Compren, cúrense y descansen.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Jolly Harbor! Come in through the canal, you'll fit. Shop, heal up and catch your breath.",
 		},
-		{ Who = "Abuela Marea", Text = "(por radio) Si algo sale mal, volverán a aparecer aquí, no en la isla." },
+		{
+			Who = "Granny Tide",
+			Text = "(on the radio) The lives you've got have to last the whole voyage. Don't sail out of here hurt!",
+		},
 	},
 	Isla4 = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Se nubló de golpe. Y eso que cuelga de los árboles no es niebla: son telarañas.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) It clouded over all of a sudden. And that's not fog hanging from the trees: it's cobwebs.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Las arañas se agachan antes de saltar. Ahí es cuando hay que apartarse.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) Chandeliers with legs! They crouch before they pounce. That's your cue to get out of the way.",
+		},
+		{
+			Who = "Granny Tide",
+			Text = "(on the radio) That giant hoop is Madame Bobbin's. She sells golden thread... and somebody tiny buys it ALL.",
 		},
 	},
 	Isla5 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) El cañón está lleno de patas. Si no les gusta el fondo, hay camino por arriba.",
+			Who = "Granny Tide",
+			Text = "(on the radio) The canyon is crawling with legs. If you don't like it down there, there's a path up top.",
+		},
+		{
+			Who = "Keeper Lucio",
+			Text = "(on the radio) I hear the factory hired a new chandelier. This one doesn't bite. It's worse: she SINGS.",
 		},
 	},
 	Isla6 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Allá arriba vive La Viuda Coronada. No hace falta subir... pero guarda un cofre muy bueno.",
+			Who = "Granny Tide",
+			Text = "(on the radio) The Crowned Widow lives up there. You don't have to climb... but she guards a very good chest.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Su casco aguanta casi todo. La barriga, no: esperen a que se quede quieta y la enseñe.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) Her helmet shrugs off almost anything. Her belly doesn't: wait until she holds still and shows it.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Si los atrapa en una tela, suéltense con el dash. ¡O que se la rompa un compañero!",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) If she catches you in a web, dash to break free. Or have a crewmate tear it open!",
 		},
 	},
 	Puerto2 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) ¡Por fin se despeja! Y otro puerto, igualito a Puerto Alegre: hasta los tenderos.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Clear skies at last! And another port, just like Jolly Harbor: even the shopkeepers match.",
 		},
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Su armería trae armas mejores, y no las regala. Desde ahora, si caen, vuelven aquí.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Its armory has better weapons, and they don't come free.",
+		},
+		{
+			Who = "Granny Tide",
+			Text = "(on the radio) The sailors here swear the Tragamares never hurt a soul. So who's making him do this?",
 		},
 	},
 	Isla7 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Bahía Chatarra. Aquí acaban los barcos que no escuchan a su abuela.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Scrap Bay. This is where boats end up when they don't listen to their granny.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) En la cala vive El Inquilino. Si le rompen la casa corre a por otra: ¡ahí es cuando más le duele!",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) The Tenant lives in the cove. Break his house and he'll run for another: that's when it hurts him most!",
 		},
 	},
 	Isla8 = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) ¿Oyen eso? El Maestro Chasquido avisa tres veces y golpea a la cuarta: tac, tac, tac... ¡chas!",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) Hear that? Maestro Snap counts to three and strikes on four: tick, tick, tick... SNAP!",
 		},
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Las losas que se encienden son las que saltan. Y si saluda, aplaudan con todo lo que tengan.",
+			Who = "Granny Tide",
+			Text = "(on the radio) The tiles that light up are the ones that blow. And when he takes a bow, applaud with all you've got.",
 		},
 	},
 	Isla9 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Arriba duerme La Manta Eléctrica. Y no, no es de las de la cama.",
+			Who = "Granny Tide",
+			Text = "(on the radio) The Electric Blanket sleeps up top. And no, not the kind you put on a bed.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Si su rayo los persigue, corran junto a un mástil: ¡el calambre se lo lleva ella!",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) If her lightning follows you, run next to a mast: she's the one who'll get the shock!",
 		},
 	},
 	Puerto3 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) ¡Tercer puerto! Su armería tiene lo más caro del mar. Y lo vale.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Third port! Its armory has the priciest gear on the sea. And it's worth it.",
 		},
-		{ Who = "Abuela Marea", Text = "(por radio) De aquí en adelante el agua se pone negra. Descansen." },
+		{
+			Who = "Keeper Lucio",
+			Text = "(on the radio) I found one of those golden threads in my lighthouse. Somebody is pulling that poor beast's strings!",
+		},
 	},
 	Isla10 = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Función de hoy: El Gran Pulpini, el pulpo mago. Nada de lo que enseña es verdad.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) On stage tonight: The Great Octodini, octopus and magician. Nothing he shows you is real.",
 		},
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Cuando se meta en una chistera, no le quiten ojo. ¡Y denle a la buena!",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) When he hides in a top hat, don't take your eyes off it. And hit the right one!",
 		},
 	},
 	Isla11 = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Un cofre solito en el fondo de una sima. Ustedes verán.",
+			Who = "Granny Tide",
+			Text = "(on the radio) One lonely chest at the bottom of a chasm. What could possibly go wrong?",
 		},
-		{ Who = "Abuela Marea", Text = "(por radio) Con la luz verde, corran. Con la roja, ¡ni pestañeen!" },
+		{ Who = "Granny Tide", Text = "(on the radio) On green light, run. On red light, don't even blink!" },
 	},
 	Isla12 = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) La última isla. Ahí arriba, Forjamares se está haciendo una espada de fuego.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) The last island. Up there, Tideforger is making himself a sword of fire.",
 		},
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Pues que se la haga... y se la quitan. Les va a hacer falta contra el Tragamares.",
+			Who = "Granny Tide",
+			Text = "(on the radio) Well, let him finish it... and then take it. You'll need it against the Tragamares.",
 		},
 	},
 	Puerto4 = {
 		{
-			Who = "Capitana Tuerca",
-			Text = "¡Por fin! Le atornillé seis cañones a La Patita Valiente. Disparan solos: ustedes pónganle el costado.",
+			Who = "Captain Sprocket",
+			Text = "At last! I bolted six cannons onto The Brave Duckling. They fire on their own: just show him her side.",
 		},
 		{
-			Who = "Capitana Tuerca",
-			Text = "Y la caldera ya no se apaga: le eché un pedazo de volcán. ¡Corran todo lo que quieran!",
+			Who = "Captain Sprocket",
+			Text = "And her boiler won't go out anymore: I dropped a chunk of volcano in it. Go as fast as you like!",
 		},
-		{ Who = "Abuela Marea", Text = "(por radio) Lo siguiente es él. Compren, cúrense... y tráigannos la luz." },
+		{ Who = "Granny Tide", Text = "(on the radio) He's next. Shop, heal up... and bring us back the light." },
 	},
 	Final = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) Esas rocas... La Dentadura. Aquí duerme. ¡Que nadie suelte el timón!",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) Those rocks... The Dentures. This is where he sleeps. Nobody let go of the helm!",
 		},
 	},
+	-- Al empezar el segundo y el tercer tramo de la batalla
+	Voz2 = {
+		{ Who = "???", Text = "Who told you to stop, you big lump? BITE!" },
+		{ Who = "Keeper Lucio", Text = "(on the radio) Who said that?! It came from INSIDE his mouth!" },
+	},
+	Voz3 = {
+		{ Who = "???", Text = "Useless puppet! Must I pull EVERY string myself?" },
+		{
+			Who = "Granny Tide",
+			Text = "(on the radio) Golden threads all over him! He isn't hungry: somebody is making him do it!",
+		},
+	},
+	-- La escena en la que sale quien lo manejaba. Van a compás con lo que se ve (BossConfig.tragamares.Scene)
 	Vencido = {
-		{ Who = "Tragamares", Text = "¡Cof, cof...! Ay, mi panza... Tengo algo... en la lengua..." },
+		{ Who = "Tragamares", Text = "Cough, cough...! There's something... on my tongue..." },
 	},
 	Destronada = {
-		{ Who = "Su Piojeza", Text = "¡INSOLENTES! ¡Esa lengua era MI TRONO!" },
-		{ Who = "Su Piojeza", Text = "¡La bestia, el faro y la luz son MÍOS! ¡Vengan por mí, si tienen piernas!" },
+		{ Who = "Her Lousiness", Text = "HOW DARE YOU! Nobody touches MY PUPPET!" },
+	},
+	Hilos = {
+		{
+			Who = "Her Lousiness",
+			Text = "I pull, he bites. I pull, he swallows a whole lighthouse. See? It's so eas...",
+		},
+	},
+	Rotos = {
+		{ Who = "Her Lousiness", Text = "MY THREADS! Bah! I still have the light. Catch me if you can!" },
 	},
 	Persecucion = {
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) ¡¿Un PIOJO?! ¡Todo este tiempo, un piojo tirándole de la lengua! ¡Al Faro Viejo, que no se escape!",
+			Who = "Tragamares",
+			Text = "I can... stop chewing? I never wanted the light. She pulled... and I swallowed...",
+		},
+		{
+			Who = "Granny Tide",
+			Text = "(on the radio) A LOUSE, pulling his strings all along! After her: follow the trail of light to the Old Lighthouse!",
 		},
 	},
 	FaroViejo = {
 		{
-			Who = "Farero Lucio",
-			Text = "(por radio) El Faro Viejo, el primero que hubo. A la entrada hay un botiquín: curaciones para cada uno.",
+			Who = "Keeper Lucio",
+			Text = "(on the radio) She turned the Old Lighthouse into a puppet theater! There's a first-aid stand by the plaza: heals for everyone.",
 		},
 		{
-			Who = "Abuela Marea",
-			Text = "(por radio) Es chiquita y corre como un rayo. ¡Que se estampe contra una roca!",
+			Who = "Granny Tide",
+			Text = "(on the radio) She's tiny and quick as lightning. Make her crash into a rock!",
 		},
 	},
 	Victoria = {
-		{ Who = "Su Piojeza", Text = "¡Mi corona! ¡Mi trono! ¡Volveré... en cuanto encuentre otra lengua!" },
-		{ Who = "Abuela Marea", Text = "(por radio) ¡LO LOGRARON! Abran ese cofre: la luz está dentro." },
+		{ Who = "Her Lousiness", Text = "My crown! My puppets! I'll be back... as soon as I find another tongue!" },
+		{ Who = "Granny Tide", Text = "(on the radio) YOU DID IT! Open that chest: the light is inside." },
+	},
+	-- Lo que dice cada jefe al caer ("Cae:" y su especie): nombra al siguiente, para que apetezca llegar
+	["Cae:pescador"] = {
+		{
+			Who = "Cap'n Crabtree",
+			Text = "Arr! The one that got away was... ME. Just wait till COACH PUFFER blows his whistle at ye!",
+		},
+	},
+	["Cae:entrenador"] = {
+		{
+			Who = "Coach Puffer",
+			Text = "Fine! You PASS gym class. Now hit the SHOWERS... if Sir Sudsworth ever gets out of them.",
+		},
+	},
+	["Cae:banista"] = {
+		{
+			Who = "Sir Sudsworth",
+			Text = "My TOWEL! In TATTERS! Madame Bobbin shall hear of this. She stabs first and measures later!",
+		},
+	},
+	["Cae:costurera"] = {
+		{
+			Who = "Madame Bobbin",
+			Text = "I'm out of thread... and Dame Jellybell's gown isn't READY! Oh, that woman is going to SCREAM.",
+		},
+	},
+	["Cae:diva"] = {
+		{
+			Who = "Dame Jellybell",
+			Text = "My greatest finale! Just don't tell the Widow. She hates music. And guests. And YOU, probably.",
+		},
+	},
+	["Cae:viuda"] = {
+		{
+			Who = "The Crowned Widow",
+			Text = "The wedding is OFF! Past the next port, bother the Tenant instead. He never pays his rent.",
+		},
+	},
+	["Cae:inquilino"] = {
+		{
+			Who = "The Tenant",
+			Text = "That was my LAST house! I'd move in with Maestro Snap... if I could stand all that ticking.",
+		},
+	},
+	["Cae:chasquido"] = {
+		{
+			Who = "Maestro Snap",
+			Text = "Tick... tick... I missed a beat! Shhh. Don't wake the Blanket on your way. She gets ELECTRIC.",
+		},
+	},
+	["Cae:manta"] = {
+		{
+			Who = "The Electric Blanket",
+			Text = "Bzzt... unplugged. Go and see Octodini's show, will you? I always sleep right through it.",
+		},
+	},
+	["Cae:pulpini"] = {
+		{
+			Who = "The Great Octodini",
+			Text = "And for my last trick... I LOSE! Careful at the Lamplighter's. He can't stand people who MOVE.",
+		},
+	},
+	["Cae:farolero"] = {
+		{
+			Who = "The Lamplighter",
+			Text = "Lights out, at last. You want a light that never dies? Ask Tideforger. He makes swords of it.",
+		},
+	},
+	["Cae:forjamares"] = {
+		{
+			Who = "Tideforger",
+			Text = "Finest blade I ever made. You'll need it: HE is past the last port. And he's not alone in there...",
+		},
 	},
 	Fin = {
 		{
 			Who = "Tragamares",
-			Text = "¿Amigos? Perdón por lo del faro. Y por lo de la fiesta. Y por lo de los cangrejos.",
+			Text = "No more strings! Friends? Sorry about the lighthouse. And about the party. And about all the junk.",
 		},
-		{ Who = "Farero Lucio", Text = "¡MÍRENLO! ¡El Faro Viejo, encendido! ¡Se ve desde aquí!" },
-		{ Who = "Abuela Marea", Text = "Vuelvan a casa, valientes. Que la fiesta se quedó a medias." },
-	},
-	Reintento = {
-		{
-			Who = "Abuela Marea",
-			Text = "(por radio) ¡Arriba! El mar ya es suyo: esta vez, solo queda ella. Y el botiquín está lleno.",
-		},
-	},
-	Naufragio = {
-		{ Who = "Abuela Marea", Text = "(por radio) ¡Los pescamos! Arriba, que el mar no se recorre solo." },
+		{ Who = "Keeper Lucio", Text = "LOOK AT THAT! The Old Lighthouse, shining again! We can see it from here!" },
+		{ Who = "Granny Tide", Text = "Come home, heroes. We still have half a party to finish." },
 	},
 }
 
+-- De qué se le acusa a cada jefe en su cartel de «se busca» (client/View/PosterView)
+local Crimes: { [string]: string } = {
+	pescador = "FISHING WITHOUT A LICENSE",
+	entrenador = "ASSAULT WITH PUSH-UPS",
+	banista = "USING ALL THE HOT WATER",
+	costurera = "ARMED AND FASHIONABLE",
+	diva = "HITTING HIGH NOTES. AND PEOPLE.",
+	viuda = "LOSING 6 HUSBANDS",
+	inquilino = "49 YEARS OF UNPAID RENT",
+	chasquido = "TICKING IN PUBLIC",
+	manta = "SHOCKING BEHAVIOR",
+	pulpini = "CHEATING WITH ALL 8 HANDS",
+	farolero = "SWALLOWING STREETLIGHTS",
+	forjamares = "PLAYING WITH FIRE",
+}
+
 return {
+	Crimes = Crimes,
 	Villain = "Tragamares",
-	Queen = "Su Piojeza",
+	Queen = "Her Lousiness",
+	Shadow = "???", -- ella, cuando todavía no se sabe quién es
 	Speakers = Speakers,
 	Lines = Lines,
 	Objectives = {
-		Esperar = "Esperando a la tripulación (%d/%d)",
-		Fiesta = "Toca la campana del faro",
-		Aparicion = "¿Qué está pasando...?",
-		Defender = "Defiende la isla de los cangrejos",
-		Abordar = "¡Al barco! Suban a La Patita Valiente",
-		Timon = "Toma el timón y sigue la flecha",
-		Llegar = "Sigue la flecha hasta %s",
-		Combustible = "Busca barriles en %s y échalos en la caldera",
-		Seguir = "Vuelve al barco y sigue mar adentro",
-		Ciudad = "Atraca en %s",
-		Preparar = "Compra, cúrate y prepárate. Zarpa cuando quieras",
-		Final = "Sigue la flecha hasta La Dentadura",
-		Batalla = "Vence al Tragamares: ponle el costado y disparan los cañones",
-		Timonel = "¡Que alguien tome el timón!",
-		Reina = "Vence a Su Piojeza",
-		Luz = "Abre el cofre: la luz está dentro",
+		Esperar = "Waiting for the crew (%d/%d)",
+		Fiesta = "Ring the lighthouse bell",
+		Aparicion = "What's going on...?",
+		Defender = "Defend the island from the Flotsam",
+		Abordar = "To the boat! Climb aboard The Brave Duckling",
+		Timon = "Take the helm and follow the arrow",
+		Llegar = "Follow the arrow to %s",
+		Combustible = "Find barrels at %s and toss them in the boiler",
+		Seguir = "Get back on the boat and sail on",
+		Ciudad = "Dock at %s",
+		Preparar = "Shop, heal and gear up. Set sail whenever you like",
+		Final = "Follow the arrow to The Dentures",
+		Batalla = "Beat the Tragamares: show him the boat's side and the cannons fire",
+		Timonel = "Somebody take the helm!",
+		-- De la batalla al Faro Viejo
+		TimonTras = "After her! Somebody take the helm",
+		Tras = "After her! Follow the trail of light",
+		Subir = "She's on the stage! Follow the trail of light",
+		Reina = "Beat Her Lousiness: she pulled his strings",
+		Luz = "Open the chest: the light is inside",
 	},
 	CrabsAtStart = 6,
 	FuelGoal = 2,

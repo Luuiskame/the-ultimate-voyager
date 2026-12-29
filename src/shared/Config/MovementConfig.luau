@@ -5,6 +5,7 @@
 return table.freeze({
 	RunSpeed = 28,
 	SprintSpeed = 41,
+	SipSpeed = 20, -- mientras se come o se bebe algo para curarse
 
 	JumpPower = 58,
 	AirJumpPower = 57,

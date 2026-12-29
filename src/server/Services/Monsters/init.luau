@@ -18,6 +18,8 @@ local Boat = require(script.Parent.Boat)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
 local behaviors = require(script.Behaviors)
+local Moves = require(script.Moves)
+local Ring = require(script.Ring)
 local Types = require(script.Types)
 
 type Monster = Types.Monster
@@ -87,6 +89,9 @@ function Monsters.setState(m: Monster, state: string, pose: number?)
 	end
 end
 
+-- Alguien está volviendo a la pelea: los jefes le esperan tal y como los dejó.
+Monsters.hold = Moves.hold
+
 -- Cuántos son ahora. A los jefes que ya estaban fuera se les quita la vida que ponía quien se ha ido, y siguen igual de
 -- heridos. Si llega gente nueva, no se les suma.
 function Monsters.setCrew(size: number)
@@ -122,8 +127,10 @@ function Monsters.spawn(species: string, tier: number, position: Vector3, option
 	local variant = def.Variants[math.clamp(tier, 1, #def.Variants)]
 	local multiplier = MonsterConfig.Tiers[math.clamp(tier, 1, #MonsterConfig.Tiers)]
 	local crew = 1 + (def.CrewHealth or GameConfig.CrewHealthScale) * (Monsters.CrewSize - 1)
-	local tough = if isBoss then MonsterConfig.BossHealth else 1
-	local health = o.Health or math.floor(def.Health * multiplier.Health * crew * tough * (o.HealthScale or 1))
+	local tough = if isBoss
+		then (multiplier.Boss or multiplier.Health) * MonsterConfig.BossHealth
+		else multiplier.Health
+	local health = o.Health or math.floor(def.Health * tough * crew * (o.HealthScale or 1))
 	if MonsterConfig.Props[def.Behavior] then
 		health = def.Health
 	end
@@ -192,7 +199,7 @@ end
 
 Monsters.dispose = dispose
 
--- Le corta el salto a un tiburón que aún esté en el agua.
+-- Le corta el salto a un bote (tiburon) que aún esté en el agua.
 function Monsters.scare(m: Monster)
 	behaviors.scare(m)
 end
@@ -223,6 +230,10 @@ function Monsters.damage(m: Monster, amount: number, info: Types.DamageInfo): (n
 	if behaviors.isImmune(m) then
 		behaviors.provoke(m)
 		Monsters.event("Immune", m.Id)
+		return 0, false
+	end
+	if info.Kind ~= "Burn" and Ring.refuses(m, info.By) then
+		behaviors.provoke(m)
 		return 0, false
 	end
 	if m.Variant.Trait == "Armored" and m.Health > m.MaxHealth * 0.5 then
@@ -269,7 +280,7 @@ function Monsters.damage(m: Monster, amount: number, info: Types.DamageInfo): (n
 		behaviors.alert(m)
 	end
 	if m.Health <= 0 then
-		-- Algunos se guardan un último truco (el cangrejo magma enciende la mecha).
+		-- Algunos se guardan un último truco (la nasa con el tonel enciende la mecha).
 		if behaviors.onLastBreath(m) then
 			m.Health = 1
 			return amount, false
@@ -285,7 +296,7 @@ type Blaze = { By: Player, Rule: WeaponConfig.Burn, Left: number, Next: number }
 local blazes: { [Monster]: Blaze } = {}
 
 function Monsters.ignite(m: Monster, by: Player, rule: WeaponConfig.Burn)
-	if m.Dead or MonsterConfig.Props[m.Def.Behavior] then
+	if m.Dead or MonsterConfig.Props[m.Def.Behavior] or Ring.refuses(m, by) then
 		return
 	end
 	local blaze = blazes[m]
@@ -332,6 +343,16 @@ function Monsters.countGroup(group: string): number
 		end
 	end
 	return total
+end
+
+-- El jefe de ese grupo, si sigue en pie.
+function Monsters.chief(group: string): Monster?
+	for _, m in Monsters.All do
+		if m.Group == group and not m.Minion then
+			return m
+		end
+	end
+	return nil
 end
 
 -- Por qué tramo va la pelea del jefe de ese grupo. 0 = todavía no ha empezado.
@@ -492,7 +513,7 @@ end
 -- Paquete de posiciones: 17 bytes por bicho.
 -- Marcas junto a la pose: 32 = vuelve a empezar la misma; 128 = va en coordenadas de la cubierta (pisa el barco);
 -- 64 = respecto al costado. Lo que persigue al barco se manda así porque cada cliente ve su barco adelantado: en
--- coordenadas del mundo, un tiburón pegado al casco se dibujaría varios studs por detrás.
+-- coordenadas del mundo, un bote pegado al casco se dibujaría varios studs por detrás.
 local STRIDE = 17
 local DECK, SIDE, FLIP = 128, 64, 32
 local SIDE_DISTANCE = 220

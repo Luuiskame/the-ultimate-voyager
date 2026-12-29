@@ -319,7 +319,7 @@ function own.Short(view, mast: number, seconds: number)
 	local spot = view.Center
 	Fx.sphere(spot, 4, 20, PALE, 0.45, 0.35)
 	Fx.emit("Spark", spot, 40, PALE, 2)
-	BossFx.write(spot + UP * 8, "¡CORTOCIRCUITO!", "Good", 52, 1.6)
+	BossFx.write(spot + UP * 8, "SHORT CIRCUIT!", "Good", 52, 1.6)
 	CameraController.shakeFrom(spot, 0.9, 200)
 	Audio.play("Zumbido", spot, 1.4, 1.2)
 end
@@ -392,10 +392,11 @@ end
 return {
 	{
 		Species = "manta",
+		Face = { At = Vector3.new(0, 2.3, -3), Size = 5 },
 		Behavior = "Blanket",
 		Voice = "TragamaresRugido",
 		Pitch = 1.8,
-		Exposed = "¡Está en el suelo!",
+		Exposed = "She's on the ground!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

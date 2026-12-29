@@ -153,10 +153,12 @@ local function create(model: Model, root: BasePart): View
 	folder.Name = "Barco"
 	folder.Parent = Make.Folder
 	local tall: { BasePart } = {}
-	local tube = model:FindFirstChild("Tubo")
-	for _, part in if tube then tube:GetDescendants() else {} do
-		if part:IsA("BasePart") then
-			table.insert(tall, part)
+	for _, name in { "Tubo", "Tablones" } do
+		local group = model:FindFirstChild(name)
+		for _, part in if group then group:GetDescendants() else {} do
+			if part:IsA("BasePart") then
+				table.insert(tall, part)
+			end
 		end
 	end
 	local wheel, pivot = lift(model:FindFirstChild("Timon"), root, folder)

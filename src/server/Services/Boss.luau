@@ -18,9 +18,7 @@ local State = require(script.Parent.State)
 local Boss = {}
 local token = 0
 
--- En la escena de la derrota: cuándo sale Su Piojeza de su boca y cuándo se va de un salto.
-Boss.Cough = BossConfig.tragamares.Scene.Cough :: number
-Boss.Flee = BossConfig.tragamares.Scene.Flee :: number
+local SCENE = BossConfig.tragamares.Scene
 
 function Boss.hide()
 	token += 1
@@ -57,12 +55,13 @@ function Boss.sink(at: Vector3, duration: number)
 	end)
 end
 
--- Sale a flote panza arriba, tose y de su boca sale quien lo manejaba, que huye hacia `escape`. Él se queda ahí flotando.
+-- Sale a flote panza arriba, tose y de su boca sale quien lo manejaba, que enseña cómo lo hacía, se queda sin hilos y huye hacia
+-- `escape`. Él se queda ahí flotando. Lo que dura cada cosa: BossConfig.tragamares.Scene.
 function Boss.beaten(at: Vector3, escape: Vector3)
 	token += 1
 	State.set("BossTo", at)
 	State.set("BossFrom", escape)
-	play("Beaten", Boss.Flee)
+	play("Beaten", SCENE.Flee)
 end
 
 -- Flotando en otro sitio, todavía mareado.

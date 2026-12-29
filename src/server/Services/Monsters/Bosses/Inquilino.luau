@@ -247,7 +247,7 @@ local function toll(b: Fight)
 	local m = b.Boss
 	local rules = RULES.Toll
 	b:warn(Pose.Charge, rules.Warn)
-	b:tip("¡Salta las ondas!")
+	b:tip("Jump over the shockwaves!")
 	b:wait(rules.Warn)
 	for _ = 1, rules.Count do
 		b:pose(Pose.Beat)

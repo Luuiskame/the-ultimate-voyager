@@ -6,3 +6,7 @@
 /*.rbxl.lock
 
 sourcemap.json
+
+# Capturas con nombres de otros jugadores: el repositorio es público
+/docs/referencias/lobby-escala-muelle.png
+/docs/referencias/lobby-escala-plaza.png

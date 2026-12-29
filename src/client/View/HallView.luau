@@ -128,7 +128,7 @@ local function face(parent: Instance, entry: Entry?, x: number, y: number, size:
 end
 
 local function victories(count: number): string
-	return if count == 1 then "1 victoria" else `{count} victorias`
+	return if count == 1 then "1 win" else `{count} wins`
 end
 
 local function placeOf(entries: { Entry }, id: number): number?
@@ -148,7 +148,7 @@ end
 
 -- Lo que se pone donde no hay nadie. Mientras no se hayan podido leer las listas, no se sabe.
 local function vacant(): string
-	return if lists.Top then "Libre" else "..."
+	return if lists.Top then "Open" else "..."
 end
 
 local paint: { [string]: (gui: SurfaceGui, width: number, height: number, place: number) -> () } = {}
@@ -205,18 +205,21 @@ end
 local function standing(): string
 	local entries, wins = lists.Top, player:GetAttribute("Wins") :: number?
 	if not entries then
-		return "Buscando a los mejores..."
+		return "Looking for the best..."
 	elseif not wins then
-		return `Los {HallConfig.Top} con más victorias llevan la corona roja`
+		return `The {HallConfig.Top} with the most wins wear the red crown`
 	end
-	local mine, place = `Tú: {victories(wins)}  ·  `, placeOf(entries, player.UserId)
+	local mine, place = `You: {victories(wins)}  ·  `, placeOf(entries, player.UserId)
 	if place and place <= HallConfig.Top then
-		return mine .. `Vas en el puesto {place}: la corona roja es tuya`
+		return mine .. `You're #{place}: the red crown is yours`
 	elseif #entries < HallConfig.Top then
-		return mine .. "Pasa el juego y la corona roja es tuya"
+		return mine .. "Beat the game and the red crown is yours"
 	end
 	local left = (entries[HallConfig.Top].Wins or 0) + 1 - wins -- los empates los gana quien llegó antes
-	return mine .. (if left == 1 then "Te falta una para la corona roja" else `Te faltan {left} para la corona roja`)
+	return mine
+		.. (
+			if left == 1 then "One more win and you get the red crown" else `{left} more wins and you get the red crown`
+		)
 end
 
 -- El Top 10. El del Salón es apaisado: dos columnas y, abajo, lo tuyo. El de fuera, una sola.
@@ -275,7 +278,7 @@ function paint.First(gui, width, _height)
 			TextTransparency = if entry then 0 else 0.6,
 		})
 		if entry then
-			local day = DateTime.fromUnixTimestamp(entry.At or 0):FormatLocalTime("D MMM YYYY", "es-es")
+			local day = DateTime.fromUnixTimestamp(entry.At or 0):FormatLocalTime("MMM D, YYYY", "en-us")
 			write(gui, day, x - wide / 2, y + 6.1 * stud, wide, 0.95 * stud, { TextColor3 = GOLD })
 		end
 	end
@@ -288,7 +291,7 @@ function paint.Name(gui, width, height, place)
 		TextColor3 = BROWN,
 		TextTransparency = if entry then 0 else 0.4,
 	})
-	local text = if entry then `{place}.º  ·  {victories(entry.Wins or 0)}` else `{place}.º`
+	local text = if entry then `#{place}  ·  {victories(entry.Wins or 0)}` else `#{place}`
 	write(gui, text, 8, height * 0.58, width - 16, height * 0.36, { TextColor3 = MAROON })
 end
 

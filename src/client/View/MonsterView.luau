@@ -16,6 +16,7 @@ local Bubble = require(script.Parent.Parent.Ui.Bubble)
 local CombatText = require(script.Parent.Parent.Ui.CombatText)
 local BossFx = require(script.Parent.BossFx)
 local Bosses = require(script.Parent.Bosses)
+local Flotsam = require(script.Parent.Flotsam)
 local Fx = require(script.Parent.Fx)
 local Kit = require(script.Parent.Parent.Ui.Kit)
 local MonsterModels = require(script.Parent.MonsterModels)
@@ -89,8 +90,10 @@ local function showBar(view: View)
 			BorderSizePixel = 0,
 			Parent = back,
 		}, { Kit.make("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		local body = view.Puppet.Parts[1]
-		local lift = UP * (view.Puppet.Height - view.Def.Height * view.Scale)
+		-- Siempre a la altura del cartel, esté donde esté la pieza de la que cuelga
+		local piece = view.Puppet.Pieces[1]
+		local body = piece.Part
+		local lift = UP * (view.Puppet.Height - (piece.Bone.Pivot * piece.Offset).Position.Y)
 		gui.StudsOffsetWorldSpace = body.CFrame:VectorToObjectSpace(lift)
 		gui.Adornee = body
 		gui.Parent = body
@@ -196,6 +199,7 @@ local function create(holder: Instance)
 		Tinted = false,
 		Lit = false,
 		Faded = false,
+		Plain = false,
 		FuseEnd = nil,
 		Splashed = 0,
 		Smoulder = 0,
@@ -245,180 +249,14 @@ local pose = Sculpt.pose
 local A = CFrame.Angles
 
 local animate: { [string]: (View, number, number, number) -> CFrame } = table.clone(Bosses.Animate)
+for behavior, play in Flotsam.Animate do
+	animate[behavior] = play
+end
 
 -- Cada función coloca los huesos y devuelve un movimiento extra para todo el cuerpo.
 -- t = segundos en la pose actual · walk = fase de los pasos · now = reloj
-function animate.Chaser(view, t, walk, now)
-	local pace = math.clamp(view.Speed / 14, 0, 1.4)
-	for index = 1, 3 do
-		for _, side in { "L", "R" } do
-			local shift = index * 2.1 + (if side == "L" then 0 else math.pi)
-			local lift = math.max(math.sin(walk + shift), 0) * 0.5 * pace
-			local swing = math.cos(walk + shift) * 0.35 * pace
-			local sign = if side == "L" then -1 else 1
-			pose(view, "Leg" .. index .. side, A(0, swing, lift * sign))
-		end
-	end
-	local claw, spread, bob = math.sin(now * 2.4) * 0.12, 0, math.abs(math.sin(walk)) * 0.35 * pace
-	local body = CFrame.new(0, bob, 0) * A(0, 0, math.sin(walk) * 0.07 * pace)
-	if view.Pose == Pose.Windup then
-		local k = math.min(t / 0.18, 1)
-		claw, spread = 1.35 * k, 0.4 * k
-		body = CFrame.new(math.sin(now * 70) * 0.12, -0.35 * k, 0.9 * k) * A(0.28 * k, 0, 0)
-	elseif view.Pose == Pose.Attack then
-		local k = math.min(t / 0.09, 1)
-		claw, spread = 1.35 - 2 * k, -0.35
-		body = CFrame.new(0, 0.3, -1.2 * k) * A(-0.3 * k, 0, 0)
-	elseif view.Pose == Pose.Roar then
-		claw, spread = 1.5 + math.sin(now * 26) * 0.2, 0.7
-		body = CFrame.new(0, 0.5 + math.sin(now * 40) * 0.12, 0) * A(0.25, 0, 0)
-	elseif view.Pose == Pose.Stun then
-		claw, spread = -0.5, 0.6
-		body = CFrame.new(0, -0.5, 0) * A(math.sin(now * 14) * 0.12, 0, math.cos(now * 11) * 0.16)
-	elseif view.Pose == Pose.Air then
-		claw, spread = 1.1, 0.5
-		body = A(math.sin(now * 9) * 0.15, 0, 0)
-	end
-	pose(view, "ClawL", A(claw, spread, 0))
-	pose(view, "ClawR", A(claw + math.sin(now * 3.1) * 0.06, -spread, 0))
-	return body
-end
 animate.King = animate.Chaser
 animate.Louse = animate.Chaser
-
-function animate.Turret(view, t, _walk, now)
-	local sway = A(math.sin(now * 1.7 + view.Id) * 0.05, 0, math.cos(now * 1.3 + view.Id) * 0.07)
-	local head = A(math.sin(now * 2.2) * 0.08, math.sin(now * 1.1) * 0.12, 0)
-	if view.Pose == Pose.Windup then
-		local k = math.min(t / 0.3, 1)
-		head = CFrame.new(0, 0.2 * k, 1.3 * k) * A(0.35 * k, 0, math.sin(now * 60) * 0.05)
-	elseif view.Pose == Pose.Attack and t < 0.35 then
-		local k = 1 - t / 0.35
-		head = CFrame.new(0, -0.3 * k, -1.5 * k) * A(-0.25 * k, 0, 0)
-	end
-	pose(view, "Head", head)
-	return sway
-end
-
-function animate.Lobber(view, t, walk, now)
-	local pace = math.clamp(view.Speed / 14, 0, 1.3)
-	local swing = math.sin(walk) * 0.8 * pace
-	pose(view, "LegL", A(swing, 0, 0))
-	pose(view, "LegR", A(-swing, 0, 0))
-	pose(view, "ArmL", A(-swing, 0, -0.1))
-	pose(view, "Tail", A(0, math.sin(now * 4) * 0.4, 0))
-	local arm = A(0.3 + math.sin(now * 3) * 0.1, 0, 0.1)
-	local body = CFrame.new(0, math.abs(math.sin(walk)) * 0.5 * pace, 0)
-	if view.Pose == Pose.Windup then
-		local k = math.min(t / 0.25, 1)
-		arm = A(-2.7 * k, 0, 0.2)
-		body = A(0.25 * k, 0, 0)
-	elseif view.Pose == Pose.Attack and t < 0.35 then
-		arm = A(1.5 - t * 2, 0, 0)
-		body = A(-0.3 * (1 - t / 0.35), 0, 0)
-	elseif view.Pose == Pose.Stun then
-		body = A(math.sin(now * 14) * 0.2, now * 5, 0)
-		arm = A(-2.4, 0, 0.6)
-	end
-	pose(view, "ArmR", arm)
-	pose(view, "Head", A(math.sin(now * 2.3) * 0.08, math.sin(now * 1.4) * 0.16, 0))
-	return body
-end
-
-function animate.Boarder(view, t, _walk, now)
-	local beat = now * (if view.Pose == Pose.Attack then 17 else 7) + view.Id
-	pose(view, "Tail", A(0, math.sin(beat) * 0.5, 0))
-	if view.Pose == Pose.Air then
-		-- Salto a cubierta (o de vuelta al agua): sigue el arco y sacude la cola.
-		pose(view, "Tail", A(0, math.sin(now * 22) * 0.6, 0))
-		return CFrame.new(0, 2, 0) * A(0.95 - math.min(t / 0.85, 1) * 1.8, 0, math.sin(now * 11) * 0.12)
-	elseif view.OnBoat then
-		-- Fuera del agua: panza abajo sobre las tablas, a coletazos.
-		pose(view, "Tail", A(0, math.sin(now * 13 + view.Id) * 0.75, 0))
-		if view.Pose == Pose.Windup then
-			local k = math.min(t / 0.25, 1)
-			return CFrame.new(math.sin(now * 60) * 0.15, 3 + k * 0.6, 1.6 * k) * A(0.42 * k, 0, 0)
-		elseif view.Pose == Pose.Attack then
-			return CFrame.new(0, 2.7, 0) * A(-0.08, math.sin(now * 20) * 0.08, 0)
-		elseif view.Pose == Pose.Stun then
-			return CFrame.new(0, 2.9, 0) * A(0, math.sin(now * 4) * 0.12, math.sin(now * 6) * 0.45)
-		end
-		local hop = math.abs(math.sin(now * 8 + view.Id))
-		return CFrame.new(0, 2.8 + hop * 0.9, 0) * A(hop * 0.16, math.sin(now * 8) * 0.22, math.sin(now * 5) * 0.12)
-	end
-	local depth = -1.1 + math.sin(now * 2 + view.Id) * 0.3
-	local tilt = A(0, math.sin(beat - 0.8) * 0.09, math.sin(now * 1.6) * 0.08)
-	if view.Pose == Pose.Windup then
-		-- Asoma la cabeza y tiembla: va a saltar.
-		local k = math.min(t / 0.4, 1)
-		return CFrame.new(math.sin(now * 55) * 0.2, depth + 2.4 * k, 0) * A(0.38 * k, 0, 0) * tilt
-	elseif view.Pose == Pose.Attack then
-		return CFrame.new(0, depth + 1.6 + math.abs(math.sin(now * 9)) * 1.6, 0)
-			* A(math.cos(now * 9) * 0.22, 0, 0)
-			* tilt
-	elseif view.Pose == Pose.Stun then
-		return CFrame.new(0, depth + 1, 0) * A(0, 0, t * 9)
-	end
-	return CFrame.new(0, depth, 0) * tilt
-end
-
-function animate.Leaper(view, t, _walk, now)
-	local flap = math.sin(now * 34 + view.Id) * 0.75
-	pose(view, "FinL", A(0, 0, -flap))
-	pose(view, "FinR", A(0, 0, flap))
-	pose(view, "Tail", A(0, math.sin(now * 20 + view.Id) * 0.6, 0))
-	if view.Pose == Pose.Air then
-		-- Gira siguiendo el arco del salto.
-		return A(1 - math.min(t / 0.95, 1) * 2, 0, math.sin(now * 12) * 0.2)
-	elseif view.Pose == Pose.Windup then
-		local k = math.min(t / 0.2, 1)
-		return CFrame.new(math.sin(now * 80) * 0.1, 0.2, 0.7 * k) * A(0.4 * k, 0, 0)
-	elseif view.Pose == Pose.Attack then
-		return CFrame.new(0, 0.4, -1.1) * A(-0.35, 0, 0)
-	elseif view.Pose == Pose.Stun then
-		return A(0, 0, math.pi / 2 + math.sin(now * 20) * 0.3)
-	end
-	return A(math.sin(now * 9) * 0.12, 0, math.sin(now * 7) * 0.1)
-end
-
-function animate.Drifter(view, _t, _walk, now)
-	for index = 0, 5 do
-		pose(view, "Arm" .. index, A(math.sin(now * 2.4 + index) * 0.35, 0, math.cos(now * 2.1 + index) * 0.35))
-	end
-	local pulse = math.sin(now * 2.6 + view.Id)
-	local lift = if view.OnBoat then 3.4 else 0 -- en cubierta flota por encima de las tablas
-	if view.Pose == Pose.Windup then
-		return CFrame.new(math.sin(now * 60) * 0.25, lift + 1, math.cos(now * 47) * 0.25)
-	end
-	return CFrame.new(0, lift + pulse * 0.6, 0) * A(pulse * 0.06, 0, math.cos(now * 1.9) * 0.08)
-end
-
--- Mini jefe de los charcos. Hidden = bajo el agua.
-function animate.Spouter(view, t, _walk, now)
-	local swing = math.sin(now * 2.2)
-	pose(view, "ArmL", A(swing * 0.2, 0, -0.35 - math.sin(now * 2.8) * 0.15))
-	pose(view, "ArmR", A(-swing * 0.2, 0, 0.35 + math.sin(now * 2.8) * 0.15))
-	if view.Pose == Pose.Hidden then
-		return CFrame.new(0, -15 * math.min(t / 0.45, 1), 0) * A(0, t * 6, 0)
-	elseif view.Pose == Pose.Roar then
-		local k = math.min(t / 0.4, 1)
-		local up = 1 - (1 - k) ^ 3
-		pose(view, "ArmL", A(0, 0, -2.3 * k))
-		pose(view, "ArmR", A(0, 0, 2.3 * k))
-		return CFrame.new(0, -15 * (1 - up) + math.sin(k * math.pi) * 1.6, 0) * A(0, (1 - k) * 5, 0)
-	elseif view.Pose == Pose.Windup then
-		local k = math.min(t / 0.35, 1)
-		pose(view, "ArmR", A(-2.6 * k, 0, 0.3))
-		return CFrame.new(math.sin(now * 60) * 0.12, 0.3 * k, 0.9 * k) * A(0.3 * k, 0, 0)
-	elseif view.Pose == Pose.Attack and t < 0.5 then
-		local k = 1 - t / 0.5
-		pose(view, "ArmR", A(1.2 * k, 0, 0.3))
-		return CFrame.new(0, 0, -0.8 * k) * A(-0.3 * k, 0, 0)
-	elseif view.Pose == Pose.Stun then
-		return A(math.sin(now * 5) * 0.12, 0, math.cos(now * 4) * 0.14)
-	end
-	return CFrame.new(0, math.sin(now * 2.6) * 0.35, 0) * A(0, 0, swing * 0.06)
-end
 
 -- Patas de araña: andan en dos grupos de cuatro. `open` las levanta hacia los lados.
 local function crawl(view: View, walk: number, pace: number, open: number)
@@ -430,33 +268,6 @@ local function crawl(view: View, walk: number, pace: number, open: number)
 			pose(view, "Leg" .. index .. name, A(0, math.cos(phase) * -0.3 * pace * sign, (lift + open) * sign))
 		end
 	end
-end
-
--- Arañas: Windup = agachada para saltar.
-function animate.Pouncer(view, t, walk, now)
-	local pace = math.clamp(view.Speed / 16, 0, 1.3)
-	local open = 0
-	local belly = A(math.sin(now * 3 + view.Id) * 0.05, 0, math.sin(walk * 0.5) * 0.06 * pace)
-	local body = CFrame.new(0, math.abs(math.sin(walk)) * 0.16 * pace, 0)
-	if view.Pose == Pose.Windup then
-		local k = math.min(t / 0.22, 1)
-		open = 0.34 * k
-		belly = A(-0.45 * k, 0, 0)
-		body = CFrame.new(math.sin(now * 65) * 0.07, -0.85 * k, 0.5 * k)
-	elseif view.Pose == Pose.Air then
-		open = 0.5
-		body = A(0.55 - math.min(t / 0.42, 1) * 1.1, 0, 0)
-	elseif view.Pose == Pose.Attack then
-		local k = 1 - math.min(t / 0.25, 1)
-		open = 0.3 * k
-		body = CFrame.new(0, -0.6 * k, -0.5 * k) * A(-0.22 * k, 0, 0)
-	elseif view.Pose == Pose.Stun then
-		open = 0.3
-		body = A(math.sin(now * 14) * 0.12, 0, math.cos(now * 11) * 0.2)
-	end
-	crawl(view, walk, pace, open)
-	pose(view, "Belly", belly)
-	return body
 end
 
 -- La Viuda Coronada. Hidden = dormida; Charge = el casco al rojo; Rest = sentada, con la barriga al aire.
@@ -573,6 +384,7 @@ local frame = 0
 -- cuadros; de lejos, uno de cada dos o cuatro; y fuera de cámara, nunca. Apuntar y golpear no
 -- dependen de las piezas (usan Base y Center), así que siguen exactos.
 local NEAR, FAR = 80, 200
+local PLAIN = 110 -- desde aquí, los Cachivaches van sin sus detalles menudos (Piece.Fine)
 local CLEAR = 10 -- la cámara va a 11 studs del personaje: lo que quede antes, estorba
 
 -- Un jefe que se esconde: fuera de la vista hasta que vuelva a salir.
@@ -738,12 +550,21 @@ local function render(dt: number)
 				view.Shown = true
 				view.Puppet.Model.Parent = Fx.Folder
 			end
+			local plain = distance > PLAIN
 			for _, piece in view.Puppet.Pieces do
+				if plain and piece.Fine then
+					if not view.Plain then
+						table.insert(moveParts, piece.Part)
+						table.insert(moveFrames, Sculpt.PARKED)
+					end
+					continue
+				end
 				local bone = piece.Bone
 				local spot = bone.World or whole * bone.Pivot * bone.Pose
 				table.insert(moveParts, piece.Part)
 				table.insert(moveFrames, spot * piece.Offset)
 			end
+			view.Plain = plain
 		end
 		if distance < 260 and not unseen then
 			wake(view, now)
@@ -937,21 +758,23 @@ end
 -- Avisos del servidor ----------------------------------------------------------------------------
 
 local VOICES: { [string]: string } = {
-	cangrejo = "Cangrejo",
-	planta = "Planta",
-	coquero = "Mono",
-	arana = "Cangrejo",
-	aranita = "Cangrejo",
+	cangrejo = "Tablas",
+	planta = "Bocinazo",
+	coquero = "Goma",
+	tiburon = "Crujido",
+	piranha = "Goma",
+	arana = "Laton",
+	aranita = "Laton",
+	gallina = "Cacareo",
 	viuda = "Rey",
 	reycangrejo = "Rey",
 	piojito = "Piojito",
 }
--- Las arañas usan voces de otros, más agudas.
-local PITCH: { [string]: number } = { arana = 1.5, aranita = 1.9, viuda = 1.4 }
+local PITCH: { [string]: number } = { piranha = 0.72, aranita = 1.5, viuda = 1.4 }
 for species, skin in Bosses.Skins do
 	VOICES[species], PITCH[species] = skin.Voice, skin.Pitch or 1
 end
-local POPS = { "¡POP!", "¡PUM!", "¡ZAS!", "¡PLOP!", "¡PAF!", "¡CRACK!" }
+local POPS = { "POP!", "BONK!", "CLANG!", "PLOP!", "CLUNK!", "CRACK!" }
 
 local on: { [string]: (...any) -> () } = {}
 
@@ -996,8 +819,17 @@ end
 function on.Immune(id: number)
 	local view = views[id]
 	if view then
-		CombatText.show(view.Center + UP * 4, "¡INMUNE!", Kit.Colors.Muted, 24)
+		CombatText.show(view.Center + UP * 4, "IMMUNE!", Kit.Colors.Muted, 24)
 		Audio.play("Inmune", view.Center)
+	end
+end
+
+-- Le disparas desde fuera del corro: no le hace nada.
+function on.Far(id: number)
+	local view = views[id]
+	if view then
+		CombatText.show(view.Center + UP * 4, "TOO FAR!", Kit.Colors.Orange, 26)
+		Audio.play("Inmune", view.Center, 0.8, 0.8)
 	end
 end
 
@@ -1043,11 +875,12 @@ function on.Strike(id: number)
 	if not view then
 		return
 	end
+	if view.Def.Behavior == "Boarder" and not view.OnBoat then
+		Fx.splash(view.Base.Position, 0.9)
+	end
 	local voice = VOICES[view.Species]
 	if voice then
 		Audio.play(voice, view.Center, 1, 1.15 * (PITCH[view.Species] or 1))
-	elseif view.Def.Behavior == "Boarder" and not view.OnBoat then
-		Fx.splash(view.Base.Position, 0.9)
 	else
 		Audio.play("Tajo", view.Center, 0.6, 1.3)
 	end
@@ -1097,14 +930,40 @@ local function farewell(view: View, pop: (Vector3) -> ())
 	end)
 end
 
+-- La miga de luz que llevaba dentro un Cachivache: se le escapa hacia el cielo.
+local function release(from: Vector3, color: Color3, scale: number)
+	local part = Fx.take(Enum.PartType.Ball, color, Enum.Material.Neon, 0)
+	local age, beat = 0, 0
+	Fx.run(function(dt)
+		age += dt
+		beat += dt
+		local t = age / 1.2
+		if t >= 1 then
+			Fx.give(part)
+			return true
+		end
+		local spot = from + Vector3.new(math.sin(age * 9) * 0.9, 5 * t + 15 * t * t, math.cos(age * 7) * 0.9)
+		part.Size = Vector3.one * (1.3 * scale * (1 - t) + 0.1)
+		part.CFrame = CFrame.new(spot)
+		if beat > 0.07 then
+			beat = 0
+			Fx.emit("Spark", spot, 1, color)
+		end
+		return nil
+	end)
+end
+
 function on.Die(id: number, center: Vector3, species: string, tier: number)
 	local view = views[id]
 	local def = MonsterConfig.Species[species]
 	local variant = def.Variants[math.clamp(tier, 1, #def.Variants)]
 	local scale = if view then view.Scale else variant.Scale
 	local function pop(position: Vector3)
+		if Flotsam.Build[species] then
+			release(position, Flotsam.glowOf(variant), scale)
+		end
 		Fx.bits(position, math.ceil(12 + scale * 4), {
-			Colors = { variant.Body, variant.Accent, variant.Body },
+			Colors = { variant.Body, variant.Accent, variant.Trim or variant.Body },
 			Speed = 24 + scale * 5,
 			Up = 34,
 			Size = 0.85 * scale,
@@ -1244,6 +1103,17 @@ local SHOTS: { [string]: ShotLook } = {
 		Sound = "Tajo",
 		Pitch = 1.9,
 	},
+	-- De canto, rodando (Madame Bobbin)
+	Button = {
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.9, 4.4, 4.4),
+		Color = rgb(214, 160, 62),
+		Material = Enum.Material.SmoothPlastic,
+		Spin = Vector3.new(-11, 0, 0),
+		Smoke = true,
+		Sound = "Tac",
+		Pitch = 0.8,
+	},
 	Light = {
 		Shape = Ball,
 		Size = Vector3.one * 2.4,
@@ -1267,7 +1137,7 @@ local lastShot: { [string]: number } = {}
 function on.Shot(id: number, from: Vector3, velocity: Vector3, burn: boolean, kind: string?, life: number?)
 	local now = os.clock()
 	local look = if kind then SHOTS[kind] else nil
-	local color = if look then look.Color elseif burn then rgb(206, 88, 26) else rgb(116, 156, 44)
+	local color = if look then look.Color elseif burn then Sculpt.EMBER else Flotsam.AMBER
 	local part =
 		Fx.take(if look then look.Shape else Ball, color, if look then look.Material else Enum.Material.Neon, 0)
 	part.Size = if look then look.Size else Vector3.one * 2
@@ -1408,7 +1278,7 @@ end
 function on.Exposed(id: number)
 	local view = views[id]
 	if view then
-		local text = if view.Skin then view.Skin.Exposed or "¡Ahora!" else "¡A la barriga!"
+		local text = if view.Skin then view.Skin.Exposed or "Now!" else "The belly!"
 		soon(view, function()
 			CombatText.banner(view.Base.Position + UP * view.Puppet.Height, text, Kit.Colors.Yellow, 44, 1.5)
 			Audio.play("Objetivo", nil, 0.5, 1.3)

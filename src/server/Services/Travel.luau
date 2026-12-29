@@ -125,11 +125,11 @@ local function failed(player: Player)
 	end
 	if trip.To == "Puerto" then
 		-- Volver a entrar al juego ya es llegar al puerto: mejor eso que un mar vacío.
-		player:Kick("No pudimos llevarte al puerto. Vuelve a entrar al juego y apareces ahí.")
+		player:Kick("We couldn't take you to the port. Rejoin the game and you'll show up there.")
 	else
 		player:SetAttribute("Traveling", nil)
 		player:SetAttribute("CrewId", 0) -- si sigue en el aro, Crews lo apunta otra vez
-		State.notice(player, "El barco no pudo zarpar. Inténtalo otra vez", "Error")
+		State.notice(player, "The boat couldn't set sail. Try again", "Error")
 	end
 end
 

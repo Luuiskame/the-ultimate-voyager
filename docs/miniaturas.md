@@ -1,6 +1,11 @@
 # Miniaturas: contexto para hacerlas
 
-Hacen falta seis miniaturas para la página del juego en Roblox. **Hay cinco hechas**, en [docs/miniaturas](miniaturas/README.md): todas las del apartado 4 menos la 2, en render de Blender y pendientes del visto bueno de quien dirige. Aquí está lo que necesita saber quien las haga, sea persona o agente. Escrito el 2026-12-28.
+Hacen falta seis miniaturas para la página del juego en Roblox. **Hay cinco hechas y un icono**, en [docs/miniaturas](miniaturas/README.md): todas las del apartado 4 menos la 2, en render de Blender. Aquí está lo que necesita saber quien las haga, sea persona o agente. Escrito el 2026-12-28.
+
+**El juego cambió después de hacerlas:** los bichos de siempre, los vecinos y todas las islas son otros, y los textos están en inglés. Los jefes, el barco y los sitios donde se pelea no han cambiado. Antes de hacer otra, mira la [guía de estilo](estilo.md).
+
+- **La 5 (`5-cofre-en-la-selva.jpg`) hay que rehacerla:** enseña un hongo gigante, y en Selva Rebote ya no hay. Ahora se salta en camas elásticas hechas con velas. Roblox exige que la imagen se parezca al juego.
+- **La 2 (`2-tripulacion.jpg`) se puede quedar:** Volcancito sigue siendo un volcán con lava, aunque ahora le sale de unos grifos y tiene un pato encima.
 
 Las escenas y el estilo son propuestas: los decide quien dirige el juego. Si algo no coincide con [el GDD](GDD.md), manda el GDD.
 
@@ -65,9 +70,9 @@ Cada una con un color dominante, para que no parezcan la misma.
 | 1 | El Tragamares salta por encima de La Patita Valiente, con la luz del faro en la panza. En cubierta, la tripulación mira hacia arriba | La escala. Es la principal | Azul de tormenta y un brillo dorado | `Puerto4` y rumbo a la flecha, o el truco del apartado 5 |
 | 2 | La Viuda Coronada, con el casco encendido en rojo, frente a tres tripulantes de espaldas | Pelear en equipo contra un jefe | Gris verdoso y rojo | `Isla6` |
 | 3 | Forjamares y un tripulante, cada uno con su espada de fuego en alto, justo antes de cruzarlas | El arma que se gana | Naranja de fragua | `Isla12` |
-| 4 | Seis tripulantes navegan de día hacia una isla, con el pato de mascarón en primer plano | Jugar en grupo, y el barco | Azul claro | `Cangrejal` |
+| 4 | Seis tripulantes navegan de día hacia una isla, con el pato de mascarón en primer plano | Jugar en grupo, y el barco | Azul claro | `Volcancito` (en Cangrejal ya atardece) |
 | 5 | La Manta Eléctrica vuela entre sus mástiles, con rayos y su gorro de dormir | El humor y el espectáculo | Violeta eléctrico | `Isla9` |
-| 6 | Dos tripulantes por los aires, lanzados por los hongos hacia un cofre | La movilidad y la exploración | Verde de selva | `SelvaRebote` |
+| 6 | Dos tripulantes por los aires, lanzados por las camas de vela hacia un cofre | La movilidad y la exploración | Verde de selva | `SelvaRebote` |
 
 - **De reserva:** El Inquilino con un patito de hule por casa (`Isla7`) y El Farolero a oscuras con su farol verde (`Isla11`).
 - **Para la portada, todas menos la 2:** ya hay otros dos jefes, y a algunas personas las arañas les echan para atrás.

@@ -385,10 +385,11 @@ end
 return {
 	{
 		Species = "chasquido",
+		Face = { At = Vector3.new(0, 5.3, -0.4), Size = 5 },
 		Behavior = "Maestro",
 		Voice = "Cangrejo",
 		Pitch = 0.7,
-		Exposed = "¡Aplaude… con balas!",
+		Exposed = "Applaud… with bullets!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

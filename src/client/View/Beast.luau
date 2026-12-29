@@ -276,11 +276,11 @@ function Beast.geyser(position: Vector3, radius: number, tall: number)
 end
 
 -- Hilos de luz que lo atan de pies a cabeza y tiran de él un instante.
-function Beast.threads(from: Vector3, spots: { Vector3 }, times: number)
+function Beast.threads(from: Vector3, spots: { Vector3 }, times: number, wide: number?)
 	for beat = 0, times - 1 do
 		task.delay(beat * 0.26, function()
 			for _, spot in spots do
-				Fx.bolt(from, spot, rgb(226, 168, 60), 0.3, 1.1)
+				Fx.bolt(from, spot, rgb(226, 168, 60), 0.3, wide or 1.1)
 			end
 			Fx.emit("Spark", from, 12, rgb(255, 214, 120), 3)
 			Audio.play("Latigazo", from, 0.8, 1.5 - beat * 0.12)

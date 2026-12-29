@@ -5,7 +5,11 @@
 -- (los de WeaponConfig: revolver, pistola, r15, espada...), con PrimaryPart en la empuñadura.
 -- Attachments opcionales dentro del modelo: "Boca" (por donde dispara), "ManoIzquierda",
 -- "Filo0" y "Filo1" (estela de las armas cuerpo a cuerpo). Las piezas "Brillo" laten despacito.
--- El hacha ya usa el suyo (assets/Armas/hacha.rbxmx); la de aquí es solo la de reserva.
+-- Casi todas usan ya el suyo: el hacha (assets/Armas/hacha.rbxmx) y las que salen de blender/taller. Las de aquí son
+-- las de reserva, y la espada de fuego. Las skins son otro modelo del mismo arma, en Assets/Skins.
+--
+-- Huesos: un "Hueso_Nombre" (Attachment, en la empuñadura) dice alrededor de qué punto giran las piezas que llevan ese
+-- nombre en su atributo "Hueso". Los mueve View/WeaponMotion.
 local Make = require(script.Parent.Make)
 
 local rgb = Color3.fromRGB
@@ -28,7 +32,10 @@ export type Weapon = {
 	Edge1: Attachment?,
 	Loaded: { BasePart }, -- piezas que solo se ven con munición (el arpón puesto)
 	Glow: { BasePart }, -- grabados luminosos que laten
+	Bones: { [string]: Bone },
 }
+-- Un trozo que se mueve por su cuenta: sus piezas y, respecto a la empuñadura, el punto alrededor del que giran.
+export type Bone = { Pivot: CFrame, Pieces: { { Joint: Motor6D, Rest: CFrame } }, Way: Vector3 }
 
 local WeaponModels = {}
 
@@ -539,13 +546,15 @@ function builders.espadafuego(model, handle)
 	Make.attachment(handle, CFrame.new(0, 0, -4), "Boca")
 end
 
--- anchored = true para exhibirla; false para soldarla a una mano.
-function WeaponModels.create(id: string, anchored: boolean): Weapon
-	local own = Make.asset("Armas", id)
+-- anchored = true para exhibirla; false para soldarla a una mano. skin: el nombre de un modelo de Assets/Skins.
+function WeaponModels.create(id: string, anchored: boolean, skin: string?): Weapon
+	local own = if skin then Make.asset("Skins", skin) else nil
+	own = own or Make.asset("Armas", id)
 	local model = if own then own:Clone() else nil
 	local handle: BasePart
 	if model then
 		handle = model.PrimaryPart :: BasePart
+		model:PivotTo(CFrame.identity) -- en su archivo está donde lo dejó Studio
 	else
 		local built = Instance.new("Model")
 		handle = Make.part(built, Vector3.new(0.3, 0.3, 0.3), CFrame.identity, WOOD, { Transparency = 1 })
@@ -567,10 +576,19 @@ function WeaponModels.create(id: string, anchored: boolean): Weapon
 	local final = model :: Model
 	final.Name = id
 	local loaded: { BasePart }, glow: { BasePart } = {}, {}
+	local bones: { [string]: Bone } = {}
+	for _, item in handle:GetChildren() do
+		if item:IsA("Attachment") and string.sub(item.Name, 1, 6) == "Hueso_" then
+			bones[string.sub(item.Name, 7)] = { Pivot = item.CFrame, Pieces = {}, Way = Vector3.zero }
+		end
+	end
 	for _, part in final:GetDescendants() do
 		if part:IsA("BasePart") then
 			if part.Name == "Brillo" then
 				table.insert(glow, part)
+				if part:IsA("PartOperation") then
+					part.UsePartColor = true -- sin esto no cambia de color
+				end
 			end
 			part.CanCollide = false
 			part.CanQuery = false
@@ -580,12 +598,18 @@ function WeaponModels.create(id: string, anchored: boolean): Weapon
 				table.insert(loaded, part)
 			end
 			if part ~= handle and not anchored then
-				-- Weld con posición explícita: un WeldConstraint la calcularía al entrar al mundo, cuando
-				-- la empuñadura ya está en la mano y las demás piezas todavía no.
-				local weld = Instance.new("Weld")
-				weld.Part0, weld.Part1 = handle, part
-				weld.C0 = handle.CFrame:ToObjectSpace(part.CFrame)
-				weld.Parent = part
+				local rest = handle.CFrame:ToObjectSpace(part.CFrame)
+				local bone = bones[tostring(part:GetAttribute("Hueso"))]
+				if bone then
+					table.insert(bone.Pieces, { Joint = Make.joint(handle, part, rest), Rest = rest })
+					bone.Way += rest.Position - bone.Pivot.Position
+				else
+					-- Weld con posición explícita: un WeldConstraint la calcularía al entrar al mundo, cuando
+					-- la empuñadura ya está en la mano y las demás piezas todavía no.
+					local weld = Instance.new("Weld")
+					weld.Part0, weld.Part1, weld.C0 = handle, part, rest
+					weld.Parent = part
+				end
 			end
 		end
 	end
@@ -606,6 +630,7 @@ function WeaponModels.create(id: string, anchored: boolean): Weapon
 		Edge1 = spot("Filo1"),
 		Loaded = loaded,
 		Glow = glow,
+		Bones = bones,
 	}
 end
 

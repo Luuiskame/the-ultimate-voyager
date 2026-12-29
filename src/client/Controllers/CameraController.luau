@@ -19,6 +19,8 @@ local settings: any = UserSettings():GetService("UserGameSettings")
 local IS_STUDIO = RunService:IsStudio()
 local ZOOM = 11
 local HELM_ZOOM = 52 -- lejos: el barco mide 130 studs
+local WATCH_ZOOM = 17 -- mirando a otra persona
+local WATCH_TILT = math.rad(13) -- y más abajo, para que no la tape la tarjeta de volver
 local FOV = 74
 local STEEP = math.rad(78)
 local PULL_TOUCH, PULL_GAMEPAD = 3.6, 2.2 -- por segundo
@@ -38,6 +40,8 @@ CameraController.AtHelm = false
 CameraController.FaceCamera = false
 -- Ayuda de apuntado con el dedo o el mando: hacia dónde se deja llevar la mira (lo decide WeaponView).
 CameraController.Pull = nil :: Vector3?
+-- A quién se mira, si no es a uno mismo: a otra persona, mientras se está fuera (Ui/ReviveUi, que también pone el CameraSubject).
+CameraController.Watching = nil :: BasePart?
 -- Cuánto manda ahora la cámara de una escena, de 0 a 1 (ver stage).
 CameraController.Scene = 0
 -- A cuánto está girando la mirada quien juega, en radianes por segundo (sin contar la ayuda).
@@ -52,6 +56,7 @@ local zoom = ZOOM
 local fov = FOV
 local fovPunch = 0
 local shoulder = Vector3.new(2.6, 1, 0)
+local tilt = 0
 local drawn = false -- la cámara que se ve no es con la que se apunta: hay una foto o una escena
 
 type Scene = { View: (age: number) -> CFrame?, Began: number, Seconds: number, Fov: number }
@@ -149,7 +154,8 @@ end
 local function after(dt: number)
 	local camera = Workspace.CurrentCamera
 	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local watching = CameraController.Watching
+	local root = watching or character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local turned = dragged + (if clean then clean.LookVector:Angle(camera.CFrame.LookVector) else 0)
 	dragged = 0
 	clean = camera.CFrame
@@ -166,11 +172,13 @@ local function after(dt: number)
 
 	local helm = root ~= nil and root:GetAttribute("Helm") == true
 	CameraController.AtHelm = helm
-	zoom += ((if helm then HELM_ZOOM else ZOOM) - zoom) * (1 - math.exp(-5 * dt))
+	local far = if helm then HELM_ZOOM elseif watching then WATCH_ZOOM else ZOOM
+	zoom += (far - zoom) * (1 - math.exp(-5 * dt))
 	setZoom(zoom)
 
 	local wanted = if helm then Vector3.new(0, 12, 0) else Vector3.new(2.6, 1, 0)
 	shoulder = shoulder:Lerp(wanted, 1 - math.exp(-7 * dt))
+	tilt += ((if watching then WATCH_TILT else 0) - tilt) * (1 - math.exp(-7 * dt))
 
 	local base = camera.CFrame
 	local target = base:PointToWorldSpace(shoulder)
@@ -219,7 +227,7 @@ local function after(dt: number)
 			math.rad(math.noise(t, 3) * 7 * power)
 		) + Vector3.new(math.noise(t, 4), math.noise(t, 5), 0) * power * 1.6
 	end
-	camera.CFrame = aim * CFrame.Angles(math.rad(kickPitch), 0, 0) * shake
+	camera.CFrame = aim * CFrame.Angles(math.rad(kickPitch) - tilt, 0, 0) * shake
 
 	drawn = false
 	local show, share = scene, 0
@@ -244,6 +252,7 @@ local function after(dt: number)
 	if typeof(photo) == "CFrame" then
 		drawn = true
 		camera.CFrame = photo
+		camera.Focus = photo -- Roblox dibuja el terreno con detalle alrededor de este punto
 	end
 end
 

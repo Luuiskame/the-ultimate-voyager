@@ -440,7 +440,7 @@ function own.Stuck(view, seconds: number)
 	Audio.play("RocaRota", spot, 0.8, 1.3)
 	Audio.play("Yunque", spot, 1, 1.5)
 	CameraController.shakeFrom(spot, 0.7, 140)
-	BossFx.write(spot + UP * 24, "¡CLONC!", "Good", 58, math.min(seconds, 1.4))
+	BossFx.write(spot + UP * 24, "CLONK!", "Good", 58, math.min(seconds, 1.4))
 end
 
 function own.Free(view)
@@ -521,7 +521,7 @@ function own.Cut(view)
 	Fx.emit("Spark", spot, 16, PALE, 1.4)
 	Audio.play("Corte", spot, 1.4)
 	Audio.play("Cuerda", spot, 1.2, 1.7)
-	BossFx.write(spot + UP * 6, "¡HILO CORTADO!", "Good", 50, 1.4)
+	BossFx.write(spot + UP * 6, "THREAD CUT!", "Good", 50, 1.4)
 end
 
 function own.Slash(view)
@@ -587,7 +587,7 @@ function own.Swallow(view)
 			return
 		end
 		local mouth = Sculpt.joint(view, "Head", v3(0, 0.4, -1.4) * view.Scale)
-		BossFx.write(mouth + UP * 7, "¡GLUP!", "Bad", 62, 1.2)
+		BossFx.write(mouth + UP * 7, "GULP!", "Bad", 62, 1.2)
 		Fx.sphere(mouth, 1, 18, PALE, 0.6, 0.1)
 		Fx.emit("Star", mouth, 30, PALE, 2.4)
 		Audio.play("Trago", mouth, 1.6)
@@ -726,7 +726,7 @@ local function farewell(view: View)
 			if age > 0.9 and not freed then
 				freed = true
 				local mouth = start.Position + UP * 4.4 * scale
-				BossFx.write(mouth + UP * 6, "¡HIC!", "Good", 60, 1.2)
+				BossFx.write(mouth + UP * 6, "HIC!", "Good", 60, 1.2)
 				Fx.sphere(mouth, 1, 16, PALE, 0.5, 0.1)
 				Fx.emit("Star", mouth, 30, PALE, 2.2)
 				Audio.play("Pop", mouth, 1.6, 0.6)
@@ -746,7 +746,7 @@ local function farewell(view: View)
 			body = animate(view, flee, 0, now)
 			if not said then
 				said = true
-				BossFx.write(start.Position + UP * 12, "¡ME LAS PAGARÁN, PLEBEYOS!", "Note", 44, 2)
+				BossFx.write(start.Position + UP * 12, "YOU'LL PAY FOR THIS, PEASANTS!", "Note", 44, 2)
 				Audio.play("Piojeza", start.Position, 1.4, 1.5)
 			end
 			if tick > 0.1 then
@@ -800,7 +800,7 @@ return {
 		Species = "piojeza",
 		Behavior = "Puppeteer",
 		Voice = "Piojeza",
-		Exposed = "¡Ahora, dale!",
+		Exposed = "Now, hit her!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

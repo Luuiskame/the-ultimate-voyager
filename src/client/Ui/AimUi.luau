@@ -1,11 +1,11 @@
 --!strict
--- Lo que vive alrededor de la mira: cruz, marca de impacto, de dónde te pegan, viñeta de daño y la
--- flecha que señala el objetivo.
+-- Lo que vive alrededor de la mira: cruz, marca de impacto, de dónde te pegan, viñeta de daño, lo que te
+-- estás tomando para curarte y la flecha que señala el objetivo.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
+local ItemConfig = require(ReplicatedStorage.Shared.Config.ItemConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
@@ -14,6 +14,11 @@ local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local WeaponView = require(script.Parent.Parent.View.WeaponView)
+local Actions = require(script.Parent.Actions)
+local DialogueUi = require(script.Parent.DialogueUi)
+local Edge = require(script.Parent.Edge)
+local Hud = require(script.Parent.Hud)
+local ItemIcon = require(script.Parent.ItemIcon)
 local Kit = require(script.Parent.Kit)
 
 local player = Players.LocalPlayer
@@ -21,6 +26,7 @@ local C = Kit.Colors
 local make = Kit.make
 
 local AimUi = {}
+AimUi.Marker = nil :: Frame? -- la flecha del objetivo, para que las caras de los compañeros no se le pongan encima
 
 local screen: ScreenGui
 local cross: { Frame } = {}
@@ -60,7 +66,7 @@ local function stepCross(now: number, dt: number)
 	local slot = humanoid and (humanoid:GetAttribute("Slot") :: number?) or 0
 	local id = WeaponStats.idOfSlot(slot)
 	local alive = humanoid ~= nil and humanoid.Health > 0
-	local show = alive and not Input.MenuOpen and id ~= nil
+	local show = alive and not Input.MenuOpen and id ~= nil and not Actions.sip()
 	local stats = id and WeaponStats.base(id)
 	local melee = stats ~= nil and stats.Kind == "Melee"
 	local seq = humanoid and (humanoid:GetAttribute("Seq") :: number?) or 0
@@ -188,6 +194,56 @@ local function stepPain(dt: number)
 	end
 end
 
+-- Curándose ----------------------------------------------------------------------------------------------
+
+-- Qué se está tomando y cuánto le falta. Mientras se ve, no hay cruz: así no se puede disparar.
+local sip: Frame
+local sipIcon: ViewportFrame
+local sipText: TextLabel
+local sipBar: Kit.Bar
+
+local function buildSip()
+	sip = Kit.panel({
+		Name = "Curandose",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.5, 48),
+		Size = UDim2.fromOffset(226, 56),
+		BackgroundTransparency = 0.3,
+		Visible = false,
+		Parent = screen,
+	})
+	Kit.scaled(sip, 0.8, 1.2)
+	sipIcon = ItemIcon.create(nil, {
+		Position = UDim2.fromOffset(6, 5),
+		Size = UDim2.fromOffset(46, 46),
+		Parent = sip,
+	})
+	sipText = Kit.label({
+		Position = UDim2.fromOffset(60, 6),
+		Size = UDim2.fromOffset(156, 22),
+		TextSize = 17,
+		Parent = sip,
+	})
+	sipBar =
+		Kit.bar({ Position = UDim2.fromOffset(60, 33), Size = UDim2.fromOffset(152, 12), Parent = sip }, C.Green, 12)
+end
+
+local function stepSip()
+	local id, done, left = Actions.sip()
+	sip.Visible = id ~= nil and not Input.MenuOpen
+	if id then
+		-- Debajo de la mira, salvo que ahí esté hablando alguien: entonces, arriba, debajo del objetivo. (Esta pantalla llega hasta los
+		-- bordes y la del marcador no: cada una cuenta desde su esquina.)
+		local corner = if Hud.Screen then Hud.Screen.AbsolutePosition.Y - screen.AbsolutePosition.Y else 0
+		sip.Position = if DialogueUi.busy()
+			then UDim2.new(0.5, 0, 0, corner + Hud.topEdge())
+			else UDim2.new(0.5, 0, 0.5, 48)
+		ItemIcon.set(sipIcon, id)
+		sipText.Text = `{if ItemConfig.Items[id].Drink then "Drinking" else "Eating"}  {string.format("%.1f", left)} s`
+		sipBar.Set(done, "")
+	end
+end
+
 -- Flecha del objetivo -------------------------------------------------------------------------------
 
 local marker: Frame
@@ -203,6 +259,7 @@ local function buildMarker()
 		Parent = screen,
 	})
 	Kit.scaled(marker, 0.75, 1.2)
+	AimUi.Marker = marker
 	arrow = Kit.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -224,37 +281,6 @@ local function buildMarker()
 		Outline = 2,
 		Parent = marker,
 	})
-end
-
--- Aparta la flecha de los paneles y botones que pisaría (Kit.Solid).
-local function dodge(spot: Vector2): Vector2
-	local x, y = spot.X, spot.Y
-	local side = marker.AbsoluteSize.X / 2
-	local above, below = side * 1.35, side * 0.8 -- los metros van encima de la punta
-	for _ = 1, 5 do
-		local moved = false
-		for panel, way in Kit.Solid do
-			local corner = panel.AbsolutePosition - screen.AbsolutePosition
-			local far = corner + panel.AbsoluteSize
-			local across = x > corner.X - side and x < far.X + side
-			if panel.Visible and across and y > corner.Y - below and y < far.Y + above then
-				moved = true
-				if way == "Derecha" then
-					x = far.X + side
-				elseif way == "Izquierda" then
-					x = corner.X - side
-				elseif way == "Encima" then
-					y = corner.Y - below
-				else
-					y = far.Y + above
-				end
-			end
-		end
-		if not moved then
-			break
-		end
-	end
-	return Vector2.new(x, y)
 end
 
 local aside = Vector2.zero -- cuánto se aparta ahora mismo
@@ -283,39 +309,15 @@ local function stepMarker(state: Instance, now: number, dt: number)
 	end
 	local fresh = not marker.Visible
 	marker.Visible = true
-	-- En un teléfono con muesca, esta pantalla empieza antes que la que mide la cámara.
-	local camera = Workspace.CurrentCamera
-	local origin, size, view = screen.AbsolutePosition, screen.AbsoluteSize, camera.ViewportSize
-	local spot = camera:WorldToScreenPoint(point)
-	local x, y = spot.X - origin.X, spot.Y - origin.Y
-	local center = size / 2
-	local margin = Vector2.new((size.X - view.X) / 2 + view.X * 0.08, size.Y * 0.14)
-	local inside = spot.Z > 0 and x > margin.X and x < size.X - margin.X and y > margin.Y and y < size.Y - margin.Y
-	local place: Vector2, facing: Vector2
-	if inside then
-		place = Vector2.new(x, y - 22)
-	else
-		-- Fuera de pantalla: se queda en el borde señalando hacia allá.
-		local offset = Vector2.new(x, y) - center
-		if spot.Z <= 0 then
-			offset = -offset
-			if math.abs(offset.Y) < size.Y * 0.3 then
-				offset = Vector2.new(offset.X, size.Y * 0.4)
-			end
-		end
-		local direction = if offset.Magnitude > 1 then offset.Unit else Vector2.new(0, 1)
-		-- Por abajo se queda más arriba: ahí están la vida, las armas y los botones.
-		local limit = center - Vector2.new(margin.X, if direction.Y > 0 then size.Y * 0.28 else margin.Y)
-		local reach =
-			math.min(limit.X / math.max(math.abs(direction.X), 0.001), limit.Y / math.max(math.abs(direction.Y), 0.001))
-		place = center + direction * reach
-		facing = direction
-	end
-	local apart = dodge(place) - place
+	local spot = Edge.find(screen, point)
+	local place = if spot.Inside then spot.Place - Vector2.new(0, 22) else spot.Place
+	local facing = spot.Way
+	local side = marker.AbsoluteSize.X / 2 -- los metros van encima de la punta
+	local apart = Edge.dodge(screen, place, side, side * 1.35, side * 0.8) - place
 	aside = if fresh then apart else aside:Lerp(apart, 1 - math.exp(-14 * dt))
 	place += aside
-	if inside then
-		facing = Vector2.new(x, y) - place -- si se aparta, sigue señalando al sitio
+	if spot.Inside then
+		facing = spot.Place - place -- si se aparta, sigue señalando al sitio
 		place -= Vector2.new(0, math.sin(now * 5) * 5)
 	end
 	arrow.Rotation = math.deg(math.atan2(facing.Y, facing.X)) - 90
@@ -330,6 +332,7 @@ function AimUi.start()
 	screen = Kit.screen("Mira", 6, true)
 	buildVignette()
 	buildCross()
+	buildSip()
 	buildMarker()
 	table.insert(WeaponView.Hit, function(crit: boolean)
 		if crit or os.clock() - hitAt > 0.12 then
@@ -343,6 +346,7 @@ function AimUi.start()
 		local now = os.clock()
 		stepCross(now, dt)
 		stepPain(dt)
+		stepSip()
 		stepMarker(state, now, dt)
 	end)
 end

@@ -1,11 +1,13 @@
 --!strict
--- Tarjeta de controles (H, cruceta arriba o su botón en táctil), los botones redondos de ayuda, música, bolsa y, para
--- quien creó el juego, regalar armas. Solo dentro de Studio, también el panel de pruebas (P).
+-- Tarjeta de controles (H, cruceta arriba o su botón en táctil), con los ajustes, y los botones redondos: ayuda, música, la
+-- bolsa (en el lobby, las recompensas) y, para quien creó el juego, regalar armas. Solo dentro de Studio, también el panel de
+-- pruebas (P).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Locker = require(ReplicatedStorage.Shared.Locker)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
@@ -18,6 +20,7 @@ local Hud = require(script.Parent.Hud)
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Notices = require(script.Parent.Notices)
+local RewardUi = require(script.Parent.RewardUi)
 
 local player = Players.LocalPlayer
 local C = Kit.Colors
@@ -26,52 +29,54 @@ local make, label = Kit.make, Kit.label
 local HelpUi = {}
 
 local KEYBOARD = {
-	{ "W A S D", "Moverte" },
-	{ "SHIFT", "Correr" },
-	{ "ESPACIO", "Saltar · otra vez en el aire" },
-	{ "Q", "Dash (2 cargas)" },
-	{ "C / CTRL", "Deslizarte · nadando, bucear" },
-	{ "CLIC", "Atacar" },
-	{ "CLIC DER.", "Poder del arma" },
-	{ "R", "Recargar" },
-	{ "1-9 / RUEDA", "Cambiar de arma" },
-	{ "F", "Curarte" },
-	{ "B", "Bolsa: usar, ordenar y soltar" },
-	{ "E", "Usar · recoger barriles" },
-	{ "M", "Música" },
-	{ "H", "Ver u ocultar esto" },
+	{ "W A S D", "Move" },
+	{ "SHIFT", "Sprint" },
+	{ "SPACE", "Jump · again in midair" },
+	{ "Q", "Dash (2 charges)" },
+	{ "C / CTRL", "Slide · dive when swimming" },
+	{ "CLICK", "Attack" },
+	{ "RIGHT CLICK", "Weapon power" },
+	{ "R", "Reload" },
+	{ "1-9 / WHEEL", "Switch weapon" },
+	{ "F", "Heal" },
+	{ "B", "Bag · in the lobby, rewards" },
+	{ "E", "Use · pick things up" },
+	{ "V", "Bring a crewmate back" },
+	{ "M", "Music" },
+	{ "H", "Show or hide this" },
 }
 local GAMEPAD = {
-	{ "PALANCA", "Moverte · a fondo, correr" },
-	{ "A", "Saltar · otra vez en el aire" },
-	{ "B", "Dash (2 cargas)" },
-	{ "L1", "Deslizarte · nadando, bucear" },
-	{ "R2", "Atacar" },
-	{ "L2", "Poder del arma" },
-	{ "R1", "Recargar" },
-	{ "CRUCETA ◄ ►", "Cambiar de arma" },
-	{ "Y", "Curarte" },
-	{ "CRUCETA ▼", "Bolsa: usar, ordenar y soltar" },
-	{ "X", "Usar · recoger barriles" },
-	{ "CRUCETA ▲", "Ver u ocultar esto" },
-	{ "SELECT", "Música" },
+	{ "STICK", "Move · all the way to sprint" },
+	{ "A", "Jump · again in midair" },
+	{ "B", "Dash (2 charges)" },
+	{ "L1", "Slide · dive when swimming" },
+	{ "R2", "Attack" },
+	{ "L2", "Weapon power" },
+	{ "R1", "Reload" },
+	{ "D-PAD ◄ ►", "Switch weapon" },
+	{ "Y", "Heal" },
+	{ "D-PAD ▼", "Bag · in the lobby, rewards" },
+	{ "X", "Use · pick things up" },
+	{ "R3", "Bring a crewmate back" },
+	{ "D-PAD ▲", "Show or hide this" },
+	{ "SELECT", "Music" },
 }
 -- Con @, el icono de ese botón.
 local TOUCH = {
-	{ "PALANCA", "Moverte · a fondo, correr" },
-	{ "ARRASTRAR", "Mirar, también desde un botón" },
-	{ "FLECHA", "Saltar · otra vez en el aire" },
-	{ "@Dash", "Dash (2 cargas)" },
-	{ "@Slide", "Deslizarte · nadando, bucear" },
-	{ "@Fire", "Atacar · si apuntas, dispara solo" },
-	{ "@Power", "Poder del arma" },
-	{ "@Reload", "Recargar" },
-	{ "@Heal", "Curarte" },
-	{ "CASILLAS", "Toca un arma para sacarla" },
-	{ "@Bag", "Bolsa: usar, ordenar y soltar" },
-	{ "CARTELES", "Tócalos: usar, recoger barriles" },
-	{ "@Music", "Música" },
-	{ "@Help", "Ver u ocultar esto" },
+	{ "STICK", "Move · all the way to sprint" },
+	{ "DRAG", "Look around, buttons included" },
+	{ "ARROW", "Jump · again in midair" },
+	{ "@Dash", "Dash (2 charges)" },
+	{ "@Slide", "Slide · dive when swimming" },
+	{ "@Fire", "Attack · aim and it fires itself" },
+	{ "@Power", "Weapon power" },
+	{ "@Reload", "Reload" },
+	{ "@Heal", "Heal" },
+	{ "SLOTS", "Tap a weapon to draw it" },
+	{ "@Bag", "Bag: use, sort and drop" },
+	{ "PROMPTS", "Tap them: use, pick things up" },
+	{ "@Music", "Music" },
+	{ "@Help", "Show or hide this" },
 }
 
 local screen: ScreenGui
@@ -79,27 +84,43 @@ local help: Frame
 local titleText: TextLabel
 local helpScale: UIScale
 local rows: Frame
-local tuning: Frame -- táctil: los ajustes, debajo de los controles
-local fireButton: TextButton
-local speedButton: TextButton
+local tuning: Frame -- los ajustes, debajo de los controles
+local fireButton: TextButton -- táctil
+local speedButton: TextButton -- táctil
+local showButton: TextButton -- qué se lleva sobre la cabeza: solo para quien tiene algo que llevar
 local leaveButton: TextButton
 local closeButton: TextButton
 local bar: ScreenGui -- táctil: en la barra de arriba
 local menu: Frame -- teclado y mando: abajo a la izquierda
 -- Place = lleva un botón a su sitio en la fila.
-type Set = { Help: Kit.Round, Music: Kit.Round, Bag: Kit.Round, Gift: Kit.Round, Place: (Kit.Round, number) -> () }
+type Set = {
+	Help: Kit.Round,
+	Music: Kit.Round,
+	Bag: Kit.Round,
+	Reward: Kit.Round,
+	Gift: Kit.Round,
+	News: Frame,
+	Place: (Kit.Round, number) -> (),
+}
 local sets: { Set } = {}
 local DARK = Color3.fromRGB(58, 60, 66)
 local ROW = 26
 local COLUMN = 320
 local TOP = 46 -- lo que ocupa el título
 local TUNING = 54 -- y los ajustes
-local SPEEDS = { { 0.7, "lenta" }, { 1, "normal" }, { 1.4, "rápida" }, { 1.9, "muy rápida" } } :: { { any } }
+local SPEEDS = { { 0.7, "slow" }, { 1, "normal" }, { 1.4, "fast" }, { 1.9, "very fast" } } :: { { any } }
 local grid: UIGridLayout
 local cardSize = Vector2.zero -- de la tarjeta, sin el botón de abandonar
 local pinned = false -- abierta a propósito con H
 local dismissed = Settings.Welcomed
 local WELCOME = 14 -- segundos que se enseña sola al llegar
+
+-- En el lobby, con teclado o mando, acompaña desde la esquina y el ratón sigue apuntando. En el viaje, en táctil o si hay algo
+-- que elegir en los ajustes, es un menú y va al centro.
+local function isCentral(): boolean
+	local choosing = pinned and #Locker.shows(player) > 0
+	return player:GetAttribute("InVoyage") == true or Input.isTouch() or choosing
+end
 
 local function fill()
 	for _, child in rows:GetChildren() do
@@ -113,8 +134,21 @@ local function fill()
 	local lines = math.ceil(#entries / columns)
 	grid.FillDirectionMaxCells = lines
 	local tall = TOP + lines * ROW + 10
-	tuning.Visible = Input.isTouch()
+	local touch = Input.isTouch()
+	local proud = isCentral() and #Locker.shows(player) > 0
+	tuning.Visible = touch or proud
 	tuning.Position = UDim2.fromOffset(16, tall)
+	fireButton.Visible, speedButton.Visible, showButton.Visible = touch, touch, proud
+	local options: { TextButton } = {}
+	for _, button in { fireButton, speedButton, showButton } do
+		if button.Visible then
+			table.insert(options, button)
+		end
+	end
+	for index, button in options do
+		button.Position = UDim2.new((index - 1) / #options, if index > 1 then 5 else 0, 0, 0)
+		button.Size = UDim2.new(1 / #options, if #options > 1 then -5 else 0, 1, 0)
+	end
 	cardSize = Vector2.new(columns * (COLUMN + 16) + 16, tall + (if tuning.Visible then TUNING else 0))
 	for index, entry in entries do
 		local row = make("Frame", {
@@ -162,11 +196,15 @@ local function speedIndex(): number
 end
 
 local function showSettings()
-	fireButton.Text = `Disparo automático: {if Settings.AutoFire then "sí" else "no"}`
+	fireButton.Text = `Auto-fire: {if Settings.AutoFire then "on" else "off"}`
 	fireButton.BackgroundColor3 = if Settings.AutoFire then C.Green else C.InkSoft
-	speedButton.Text = `Cámara: {SPEEDS[speedIndex()][2]}`
+	speedButton.Text = `Camera: {SPEEDS[speedIndex()][2]}`
+	local what = Locker.showing(player)
+	showButton.Text = `Show off: {Locker.showName(player, what)}`
+	showButton.BackgroundColor3 = if what == "None" then C.InkSoft else C.Orange
 end
 
+local wasCentral = false
 local staged = false -- hay una escena de cine: la ayuda y sus botones se esconden (ver CineUi)
 
 local function refresh()
@@ -175,12 +213,14 @@ local function refresh()
 	-- el viaje, solo si la pides.
 	local boarding = (player:GetAttribute("CrewId") :: number? or 0) ~= 0 -- ahí manda el panel de tripulación
 	local touch = Input.isTouch()
-	-- En el lobby acompaña desde la esquina, y se aparta si se abre un panel. En el viaje (y en táctil)
-	-- es un menú y va al centro.
-	local central = voyage or touch
+	local central = isCentral()
+	if central ~= wasCentral then
+		wasCentral = central
+		fill()
+	end
 	local show = pinned
 	if not central then
-		show = not Input.MenuOpen and (pinned or not boarding and not dismissed)
+		show = not Input.MenuOpen and (pinned or not boarding and not dismissed) -- se aparta si se abre un panel
 	end
 	local fit = Kit.baseScale(helpScale)
 	help.Visible = show
@@ -193,15 +233,18 @@ local function refresh()
 	menu.Position = UDim2.new(0, 20, 1, -12 - 10 * fit)
 	local pad = Input.isGamepad()
 	for _, set in sets do
-		set.Bag.Button.Visible = voyage
-		set.Gift.Button.Visible = player:GetAttribute("Admin") == true
-		set.Place(set.Gift, if voyage then 4 else 3) -- en el lobby no hay bolsa: ocupa su hueco
+		local out = player:GetAttribute("Out") == true -- sin vidas: ahí va la tarjeta de volver
+		set.Bag.Button.Visible = voyage and not out
+		set.Reward.Button.Visible = not voyage -- en el lobby no hay bolsa: ocupa su hueco
+		set.News.Visible = RewardUi.ready()
+		set.Gift.Button.Visible = player:GetAttribute("Admin") == true and not out
 		Icons.set(set.Music.Icon, if Audio.MusicEnabled then "Music" else "MusicOff")
 	end
 	local keys = sets[2]
 	keys.Help.Key(if pad then "▲" else "H")
 	keys.Music.Key(if pad then "SELECT" else "M")
 	keys.Bag.Key(if pad then "▼" else "B")
+	keys.Reward.Key(if pad then "▼" else "B")
 	keys.Gift.Key(if pad then "" else "G")
 	closeButton.Visible = pinned and central
 	leaveButton.Visible = pinned and voyage
@@ -224,7 +267,7 @@ function HelpUi.toggle()
 end
 
 local function toggleMusic()
-	Notices.show(if Audio.toggleMusic() then "Música: sí" else "Música: no")
+	Notices.show(if Audio.toggleMusic() then "Music: on" else "Music: off")
 	refresh()
 end
 
@@ -247,11 +290,33 @@ local function buildButtons(parent: Instance, size: number, step: number, topbar
 		end
 		return round
 	end
+	local reward = add(3, "Rewards", "Reward", RewardUi.toggle)
 	table.insert(sets, {
-		Help = add(1, "Ayuda", "Help", HelpUi.toggle),
-		Music = add(2, "Música", "Music", toggleMusic),
-		Bag = add(3, "Bolsa", "Bag", BagUi.toggle),
-		Gift = add(4, "Regalar", "Gift", GiftUi.toggle),
+		Help = add(1, "Help", "Help", HelpUi.toggle),
+		Music = add(2, "Music", "Music", toggleMusic),
+		Bag = add(3, "Bag", "Bag", BagUi.toggle),
+		Reward = reward,
+		News = make("Frame", { -- hay algo que cobrar
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(if topbar then 0.86 else 0.12, 0.14), -- al otro lado va la tecla
+			Size = UDim2.fromScale(0.36, 0.36),
+			BackgroundColor3 = C.Orange,
+			BorderSizePixel = 0,
+			Visible = false,
+			ZIndex = 5,
+			Parent = reward.Button,
+		}, {
+			make("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			Kit.stroke(C.White, 1.5, 0.1),
+			label({
+				Size = UDim2.fromScale(1, 1),
+				Text = "!",
+				TextScaled = true,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				ZIndex = 6,
+			}),
+		}),
+		Gift = add(4, "Gift", "Gift", GiftUi.toggle),
 		Place = place,
 	})
 end
@@ -281,7 +346,7 @@ local function buildHelp()
 	titleText = label({
 		Position = UDim2.fromOffset(18, 10),
 		Size = UDim2.fromOffset(300, 26),
-		Text = "CONTROLES",
+		Text = "CONTROLS",
 		TextSize = 24,
 		FontFace = Kit.NumberFont,
 		Parent = help,
@@ -309,10 +374,8 @@ local function buildHelp()
 		BackgroundTransparency = 1,
 		Parent = help,
 	})
-	local function option(x: number, onClick: () -> ()): TextButton
+	local function option(onClick: () -> ()): TextButton
 		return Kit.button({
-			Position = UDim2.new(x, if x > 0 then 6 else 0, 0, 0),
-			Size = UDim2.new(0.5, -6, 1, 0),
 			TextSize = 17,
 			BackgroundColor3 = C.InkSoft,
 			Parent = tuning,
@@ -322,18 +385,23 @@ local function buildHelp()
 			showSettings()
 		end)
 	end
-	fireButton = option(0, function()
+	fireButton = option(function()
 		Settings.set("AutoFire", not Settings.AutoFire)
 	end)
-	speedButton = option(0.5, function()
+	speedButton = option(function()
 		Settings.set("LookSpeed", SPEEDS[speedIndex() % #SPEEDS + 1][1])
+	end)
+	showButton = option(function()
+		local options = Locker.shows(player)
+		local at = table.find(options, Locker.showing(player)) or #options
+		Net.event("LockerAction"):FireServer("Show", options[at % #options + 1])
 	end)
 	showSettings()
 	leaveButton = Kit.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
 		Size = UDim2.fromOffset(300, 46),
-		Text = "Abandonar el viaje",
+		Text = "Leave the voyage",
 		TextSize = 17,
 		BackgroundColor3 = C.Red,
 		Visible = false,
@@ -366,7 +434,7 @@ local function buildDev()
 	label({
 		LayoutOrder = 0,
 		Size = UDim2.new(1, 0, 0, 40),
-		Text = `PRUEBAS <font size="14" color="#BCC0C8">solo en Studio · P</font>`,
+		Text = `TESTING <font size="14" color="#BCC0C8">Studio only · P</font>`,
 		TextSize = 18,
 		Parent = panel,
 	})
@@ -385,21 +453,26 @@ local function buildDev()
 	})
 	local options: { { any } } = {}
 	for index = 2, #RouteConfig.Stops do
-		table.insert(options, { `Ir a {RouteConfig.Stops[index].Name}`, "Go", index, C.Teal })
+		table.insert(options, { `Go to {RouteConfig.Stops[index].Name}`, "Go", index, C.Teal })
 	end
 	for _, option in
 		{
-			{ "+2000 monedas", "Coins", nil, C.Yellow },
-			{ "Modo dueño sí / no", "Owner", nil, C.Yellow },
-			{ "Todas las armas", "Weapons", nil, C.Orange },
-			{ "Curaciones", "Items", nil, C.Green },
-			{ "Tanque lleno", "Fuel", nil, C.Green },
-			{ "Inmortal sí / no", "God", nil, C.Purple },
+			{ "+2000 coins", "Coins", nil, C.Yellow },
+			{ "Owner mode on / off", "Owner", nil, C.Yellow },
+			{ "Every weapon", "Weapons", nil, C.Orange },
+			{ "Healing items", "Items", nil, C.Green },
+			{ "Full tank", "Fuel", nil, C.Green },
+			{ "Invincible on / off", "God", nil, C.Purple },
+			{ "Lose a life", "Down", nil, C.Red },
 			-- Una lista: en cada toque, lo siguiente.
-			{ "Otra corona", "Crown", { "Gold", "Bosses", "Red", "" }, C.Pink },
-			{ "Una victoria más", "Win", nil, C.Pink },
-			{ "Ganar con todos los jefes", "Win", "Bosses", C.Pink },
-			{ "Tablas llenas, a medias, vacías", "Hall", { 10, 4, 0 }, C.Pink },
+			{ "Next crown", "Crown", { "Gold", "Bosses", "Red", "" }, C.Pink },
+			{ "Next top place", "Rank", { 1, 2, 3, 4, 10, 0 }, C.Pink },
+			{ "Next day", "Locker", "Day", C.Blue },
+			{ "+1 h of play time", "Locker", "Hour", C.Blue },
+			{ "Every aura and skin", "Locker", "All", C.Blue },
+			{ "One more win", "Win", nil, C.Pink },
+			{ "Win with every boss", "Win", "Bosses", C.Pink },
+			{ "Boards full, half, empty", "Hall", { 10, 4, 0 }, C.Pink },
 		} :: { { any } }
 	do
 		table.insert(options, option)
@@ -421,7 +494,7 @@ local function buildDev()
 				value = value[turns[index]]
 			end
 			remote:FireServer(option[2], value)
-			if option[2] == "Go" then
+			if option[2] == "Go" or option[2] == "Down" then
 				panel.Visible = false
 				Input.setMenu("Pruebas", false)
 			end
@@ -459,6 +532,15 @@ function HelpUi.start()
 	end)
 	player:GetAttributeChangedSignal("CrewId"):Connect(refresh)
 	player:GetAttributeChangedSignal("Admin"):Connect(refresh)
+	player:GetAttributeChangedSignal("Out"):Connect(refresh)
+	table.insert(RewardUi.Changed, refresh)
+	for _, name in { "Rank", "Crown", "Show" } do
+		player:GetAttributeChangedSignal(name):Connect(function()
+			showSettings()
+			fill()
+			refresh()
+		end)
+	end
 	table.insert(Input.MenuChanged, refresh)
 	Kit.onResize(screen, refresh)
 	task.spawn(function()

@@ -27,12 +27,9 @@ return table.freeze({
 		RegenCap = 0.4, -- solo se regenera hasta este % de la vida; el resto se cura con objetos o en la ciudad
 	},
 
+	-- Las vidas y lo que se tarda en volver, en ReviveConfig.
 	Respawn = {
-		WithCrewAlive = 7, -- alguien de la tripulación sigue vivo: vuelves al barco
-		WithLifebuoy = 4, -- no queda nadie, pero hay flotadores
-		WipeDelay = 5, -- no queda nadie ni nada: último puerto seguro
-		Lifebuoys = 2, -- flotadores con los que zarpa (y se recargan en cada puerto)
-		WipeCoinPenalty = 0.2,
+		WipeDelay = 5, -- naufragio: segundos hasta volver al lobby
 		LobbyDelay = 2,
 	},
 
@@ -49,24 +46,23 @@ return table.freeze({
 
 	-- Veces por segundo que se manda dónde está cada compañero sobre la cubierta (solo para dibujarlo).
 	CrewPoseRate = 20,
+	-- Y veces por segundo que se manda dónde está cada uno, por lejos que esté (para señalarlo en pantalla).
+	CrewSpotRate = 4,
 
-	-- Lo que sueltan los bichos: algo para curarse o, si no sale, munición (si llevas un arma que la gaste).
+	-- Lo que sueltan los bichos, además de monedas: muy de vez en cuando, algo para curarse.
 	Pickups = {
 		ItemChance = 0.12, -- qué cosa, según su Chance (ItemConfig)
-		AmmoChance = 0.36,
-		MinionAmmo = 0.75, -- la de los que ayudan a un jefe: así una pelea larga se alimenta sola
-		AmmoShare = 0.35, -- cuánta cada vez: parte de una caja de munición de la armería
 	},
 
 	-- Lo que hay dentro de las casas de las islas. El primer sitio de cada casa siempre da monedas (sueltas o
-	-- en un cofre); en los demás sale una de estas cosas, según su peso.
+	-- en un cofre); los demás pueden estar vacíos (Empty) o tener una de estas cosas, según su peso.
 	HouseLoot = {
 		Radius = 6,
-		Coins = 6,
+		Coins = 4, -- lo que da una nasa
 		ChestChance = 0.2,
-		ChestCoins = 20,
-		Weights = { Coins = 4, mango = 5, coco = 3, pocionroja = 2, pocionverde = 1, Ammo = 9, barril = 3 } :: { [string]: number },
-		AmmoShare = 0.6, -- parte de una caja de munición de la armería
+		ChestCoins = 12,
+		Empty = 0.3,
+		Weights = { Coins = 8, mango = 4, coco = 2, pocionroja = 1, pocionverde = 1, barril = 3 } :: { [string]: number },
 	},
 
 	-- Nombres de carpetas y atributos que comparten servidor y cliente.

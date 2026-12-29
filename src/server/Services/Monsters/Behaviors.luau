@@ -2,6 +2,10 @@
 -- Qué hace cada tipo de bicho. Dos reglas de oro:
 --   * TODO ataque avisa antes (Windup) y se puede esquivar.
 --   * Nadie ataca el barco: los bichos suben a cubierta a por la tripulación.
+-- Los bichos de siempre llevan el nombre del animal que imitan. Lo que se ve es un trasto del puerto (View/Flotsam):
+-- cangrejo = nasa, planta = bocina de barco, coquero = impermeable, tiburon = bote de remos, piranha = bota,
+-- medusa = paraguas, arana = lámpara de araña, aranita = candelabro y gallina = el cofre que huye.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
@@ -14,6 +18,8 @@ local Profiles = require(script.Parent.Parent.Profiles)
 local Bosses = require(script.Parent.Bosses)
 local Fight = require(script.Parent.Fight)
 local Moves = require(script.Parent.Moves)
+local Ring = require(script.Parent.Ring)
+local State = require(script.Parent.Parent.State)
 local Types = require(script.Parent.Types)
 
 type Monster = Types.Monster
@@ -107,7 +113,6 @@ function Behaviors.isImmune(m: Monster): boolean
 	return m.Memory.Shut == true
 		or state == "Shield"
 		or (kind == "Chaser" and state == "Fuse")
-		or (kind == "Spouter" and (state == "Idle" or state == "Dive" or state == "Under"))
 		or (kind == "Widow" and (state == "Idle" or state == "Intro"))
 end
 
@@ -224,7 +229,7 @@ local function notice(m: Monster): number
 	return m.Memory.Windup or m.Def.Windup
 end
 
--- Cangrejos: persiguen y pegan con la pinza.
+-- Nasas (cangrejo): persiguen y pegan con la pinza.
 function think.Chaser(m, targets, dt)
 	local now = os.clock()
 	if m.State == "Idle" then
@@ -304,10 +309,111 @@ function think.Chaser(m, targets, dt)
 	elseif m.State == "Return" then
 		goHome(m, dt)
 	elseif m.State == "Fuse" then
-		-- Variante magma: al morir se hincha y explota.
+		-- La que lleva un tonel con su mecha: al morir se hincha y explota.
 		if age(m) > 0.6 then
-			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.4, "Fire")
+			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.4, "Ember")
 			Monsters.kill(m, m.LastHitBy)
+		end
+	end
+end
+
+-- El cofre que huye (gallina): no pega a nadie. Corre a trompicones, con cada golpe suelta monedas para toda la tripulación y, si
+-- no lo revientan a tiempo, escarba y desaparece.
+local FLIGHT = MonsterConfig.Runaway
+local COMPASS = 12
+
+local function sailors(): { Player }
+	local list: { Player } = {}
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("InVoyage") then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- Suelta lo que toque por lo que lleva perdido (1 = todo).
+local function shed(m: Monster, lost: number)
+	local due = math.min(math.floor(lost * (FLIGHT.Drops + 1)), FLIGHT.Drops) - (m.Memory.Shed or 0)
+	if due <= 0 then
+		return
+	end
+	m.Memory.Shed = (m.Memory.Shed or 0) + due
+	local coins = math.max(1, FLIGHT.Spill * due * MonsterConfig.Tiers[m.Tier].Coins)
+	for _, player in sailors() do
+		Profiles.addCoins(player, coins, Monsters.center(m))
+	end
+end
+
+-- Por dónde tirar: lejos de quien lo persigue, sin dar media vuelta porque sí, y por donde haya suelo y no tope con nada.
+local function escape(m: Monster, from: Vector3): Vector3
+	local away = unit(flat(m.Position - from))
+	local best, high = away, -math.huge
+	for index = 0, COMPASS - 1 do
+		local way = CFrame.fromAxisAngle(UP, index / COMPASS * math.pi * 2):VectorToWorldSpace(away)
+		local ahead = m.Position + way * FLIGHT.Look
+		local y = Monsters.groundAt(ahead.X, m.Position.Y, ahead.Z, nil, 16)
+		if not y or y < 1 or y - m.Position.Y > 5 or Monsters.blocked(m, way, FLIGHT.Look) then
+			continue
+		end
+		local lost = math.max(flat(ahead - m.Home).Magnitude - FLIGHT.Roam, 0)
+		local score = way:Dot(away) + way:Dot(m.Aim) * 0.6 - lost * 0.06 + math.random() * 0.3
+		if score > high then
+			best, high = way, score
+		end
+	end
+	return best
+end
+
+function think.Runaway(m, targets, dt)
+	local now = os.clock()
+	if m.State == "Idle" then
+		roam(m, targets, dt)
+		return
+	end
+	local target, distance = nearest(m, targets, m.Def.Leash)
+	shed(m, 1 - m.Health / m.MaxHealth)
+	if m.State == "Alert" then
+		-- Un respingo, mirando a quien lo ha encontrado
+		m.Pose = Pose.Roar
+		if target then
+			face(m, flat(target.Position - m.Position), dt)
+		end
+		if age(m) > 0.6 then
+			m.Memory.Until = now + FLIGHT.Seconds
+			setState(m, "Run", Pose.Flee)
+			State.noticeAll(sailors(), "A Chicken Chest! Crack it open before it runs off!", "Good")
+		end
+	elseif m.State == "Dig" then
+		if now > (m.Memory.Puff or 0) then
+			m.Memory.Puff = now + 0.35
+			Monsters.event("Quake", m.Position, 0.05)
+		end
+		if age(m) > FLIGHT.Dig then
+			State.noticeAll(sailors(), "The Chicken Chest buried itself. Bawk! Maybe next time...", "Info")
+			Monsters.dispose(m)
+		end
+	elseif now > m.Memory.Until then
+		setState(m, "Dig", Pose.Dive)
+	elseif m.State == "Rest" then
+		if age(m) > FLIGHT.Rest then
+			setState(m, "Run", Pose.Flee)
+			Monsters.event("Alert", m.Id)
+			m.Memory.Turn = 0
+		end
+	else
+		if age(m) > FLIGHT.Run then
+			setState(m, "Rest", Pose.Rest)
+			return
+		end
+		if target and now > (m.Memory.Turn or 0) then
+			m.Memory.Turn = now + 0.35
+			m.Aim = escape(m, target.Position)
+		end
+		face(m, m.Aim, dt, 14)
+		local pace = if distance < FLIGHT.Near then 1 else 0.55
+		if not walk(m, m.Aim, m.Speed * pace, dt) then
+			m.Memory.Turn = 0
 		end
 	end
 end
@@ -387,7 +493,8 @@ function think.Louse(m, targets, dt)
 	think.Chaser(m, crew, dt)
 end
 
--- Arañas: corren hacia ti, se agachan, saltan al círculo que marcan y descansan un momento.
+-- Lámparas de araña (arana) y candelabros (aranita): corren hacia ti, se agachan, saltan al círculo que marcan y
+-- descansan un momento.
 local POUNCE = 0.42 -- segundos en el aire
 
 function think.Pouncer(m, targets, dt)
@@ -468,7 +575,7 @@ function think.Pouncer(m, targets, dt)
 	end
 end
 
--- Plantas: clavadas en el sitio, escupen semillas.
+-- Bocinas de barco (planta): clavadas en el sitio, escupen bolas de vapor.
 function think.Turret(m, targets, dt)
 	local now = os.clock()
 	local target, distance = nearest(m, targets, m.Def.Range)
@@ -518,7 +625,7 @@ function think.Turret(m, targets, dt)
 	end
 end
 
--- Monos: guardan distancia y lanzan cocos en parábola.
+-- Impermeables (coquero): guardan distancia y lanzan boyas en parábola.
 function think.Lobber(m, targets, dt)
 	local now = os.clock()
 	if m.State == "Idle" then
@@ -597,12 +704,12 @@ local function seaClear(position: Vector3): boolean
 	return Monsters.groundAt(position.X, 0, position.Z, 12, 18) == nil
 end
 
--- Tiburones: rodean el barco, avisan con la aleta y saltan a cubierta. Ahí muerden un rato y vuelven al
+-- Botes de remos (tiburon): rodean el barco, avisan con la proa y saltan a cubierta. Ahí muerden un rato y vuelven al
 -- agua. A quien esté nadando lo embisten directamente.
 local LEAP_TIME, DECK_TIME, MAX_ABOARD = 0.85, 9, 2
 local LEAP_REACH = 46 -- la cubierta es larga: cae cerca de por donde saltó, no en la otra punta
 
--- Nunca hay más tiburones en cubierta que tripulantes para atenderlos.
+-- Nunca hay más botes en cubierta que tripulantes para atenderlos.
 local function deckIsFree(targets: { Target }): boolean
 	local crew, aboard = 0, 0
 	for _, target in targets do
@@ -829,7 +936,7 @@ function think.Boarder(m, targets, dt)
 	end
 end
 
--- Pirañas: siguen al barco, saltan a cubierta y muerden.
+-- Botas (piranha): siguen al barco, saltan a cubierta y muerden.
 function think.Leaper(m, targets, dt)
 	local now = os.clock()
 	local boat = Boat.Root
@@ -884,12 +991,12 @@ function think.Leaper(m, targets, dt)
 		face(m, offset, dt)
 		if distance < m.Def.Range + 1 and now >= m.NextAttack then
 			m.Aim = unit(offset)
-			if m.Variant.Trait == "Explode" then
+			if m.Variant.Trait == "Explode" and not m.Minion then
 				setState(m, "Fuse", Pose.Windup)
 				Monsters.event("Fuse", m.Id, 0.7, m.Def.BlastRadius)
 			else
 				setState(m, "Windup", Pose.Windup)
-				Monsters.event("Windup", m.Id, m.Def.Windup)
+				Monsters.event("Windup", m.Id, notice(m))
 			end
 			return
 		end
@@ -901,7 +1008,7 @@ function think.Leaper(m, targets, dt)
 		m.Air = math.max(0, math.sin(math.min(hop / 0.6, 1) * math.pi) * 2.2)
 		m.Pose = Pose.Move
 	elseif m.State == "Windup" then
-		if age(m) >= m.Def.Windup then
+		if age(m) >= notice(m) then
 			setState(m, "Strike", Pose.Attack)
 			m.Memory.Struck = false
 			Monsters.event("Strike", m.Id)
@@ -935,13 +1042,13 @@ function think.Leaper(m, targets, dt)
 		end
 	elseif m.State == "Fuse" then
 		if age(m) > 0.7 then
-			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.8, "Fire")
+			explode(m, targets, m.Def.BlastRadius, m.Damage * 1.8, "Ember")
 			Monsters.kill(m, m.LastHitBy)
 		end
 	end
 end
 
--- Medusas: flotan en tu camino. Si el barco las roza trepan por la borda y van, despacito, a por alguien
+-- Paraguas (medusa): flotan en tu camino. Si el barco las roza trepan por la borda y van, despacito, a por alguien
 -- de la tripulación. Reventarlas de lejos no duele; de cerca, un poco.
 function think.Drifter(m, targets, dt)
 	local boat = Boat.Root
@@ -1001,151 +1108,6 @@ function think.Drifter(m, targets, dt)
 	end
 end
 
--- El mini jefe de Volcancito: vive en los charcos del cráter y salta de uno a otro por debajo.
--- Lanza globos de agua y, cada tercer ataque, un chorro recto que te manda por los aires.
-function think.Spouter(m, targets, dt)
-	local now = os.clock()
-	local function inCrater(target: Target): boolean
-		return flat(target.Position - m.Home).Magnitude < m.Def.Aggro and target.Position.Y > m.Home.Y - 10
-	end
-	local target = nearest(m, targets, 300, inCrater)
-	local memory = m.Memory
-	local function dive()
-		setState(m, "Dive", Pose.Hidden)
-		Monsters.event("Splash", m.Position + UP, 1.2)
-	end
-	if target then
-		memory.Alone = 0
-	elseif m.State ~= "Idle" then
-		-- Se quedó sin nadie: se esconde y se recupera.
-		memory.Alone = (memory.Alone or 0) + dt
-		if memory.Alone > 6 then
-			m.Health = m.MaxHealth
-			m.Holder:SetAttribute("Health", m.Health)
-			m.Holder:SetAttribute("Awake", false)
-			setState(m, "Idle", Pose.Hidden)
-			return
-		end
-	end
-	local tired = m.Health < m.MaxHealth * 0.5 -- con media vida se apura un poco
-
-	if m.State == "Idle" then
-		m.Pose = Pose.Hidden
-		if target then
-			memory.Pool = memory.Pool or 1
-			setState(m, "Under", Pose.Hidden)
-			m.Holder:SetAttribute("Awake", true)
-		end
-	elseif m.State == "Dive" then
-		if age(m) > 0.6 then
-			-- Las burbujas avisan por qué charco va a salir.
-			local pools = MonsterConfig.Pools
-			memory.Pool = ((memory.Pool or 1) - 1 + math.random(1, #pools - 1)) % #pools + 1
-			setState(m, "Under", Pose.Hidden)
-		end
-	elseif m.State == "Under" then
-		if not memory.Bubbling then
-			memory.Bubbling = true
-			local spot = MonsterConfig.Pools[memory.Pool]
-			m.Position = m.Home + Vector3.new(spot.X, 0, spot.Y)
-			Monsters.event("Bubbles", m.Position, 1.1)
-		end
-		if age(m) > 1.1 then
-			memory.Bubbling = false
-			memory.Attacks = 0
-			memory.Surface = m.Health
-			setState(m, "Rise", Pose.Roar)
-			Monsters.event("Roar", m.Id)
-			Monsters.event("Splash", m.Position + UP, 1.4)
-			hurtAround(m, targets, m.Position + UP * 2, 9, m.Damage * 0.4, 40, 60)
-		end
-	elseif m.State == "Rise" then
-		if target then
-			face(m, flat(target.Position - m.Position), dt, 6)
-		end
-		if age(m) > 0.9 then
-			m.NextAttack = now + 0.4
-			setState(m, "Fight", Pose.Idle)
-		end
-	elseif m.State == "Fight" then
-		if not target then
-			return
-		end
-		local offset = flat(target.Position - m.Position)
-		face(m, offset, dt, 5)
-		if memory.Attacks >= 4 or memory.Surface - m.Health > m.MaxHealth * 0.24 then
-			dive()
-		elseif now >= m.NextAttack then
-			memory.Attacks += 1
-			m.Aim = unit(offset)
-			if memory.Attacks % 3 == 0 then
-				setState(m, "JetWindup", Pose.Windup)
-				Monsters.event("Line", m.Id, m.Position, m.Aim, m.Def.Range, 13, m.Def.Windup, false)
-			else
-				setState(m, "ThrowWindup", Pose.Windup)
-				Monsters.event("Windup", m.Id, 0.45)
-			end
-		end
-	elseif m.State == "ThrowWindup" then
-		if age(m) > 0.45 then
-			local count = if tired then 4 else 3
-			for index = 1, count do
-				-- Uno va directo a alguien; los demás caen alrededor.
-				local victim = targets[(index - 1) % math.max(#targets, 1) + 1] or target
-				if not victim then
-					break
-				end
-				local spread = if index == 1 then 0 else 13
-				local angle = math.random() * math.pi * 2
-				local goal = victim.Position + flat(victim.Velocity) * 0.35
-				local x, z = goal.X + math.cos(angle) * spread, goal.Z + math.sin(angle) * spread
-				local y = Monsters.groundAt(x, victim.Position.Y, z, 6, 40) or m.Home.Y
-				local at = Vector3.new(x, y, z)
-				local flight = 1.05 + index * 0.12
-				Moves.lob({
-					At = at,
-					Lands = now + flight,
-					Radius = m.Def.BlastRadius,
-					Damage = m.Damage,
-					Burn = false,
-					OnBoat = false,
-				})
-				Monsters.event("Lob", Monsters.center(m) + UP * 4, at, flight, m.Def.BlastRadius, false, false, "Water")
-			end
-			Monsters.event("Strike", m.Id)
-			m.NextAttack = now + m.Def.Cooldown * (if tired then 0.75 else 1)
-			setState(m, "Fight", Pose.Attack)
-		end
-	elseif m.State == "JetWindup" then
-		if age(m) > m.Def.Windup then
-			setState(m, "Jet", Pose.Attack)
-			memory.Hit = {}
-			Monsters.event("Jet", m.Id, m.Position + UP * 5, m.Aim, m.Def.Range, 13, 0.55)
-		end
-	elseif m.State == "Jet" then
-		for _, other in targets do
-			local offset = flat(other.Position - m.Position)
-			local along = offset:Dot(m.Aim)
-			local aside = (offset - m.Aim * along).Magnitude
-			local inside = along > 0 and along < m.Def.Range and aside < 7.5
-			if inside and math.abs(other.Position.Y - m.Position.Y) < 12 and not memory.Hit[other.Player] then
-				memory.Hit[other.Player] = true
-				Health.damage(
-					other.Player,
-					m.Damage * 0.8,
-					{ From = m.Position, Kick = m.Aim * 34 + UP * 112, Kind = "Water" }
-				)
-			end
-		end
-		if age(m) > 0.55 then
-			m.NextAttack = now + m.Def.Cooldown * 1.3
-			setState(m, "Fight", Pose.Stun)
-		end
-	else
-		setState(m, "Fight", Pose.Idle)
-	end
-end
-
 -- Rey Cangrejo: pinzazo, embestida, salto con onda y refuerzos.
 function think.King(m, targets, dt)
 	local now = os.clock()
@@ -1165,7 +1127,7 @@ function think.King(m, targets, dt)
 	end
 	if not target and m.State ~= "Jump" and m.State ~= "Charge" then
 		-- Todos huyeron o cayeron: vuelve al trono y se cura.
-		m.Memory.Alone = (m.Memory.Alone or 0) + dt
+		m.Memory.Alone = if Moves.patient() then 0 else (m.Memory.Alone or 0) + dt
 		if m.Memory.Alone > 6 then
 			m.Memory.Alone = 0
 			m.Position = m.Home
@@ -1409,14 +1371,14 @@ end
 -- Los números están en MonsterConfig.Widow.
 function think.Widow(m, targets, dt)
 	local now, memory, rules = os.clock(), m.Memory, MonsterConfig.Widow
-	local present: { Target }, free: { Target } = {}, {}
-	for _, other in targets do
-		local near = flat(other.Position - m.Home).Magnitude < m.Def.Aggro
-		if near and other.Position.Y > m.Home.Y - 10 then
-			table.insert(present, other)
-			if not other.Caught then
-				table.insert(free, other)
-			end
+	local ring: Ring.Ring = memory.Ring or Ring.new(m, rules.Arena + MonsterConfig.Ring.Margin, m.Def.Aggro)
+	local within, near = Ring.sort(ring, targets)
+	-- Si hay alguien dentro del corro, no pierde el tiempo con quien se queda fuera
+	local present = if #within > 0 then within else near
+	local free: { Target } = {}
+	for _, other in present do
+		if not other.Caught then
+			table.insert(free, other)
 		end
 	end
 
@@ -1430,15 +1392,18 @@ function think.Widow(m, targets, dt)
 		end
 		return
 	end
-	memory.Alone = if #present > 0 then 0 else (memory.Alone or 0) + dt
+	memory.Alone = if #present > 0 or Moves.patient() then 0 else (memory.Alone or 0) + dt
 	if memory.Alone > rules.Forget then
 		scatter(m)
+		Ring.clear(ring)
 		m.Position, m.Health = m.Home, m.MaxHealth
 		m.Holder:SetAttribute("Health", m.Health)
 		m.Holder:SetAttribute("Awake", false)
 		setState(m, "Idle", Pose.Hidden)
 		return
 	end
+
+	Ring.step(ring, Monsters, near, dt)
 
 	local extra = if m.Health < m.MaxHealth * 0.5 then 1 else 0 -- con media vida, un láser y una telaraña más
 	local target = free[1]
@@ -1620,6 +1585,32 @@ function think.Widow(m, targets, dt)
 	end
 end
 
+-- En la cubierta van a por quien esté a pie, que puede defenderse; a por quien lleva el timón, solo si no hay nadie más.
+local function afoot(targets: { Target }): { Target }
+	local crew: { Target } = {}
+	for _, target in targets do
+		if target.OnBoat and not target.Helm then
+			table.insert(crew, target)
+		end
+	end
+	return if #crew > 0 then crew else targets
+end
+
+-- Y quien espera su turno se aparta hacia proa: desde el timón, lo que está a los pies ni se ve ni se le puede apuntar.
+-- Devuelve si se está apartando.
+local ASIDE = 15
+local function standBy(m: Monster, crew: { Target }, wait: number, dt: number): boolean
+	local target, distance = nearest(m, crew, 200, onDeck)
+	if wait < 0.9 or not target or distance > ASIDE then
+		return false
+	end
+	local offset = flat(m.Position - seen(m, target))
+	walk(m, unit(unit(offset) - Vector3.zAxis), m.Speed, dt)
+	face(m, -offset, dt)
+	m.Pose = Pose.Move
+	return true
+end
+
 -- Un secuaz pelea como los de su especie, pero a las órdenes de su jefe (Fight): solo persigue a quien está en la arena, no
 -- pega hasta que le toca y, si el jefe lo manda, se queda quieto o se aparta. Lo que ya haya empezado, lo acaba.
 local function follow(m: Monster, chief: Fight.Fight, dt: number)
@@ -1627,7 +1618,7 @@ local function follow(m: Monster, chief: Fight.Fight, dt: number)
 		Monsters.dispose(m) -- por si acaso: al caer o dormirse, su jefe ya se los lleva (Fight.close)
 		return
 	end
-	local out = flat(m.Position - chief.Home)
+	local out = if m.OnBoat then Vector3.zero else flat(m.Position - chief.Home) -- de la cubierta no se sale
 	if out.Magnitude > chief.Boss.Def.Aggro + 10 then
 		Monsters.kill(m, m.LastHitBy) -- de un buen golpe ha salido volando de la arena
 		return
@@ -1645,14 +1636,30 @@ local function follow(m: Monster, chief: Fight.Fight, dt: number)
 		return
 	end
 	m.NextAttack = math.max(m.NextAttack, chief.Turn)
-	think[m.Def.Behavior](m, chief.Present, dt)
+	local crew = if m.OnBoat then afoot(chief.Near) else chief.Near
+	if m.OnBoat and (m.State == "Idle" or m.State == "Return") then
+		-- Se quedó sin nadie a quien perseguir. De la cubierta no hay adónde volver: en cuanto suba alguien, a por esa persona.
+		for _, target in crew do
+			if target.OnBoat then
+				setState(m, "Chase", Pose.Move)
+				break
+			end
+		end
+	end
+	if m.OnBoat and m.State == "Chase" and standBy(m, crew, chief.Turn - now, dt) then
+		return
+	end
+	think[m.Def.Behavior](m, crew, dt)
 	if free and (m.State == "Windup" or m.State == "Crouch") then
-		local rules = BossConfig[chief.Boss.Species].Minions
-		chief.Turn = now + (if rules then rules.Gap else 0) / math.max(#chief.Present, 1)
+		local boss = BossConfig[chief.Boss.Species]
+		local rules: any = boss.Minions or boss.Spill or MonsterConfig.Ring
+		-- Quien timonea no puede esquivar: el doble de tregua
+		local gap = rules.Gap * (if #crew == 1 and crew[1].Helm then 2 else 1)
+		chief.Turn = now + gap / math.max(#chief.Present, 1)
 	elseif m.State == "Chase" and out.Magnitude > chief.Arena then
 		-- Los monos dan vueltas de lejos: que no se vayan más allá que la gente a la que rodean
 		local far = chief.Arena
-		for _, target in chief.Present do
+		for _, target in chief.Near do
 			far = math.max(far, flat(target.Position - chief.Home).Magnitude + 2)
 		end
 		if out.Magnitude > far then
@@ -1684,6 +1691,7 @@ function Behaviors.step(m: Monster, targets: { Target }, dt: number)
 			end
 		end
 		if not close then
+			Bosses.of(m) -- desde lejos ya se ve a los jefes como esperan: botando, disfrazados...
 			return
 		end
 	end
@@ -1715,7 +1723,12 @@ function Behaviors.onDeath(m: Monster)
 	if fight then
 		fight:close()
 	elseif m.Def.Behavior == "Widow" then
+		if m.Memory.Ring then
+			Ring.clear(m.Memory.Ring)
+		end
 		scatter(m)
+	elseif m.Def.Behavior == "Runaway" then
+		shed(m, 1) -- si cae de un solo golpe, no se pierde nada
 	elseif m.Def.Behavior == "Web" then
 		local root = Profiles.root(m.Memory.Owner)
 		if root then

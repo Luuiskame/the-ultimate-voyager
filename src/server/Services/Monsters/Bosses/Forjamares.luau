@@ -170,7 +170,7 @@ local function forge(b: Fight)
 	b:pose(Pose.Air)
 	b:leap(spot, 0.8, 24)
 	b:event("Quake", spot, 0.6)
-	b:tip("¡Que no termine la espada!")
+	b:tip("Don't let him finish the sword!")
 	local before = m.Health
 	local goal = m.MaxHealth * rules.Damage
 	local dropped = false

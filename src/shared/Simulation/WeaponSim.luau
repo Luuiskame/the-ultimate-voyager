@@ -1,12 +1,13 @@
 --!strict
--- Armas dentro de la simulación: cadencia, munición, recarga, combos y los poderes que te mueven.
+-- Armas dentro de la simulación: cadencia, recarga, combos y los poderes que te mueven.
 -- Aquí NO se decide a quién le pegas: eso lo ve el cliente (View/WeaponView) y lo valida el
 -- servidor (server/Services/Combat) contra el registro de disparos que sale de aquí.
 --
 -- Atributos en el Humanoid:
---   Slot · EquipAt · NextFire · ReloadEnd · Mag<n> · Res<n> · Alt<n> (enfriamientos), con n = hueco del arma
+--   Slot · EquipAt · NextFire · ReloadEnd · Mag<n> · Alt<n> (enfriamientos), con n = hueco del arma
 --   Combo · ComboUntil · Fan (balas que faltan de la ráfaga) · SpinUntil · SpinHit
--- Una instancia admite 64 atributos. Con 8 armas de fuego (3 cada una) y 5 de filo (1) van unos 41.
+--   SipId · SipFrom · SipUntil: lo que se está comiendo o bebiendo (los pone server/Services/Items)
+-- Una instancia admite 64 atributos. Con 8 armas de fuego (2 cada una) y 5 de filo (1) van unos 33.
 --   Seq  (número de ataque)  y  Shot = tipo*10 + paso del combo   -> los leen los efectos
 local Workspace = game:GetService("Workspace")
 
@@ -88,26 +89,13 @@ local function startReload(frame: Frame, stats: Stats, delay: number)
 	if number(humanoid, "Mag" .. stats.Slot, 0) >= stats.Mag then
 		return
 	end
-	local infinite = stats.InfiniteReserve or frame.Player:GetAttribute("FreeAmmo") == true
-	if not infinite and number(humanoid, "Res" .. stats.Slot, 0) <= 0 then
-		return
-	end
 	set(humanoid, "ReloadEnd", frame.Now + delay + stats.ReloadTime)
 	set(humanoid, "Fan", 0)
 end
 
 local function finishReload(frame: Frame, stats: Stats)
 	local humanoid = frame.Humanoid
-	local magName, reserveName = "Mag" .. stats.Slot, "Res" .. stats.Slot
-	local missing = stats.Mag - number(humanoid, magName, 0)
-	if stats.InfiniteReserve or frame.Player:GetAttribute("FreeAmmo") == true then
-		set(humanoid, magName, stats.Mag)
-	else
-		local reserve = number(humanoid, reserveName, 0)
-		local taken = math.min(missing, reserve)
-		set(humanoid, magName, stats.Mag - missing + taken)
-		set(humanoid, reserveName, reserve - taken)
-	end
+	set(humanoid, "Mag" .. stats.Slot, stats.Mag)
 	set(humanoid, "ReloadEnd", 0)
 end
 
@@ -419,6 +407,15 @@ function WeaponSim.step(frame: Frame, _dt: number)
 	if reloadEnd > 0 and now >= reloadEnd then
 		finishReload(frame, stats)
 		reloadEnd = 0
+	end
+
+	-- Comiendo o bebiendo: tener el botón apretado no hace nada, pero volver a apretarlo es soltarlo todo y atacar.
+	if now < number(humanoid, "SipUntil", 0) then
+		set(humanoid, "Fan", 0) -- lo que quedara de una ráfaga se pierde: si no, saldría sola al acabar
+		if bit32.btest(frame.Held, Bits.Menu) or not bit32.btest(frame.Pressed, Bits.Fire + Bits.Alt) then
+			return
+		end
+		set(humanoid, "SipUntil", 0)
 	end
 
 	if now < number(humanoid, "EquipAt", 0) or bit32.btest(frame.Held, Bits.Menu) then

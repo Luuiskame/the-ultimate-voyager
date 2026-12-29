@@ -32,6 +32,11 @@ local objective = Instance.new("StringValue")
 objective.Name = "Objective"
 objective.Parent = folder
 
+-- El camino de luz hasta Su Piojeza, punto a punto: "x y z;x y z..." (client/View/TrailView). Vacío = no hay.
+local trail = Instance.new("StringValue")
+trail.Name = "Trail"
+trail.Parent = folder
+
 folder.Parent = ReplicatedStorage
 
 function State.set(name: string, value: any)
@@ -46,6 +51,14 @@ function State.objective(text: string, marker: Vector3?, onBoat: boolean?)
 	objective.Value = text
 	folder:SetAttribute("Marker", marker)
 	folder:SetAttribute("MarkerBoat", onBoat == true) -- marker es local al barco
+end
+
+function State.trail(points: { Vector3 })
+	local list: { string } = {}
+	for _, spot in points do
+		table.insert(list, string.format("%.0f %.1f %.0f", spot.X, spot.Y, spot.Z))
+	end
+	trail.Value = table.concat(list, ";")
 end
 
 function State.notice(player: Player, text: string, style: string?)

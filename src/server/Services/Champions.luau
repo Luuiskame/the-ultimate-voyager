@@ -126,10 +126,12 @@ end
 
 local function crown(player: Player)
 	local id = player.UserId
+	local place = table.find(best(), id)
 	player:SetAttribute("Wins", if known.Ranking[id] then wins(id) else nil)
+	player:SetAttribute("Rank", place) -- su puesto en el Top 10, a la vista de todos (client/View/RankView)
 	Trophies.set(player, "Gold", wins(id) > 0 or pioneers[id] ~= nil)
 	Trophies.set(player, "Bosses", (known.Jefes[id] or 0) > 0)
-	Trophies.set(player, "Red", table.find(best(), id) ~= nil)
+	Trophies.set(player, "Red", place ~= nil)
 end
 
 -- Enseña lo que se sabe: las listas a todo el mundo, y la corona de cada quien.
@@ -139,11 +141,11 @@ local function publish()
 	learn((founders()))
 	local top: { Row }, first: { Row } = {}, {}
 	for _, id in ranked do
-		table.insert(top, { Id = id, Name = names[id] or `Jugador {id}`, Wins = wins(id) })
+		table.insert(top, { Id = id, Name = names[id] or `Player {id}`, Wins = wins(id) })
 	end
 	local early, at = founders()
 	for _, id in early do
-		table.insert(first, { Id = id, Name = names[id] or `Jugador {id}`, At = at[id] // 1000 })
+		table.insert(first, { Id = id, Name = names[id] or `Player {id}`, At = at[id] // 1000 })
 	end
 	board.Value = HttpService:JSONEncode({ Top = if listed then top else nil, First = first })
 	for _, player in Players:GetPlayers() do
@@ -266,24 +268,22 @@ local function record(player: Player, at: number, hunter: boolean)
 
 	local count, top = wins(id), best()
 	local place = table.find(top, id)
-	local text = `¡Victoria n.º {count}!`
+	local text = `Win #{count}!`
 	if place then
-		text ..= ` Puesto {place} de los mejores: la corona roja es tuya`
+		text ..= ` You're #{place} among the best: the red crown is yours`
 	elseif #top > 0 then
 		local more = wins(top[#top]) + 1 - count -- los empates los gana quien llegó antes
-		text ..= if more == 1 then " Te falta una para la corona roja" else ` Te faltan {more} para la corona roja`
+		text ..= if more == 1
+			then " One more win and you get the red crown"
+			else ` {more} more wins and you get the red crown`
 	end
 	State.notice(player, text, "Good")
 	local order = table.find((founders()), id)
 	if saved.Primeros == at and order then
-		State.notice(
-			player,
-			`Eres la persona n.º {order} en pasar el juego: ya estás en el Salón de la Fama`,
-			"Good"
-		)
+		State.notice(player, `You're number {order} to ever beat the game: welcome to the Hall of Fame`, "Good")
 	end
 	if not saved.Ranking or not saved.Primeros then
-		State.notice(player, "Roblox no responde: esta victoria no se ha podido guardar", "Error")
+		State.notice(player, "Roblox isn't responding: this win couldn't be saved", "Error")
 	end
 end
 

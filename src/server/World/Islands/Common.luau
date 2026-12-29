@@ -2,11 +2,13 @@
 -- Lo que comparten todas las islas: tipos, muelle, campana, tiendas, relieve y vegetación.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
 local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
 local Build = require(script.Parent.Parent.Build)
 local Kit = require(script.Parent.Parent.Kit)
 local T = require(script.Parent.Parent.TerrainBuilder)
+local Village = require(script.Parent.Parent.Village)
 
 type Stop = RouteConfig.Stop
 
@@ -16,7 +18,8 @@ export type Refs = {
 	Spawns: { CFrame }, -- dónde reaparece la tripulación (inicio y ciudades)
 	Bell: BasePart?,
 	Tower: Vector3?, -- luz del faro
-	Plaza: Vector3?, -- donde aparecen los cangrejos del comienzo
+	Plaza: Vector3?, -- donde despiertan los bichos del comienzo
+	Sleepers: { Model }?, -- nasas de adorno que se levantan entonces (la primera, la que está más a la vista)
 	Shops: { { Id: string, Counter: BasePart, Position: Vector3 } },
 	Loot: { { Vector3 } }, -- sitios con botín, agrupados por casa (server/Services/Loot)
 	-- Solo en la última parada (FaroViejo)
@@ -25,12 +28,13 @@ export type Refs = {
 	Supplies: Vector3?, -- donde aparecen las curaciones
 	Threads: Model?, -- los hilos que se sueltan al vencer a Su Piojeza
 	Chest: Vector3?, -- dónde está el cofre, para señalarlo
+	Trail: { Vector3 }?, -- por dónde huyó Su Piojeza al bajar a tierra (View/TrailView)
 }
 
 -- Cada isla: hasta qué altura llega su terreno, su relieve y su decorado.
 export type Island = {
 	Top: number,
-	OwnPier: boolean?, -- el muelle lo pone su decorado
+	OwnPier: boolean?, -- no lleva el muelle de siempre: tiene el suyo
 	height: (Stop) -> T.HeightFn,
 	decorate: (Stop, Folder, Refs) -> (),
 }
@@ -117,7 +121,8 @@ function Common.climb(
 	lair: Lair,
 	steps: { { number } },
 	avoid: { Kit.Zone },
-	place: (CFrame, number, number) -> ()
+	place: (CFrame, number, number) -> (),
+	light: ((Vector3) -> ())?
 )
 	for index, step in steps do
 		local point = Common.ring(lair, step[1], step[2])
@@ -127,17 +132,85 @@ function Common.climb(
 	end
 	-- Una luz al empezar, para encontrarlo
 	local first = Common.ring(lair, steps[1][1] + 0.14, steps[1][2] + 12)
-	Kit.lamp(parent, Common.spot(stop, first.X, first.Y))
+	local spot = Common.spot(stop, first.X, first.Y)
+	if light then
+		light(spot)
+	else
+		Village.lamp(parent, spot)
+	end
 end
 
--- Aplana la entrada del muelle para que las tablas queden justo encima de la arena.
+-- Aplana la entrada del muelle para que las tablas queden justo encima de la arena. Más allá, donde la playa se meta por
+-- debajo de las tablas, solo la rebaja.
 function Common.pierGround(stop: Stop, x: number, z: number, height: number): number
+	local level = PIER_TOP - 0.9
 	local toward = (stop.PierTo - stop.PierFrom).Unit
-	local mask = T.path(x, z, stop.PierFrom - toward * 24, stop.PierFrom + toward * 14, 14, 38)
-	return T.mix(height, PIER_TOP - 0.9, mask)
+	local entrance = T.path(x, z, stop.PierFrom - toward * 24, stop.PierFrom + toward * 14, 14, 38)
+	local whole = T.path(x, z, stop.PierFrom - toward * 24, stop.PierTo, 14, 38)
+	return math.min(T.mix(height, level, entrance), T.mix(height, level, whole))
+end
+
+-- Un camino por el suelo, punto a punto cada `step` studs. Encima del muelle, sus tablas.
+function Common.trail(stop: Stop, path: { Vector2 }, step: number): { Vector3 }
+	local list: { Vector3 } = {}
+	local left = 0
+	for index = 1, #path - 1 do
+		local from, way = path[index], path[index + 1] - path[index]
+		while left < way.Magnitude do
+			local spot = from + way.Unit * left
+			local ground = Common.spot(stop, spot.X, spot.Y)
+			table.insert(list, Vector3.new(ground.X, math.max(ground.Y, PIER_TOP), ground.Z))
+			left += step
+		end
+		left -= way.Magnitude
+	end
+	return list
 end
 
 -- Piezas con las que habla el juego -------------------------------------------------------------------
+
+-- El cartel de «se busca» del jefe de la isla, mirando a quien desembarca (8 piezas). La cara, las letras y el sello los pinta
+-- cada cliente (client/View/PosterView) con lo que dicen sus atributos. En la última isla no hay: destriparía quién espera allí.
+local function wanted(stop: Stop, parent: Instance, base: CFrame)
+	for _, group in stop.Monsters do
+		if group.Boss and stop.Kind == "Island" then
+			local coins = MonsterConfig.Species[group.Species].Coins * MonsterConfig.Tiers[stop.Tier].Coins
+			local tones, board = Village.Tones, base * CFrame.new(0, 11.4, 0) * CFrame.Angles(0, 0, 0.02)
+			for _, side in { -1, 1 } do
+				Build.post(
+					parent,
+					1.3,
+					20,
+					base * CFrame.new(side * 6.4, -1, 0.7) * CFrame.Angles(0, 0, side * -0.02),
+					tones.Timber
+				)
+				Build.part(parent, Vector3.new(0.7, 0.7, 0.5), board * CFrame.new(side * 5.2, 7.1, -0.7), tones.Gold)
+			end
+			Build.part(parent, Vector3.new(15, 17.4, 0.8), board, tones.Wood, { Material = Enum.Material.WoodPlanks })
+			Build.part(
+				parent,
+				Vector3.new(17, 0.9, 4),
+				board * CFrame.new(0, 9.4, -0.6) * CFrame.Angles(-0.2, 0, 0),
+				tones.Timber
+			)
+			local paper = Build.part(
+				parent,
+				Vector3.new(12, 15.4, 0.3),
+				board * CFrame.new(0, 0, -0.5),
+				Color3.fromRGB(222, 204, 160),
+				{
+					Material = Enum.Material.SmoothPlastic,
+					CanCollide = false,
+				}
+			)
+			paper:SetAttribute("Stop", stop.Id)
+			paper:SetAttribute("Boss", group.Species)
+			paper:SetAttribute("Reward", math.round(coins + (if stop.Chest then stop.Chest.Coins else 0)))
+			paper:AddTag("SeBusca")
+			return
+		end
+	end
+end
 
 function Common.pier(stop: Stop, parent: Instance)
 	local from = stop.Center + Vector3.new(stop.PierFrom.X, PIER_TOP, stop.PierFrom.Y)
@@ -146,15 +219,18 @@ function Common.pier(stop: Stop, parent: Instance)
 	local toward = (to - from).Unit
 	local side = toward:Cross(UP)
 	for _, sign in { -1, 1 } do
-		Kit.lamp(parent, to - toward * 19 + side * sign * (PIER_HEAD / 2 - 3))
+		Village.lamp(parent, to - toward * 19 + side * sign * (PIER_HEAD / 2 - 3))
 	end
 	local post = from - toward * 8 + side * 20
 	local ground = Build.groundY(post.X, post.Z) or 0
-	Kit.sign(parent, CFrame.lookAlong(Vector3.new(post.X, ground, post.Z), toward), stop.Name)
+	Village.sign(parent, CFrame.lookAlong(Vector3.new(post.X, ground, post.Z), toward), stop.Name)
+	post = from - toward * 8 - side * 21
+	ground = Build.groundY(post.X, post.Z) or 0
+	wanted(stop, parent, CFrame.lookAlong(Vector3.new(post.X, ground, post.Z), toward))
 end
 
 function Common.addBell(refs: Refs, bell: BasePart)
-	local prompt = Build.prompt(bell, "Tocar", "Campana del faro", 16)
+	local prompt = Build.prompt(bell, "Ring", "Lighthouse bell", 16)
 	prompt.Name = "TocarCampana"
 	prompt.Enabled = false
 	refs.Bell = bell
@@ -162,7 +238,7 @@ end
 
 function Common.addShop(refs: Refs, shopId: string, counter: BasePart)
 	local shop = ShopConfig.Shops[shopId]
-	local prompt = Build.prompt(counter, shop.Action or "Comprar", shop.Name, 15)
+	local prompt = Build.prompt(counter, shop.Action or "Shop", shop.Name, 15)
 	prompt.Name = "AbrirTienda"
 	counter:SetAttribute("Shop", shopId)
 	table.insert(refs.Shops, { Id = shopId, Counter = counter, Position = counter.Position })

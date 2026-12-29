@@ -32,6 +32,7 @@ local healIcon: ViewportFrame
 
 type Spec = {
 	Name: string,
+	Text: string, -- lo que se lee debajo
 	Icon: string,
 	Ring: number?,
 	Action: string?, -- acción de la simulación: dura lo que el dedo
@@ -49,13 +50,20 @@ local function reload()
 end
 
 local SPECS: { Spec } = {
-	{ Name = "Disparar", Icon = "Fire", Action = "FireAction" },
-	{ Name = "Poder", Icon = "Power", Action = "AltFireAction", Ring = 1 },
-	{ Name = "Dash", Icon = "Dash", Action = "DashAction", Ring = MovementConfig.Dash.Charges, Helm = true },
-	{ Name = "Deslizar", Icon = "Slide", Action = "SlideAction" },
-	{ Name = "Recargar", Icon = "Reload", Tap = reload },
+	{ Name = "Disparar", Text = "Attack", Icon = "Fire", Action = "FireAction" },
+	{ Name = "Poder", Text = "Power", Icon = "Power", Action = "AltFireAction", Ring = 1 },
+	{
+		Name = "Dash",
+		Text = "Dash",
+		Icon = "Dash",
+		Action = "DashAction",
+		Ring = MovementConfig.Dash.Charges,
+		Helm = true,
+	},
+	{ Name = "Deslizar", Text = "Slide", Icon = "Slide", Action = "SlideAction" },
+	{ Name = "Recargar", Text = "Reload", Icon = "Reload", Tap = reload },
 	-- Gasta la primera curación de la bolsa
-	{ Name = "Curarse", Icon = "Heal", Tap = Input.heal, Ring = 1, Helm = true },
+	{ Name = "Curarse", Text = "Heal", Icon = "Heal", Tap = Input.heal, Ring = 1, Helm = true },
 }
 
 -- La flecha del objetivo no pisa nada de esto. La palanca y el salto son de Roblox: aquí solo se marca su sitio.
@@ -109,7 +117,7 @@ local function stepButtons(helm: boolean, firing: boolean)
 	-- Nadando, deslizarse es bucear.
 	local wet = humanoid ~= nil and humanoid:GetState() == Enum.HumanoidStateType.Swimming
 	Icons.set(buttons.Deslizar.Icon, if wet then "Dive" else "Slide")
-	buttons.Deslizar.Name.Text = if wet then "BUCEAR" else "DESLIZAR"
+	buttons.Deslizar.Name.Text = if wet then "DIVE" else "SLIDE"
 
 	-- Curarse: con la vida llena se apaga
 	local heal, id, count = Actions.heal()
@@ -130,19 +138,19 @@ local function stepButtons(helm: boolean, firing: boolean)
 	fire.Button.BackgroundTransparency = if firing or held.FireAction then DOWN else REST
 	fire.Name.FontFace = if ammo then Kit.NumberFont else Kit.Font
 	if ammo then
-		fire.Name.Text = if ammo.Reloading then "RECARGANDO" else `{ammo.Mag} / {ammo.Reserve or "∞"}`
+		fire.Name.Text = if ammo.Reloading then "RELOADING" else `{ammo.Mag} / ∞`
 		fire.Name.TextSize = if ammo.Reloading then 16 else 24
 		fire.Name.TextColor3 = if ammo.Low and not ammo.Reloading then C.Orange else C.White
 	else
-		fire.Name.Text = "ATACAR"
+		fire.Name.Text = "ATTACK"
 		fire.Name.TextSize = 16
 		fire.Name.TextColor3 = C.White
 	end
-	-- Recargar: con el cargador lleno, o sin más balas, se apaga
+	-- Recargar: con el cargador lleno, se apaga
 	local fill = buttons.Recargar
 	fill.Button.Visible = ammo ~= nil and not helm
 	if ammo then
-		local useful = not ammo.Full and not ammo.Reloading and ammo.Reserve ~= 0
+		local useful = not ammo.Full and not ammo.Reloading
 		fill.Button.BackgroundTransparency = if useful then REST else OFF
 		Icons.tint(fill.Icon, if useful then C.White else DIM)
 	end
@@ -219,7 +227,7 @@ function Touch.start()
 	end
 	for _, spec in SPECS do
 		local round = Kit.round(
-			{ Name = spec.Name, Icon = spec.Icon, Size = DESIGN, Ring = spec.Ring },
+			{ Name = spec.Text, Icon = spec.Icon, Size = DESIGN, Ring = spec.Ring },
 			{ AnchorPoint = Vector2.new(0.5, 0.5), Parent = screen }
 		)
 		round.Name.TextSize = 16
@@ -296,9 +304,10 @@ function Touch.start()
 				layout()
 			end
 		end
-		-- Solo, no empieza a disparar a media recarga: la cortaría. Con el dedo en el botón, sí.
+		-- Solo, no empieza a disparar a media recarga ni mientras se cura: lo cortaría. Con el dedo en el botón, sí.
 		local ammo = Actions.ammo()
-		local auto = autoFire(firing, dt) and (firing or not (ammo ~= nil and ammo.Reloading))
+		local healing = Actions.sip() ~= nil or os.clock() - Input.HealAt < 0.5
+		local auto = autoFire(firing, dt) and (firing or not (ammo ~= nil and ammo.Reloading)) and not healing
 		firing = shown and (held.FireAction == true or auto)
 		Input.fire("FireAction", firing)
 		stepButtons(helm, firing)

@@ -42,7 +42,7 @@ local function launch(members: { Player }, size: number)
 	if Voyage.Active then
 		State.noticeAll(
 			members,
-			"En esta prueba local solo cabe un viaje a la vez. Publicado, cada tripulación tiene su propio mar",
+			"In this local test only one voyage fits at a time. Once published, every crew gets a sea of its own",
 			"Error"
 		)
 		return
@@ -63,11 +63,11 @@ local function publish(crew: Crew)
 		if crew.Countdown then math.max(0, math.ceil(crew.Countdown - os.clock())) else nil
 	)
 
-	local lines = { `<b>TRIPULACIÓN {crew.Id}</b>` }
+	local lines = { `<b>CREW {crew.Id}</b>` }
 	if crew.Countdown then
-		table.insert(lines, `¡Zarpa en {math.max(0, math.ceil(crew.Countdown - os.clock()))}!`)
+		table.insert(lines, `Setting sail in {math.max(0, math.ceil(crew.Countdown - os.clock()))}!`)
 	elseif #crew.Members == 0 then
-		table.insert(lines, "Súbete para crear grupo")
+		table.insert(lines, "Step on to start a crew")
 	else
 		local names: { string } = {}
 		for index, member in crew.Members do
@@ -141,7 +141,7 @@ local function step()
 					player:SetAttribute("CrewId", crew.Id)
 				elseif player:GetAttribute("FullWarned") ~= crew.Id then
 					player:SetAttribute("FullWarned", crew.Id)
-					State.notice(player, "Esta tripulación está completa", "Error")
+					State.notice(player, "This crew is full", "Error")
 				end
 			elseif player:GetAttribute("FullWarned") == crew.Id then
 				player:SetAttribute("FullWarned", nil)

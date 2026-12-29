@@ -287,7 +287,7 @@ local function threads(b: Fight)
 	local rules = RULES.Threads
 	perch(b)
 	b:say("Hilos")
-	b:tip("¡Salta los hilos!")
+	b:tip("Jump over the threads!")
 	for _ = 1, rules.Rounds[b.Chapter] do
 		b:warn(Pose.Beat, rules.Warn)
 		weave(b, rules.Count[b.Chapter])
@@ -422,7 +422,7 @@ local function loom(b: Fight)
 	local reach = b.Arena + 6
 	perch(b)
 	b:say("Telar")
-	b:tip("¡Salta los hilos!")
+	b:tip("Jump over the threads!")
 	b:warn(Pose.Beat, rules.Warn)
 	local angle = math.random() * TAU
 	for _ = 1, rules.Waves[b.Chapter] do
@@ -653,7 +653,7 @@ local function theatre(b: Fight)
 			perform(b, doll, name, 0.7 + index * rules.Every / count)
 		end
 	end
-	b:tip("¡Rompe sus marionetas!")
+	b:tip("Break her puppets!")
 	local tired = not b:wait(rules.Limit, function()
 		local near = b:closest()
 		if near then
@@ -697,7 +697,7 @@ local MOVES: { [string]: (Fight) -> () } = {
 	["Threads+Flea"] = function(b: Fight)
 		local rules = RULES.Threads
 		b:say("Hilos")
-		b:tip("¡Salta los hilos!")
+		b:tip("Jump over the threads!")
 		b:also(function()
 			for _ = 1, rules.Rounds[b.Chapter] do
 				weave(b, rules.Count[b.Chapter])

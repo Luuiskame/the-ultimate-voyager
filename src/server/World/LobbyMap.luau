@@ -7,10 +7,11 @@
 --   Mallas    lo que se ve. Ni chocan ni las tocan los rayos
 --   Bloques   lo que choca, da sombra y tapa la cámara: piezas lisas metidas dentro de las mallas
 -- Aquí se pone todo en su sitio y se añade lo que usa el juego: carteles, armas, aros, luces, tiro y circuito.
--- Los tableros, las estatuas y las fichas solo llevan una etiqueta ("Fama" o "Ficha"): lo que enseñan lo pone el
--- cliente (client/View/HallView y client/View/ShopView).
+-- Los tableros, las estatuas, las fichas y los maniquíes solo llevan una etiqueta ("Fama", "Ficha" o "Maniqui"): lo que
+-- enseñan lo pone el cliente (client/View/HallView y client/View/ShopView).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CosmeticConfig = require(ReplicatedStorage.Shared.Config.CosmeticConfig)
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local LobbyShopConfig = require(ReplicatedStorage.Shared.Config.LobbyShopConfig)
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
@@ -161,7 +162,7 @@ end
 
 local function dock(parent: Instance): { Pad }
 	local front = DOCK * at3(0, DOCK_ROOF, DOCK_DEPTH / 2) * A(0, math.pi, 0)
-	sign(parent, front * at3(0, 8.6, -2.44), 62, 7.4, "ELIGE TU TRIPULACIÓN", CREAM)
+	sign(parent, front * at3(0, 8.6, -2.44), 62, 7.4, "CHOOSE YOUR CREW", CREAM)
 
 	local pads: { Pad } = {}
 	for index = 1, GameConfig.CrewPads do
@@ -180,7 +181,7 @@ local function dock(parent: Instance): { Pad }
 			CastShadow = false,
 		})
 		-- Su cartel cuelga del alero, encima del aro; detrás, su barco
-		local board = sign(parent, front * at3(-x, -5.2, 0.33), 26, 6.4, "TRIPULACIÓN " .. index, C.White)
+		local board = sign(parent, front * at3(-x, -5.2, 0.33), 26, 6.4, "CREW " .. index, C.White)
 		Kit.barge(parent, at3(at(x * 52 / 46, 0, -264)), 1, color)
 		table.insert(pads, { Id = index, Position = center, Radius = PAD_RADIUS, Ring = ring, Sign = board })
 		glow(parent, at3(center + UP * 15), 34, 0.6)
@@ -215,7 +216,7 @@ end
 -- Salón de la Fama ----------------------------------------------------------------------------------
 
 local function hall(parent: Instance)
-	sign(parent, HALL * at3(0, 26.8, -8.72), 27.4, 4.5, "SALÓN DE LA FAMA", GOLD)
+	sign(parent, HALL * at3(0, 26.8, -8.72), 27.4, 4.5, "HALL OF FAME", GOLD)
 
 	-- Al fondo, el Top 10; debajo, las estatuas de las tres primeras personas
 	local back = HALL * at3(0, 0, HALL_D - 3.4)
@@ -230,7 +231,7 @@ local function hall(parent: Instance)
 	-- En las paredes: a la izquierda según se entra, quienes lo pasaron antes que nadie; a la derecha, el Top 50
 	local left = HALL * at3(HALL_W / 2 - 2.3, 0, HALL_D / 2 + 0.5) * A(0, math.pi / 2, 0)
 	local right = HALL * at3(-HALL_W / 2 + 2.3, 0, HALL_D / 2 + 0.5) * A(0, -math.pi / 2, 0)
-	sign(parent, left * at3(0, 31.6, -0.58), 42, 2.7, "LOS PRIMEROS EN PASAR EL JUEGO", GOLD)
+	sign(parent, left * at3(0, 31.6, -0.58), 42, 2.7, "FIRST TO BEAT THE GAME", GOLD)
 	fame(parent, left * at3(0, 16.6, -0.44), 51.5, 24.4, "First")
 	sign(parent, right * at3(0, 31.6, -0.58), 28, 2.7, "TOP 50", GOLD)
 	fame(parent, right * at3(0, 16.6, -0.54), 53, 24.4, "Board")
@@ -271,16 +272,59 @@ local function offer(
 	panel.Name = "Ficha"
 	panel:SetAttribute("Weapon", id)
 	panel:AddTag("Ficha")
-	local prompt = Build.prompt(panel, "Ver", def.Name, 13)
+	local prompt = Build.prompt(panel, "View", def.Name, 13)
 	prompt.Name = "AbrirTiendaLobby"
 	prompt:SetAttribute("Weapon", id)
 end
 
+-- Los escaparates: las auras de pago, puestas en maniquíes que se ven también desde la plaza. Dos en cada uno.
+local function windows(parent: Instance)
+	local top, scale = 4.4, 1.45 -- a ras del alféizar, y más grandes que una persona: la tienda también lo es
+	for _, side in { -1, 1 } do
+		local low = top - FLOOR
+		Build.part(
+			parent,
+			Vector3.new(18.8, low - 0.4, 6.3),
+			SHOP * at3(side * 27, FLOOR + low / 2 - 0.2, 4.7),
+			C.Wood,
+			PLANK
+		)
+		Build.part(parent, Vector3.new(19.8, 0.5, 7.2), SHOP * at3(side * 27, top - 0.25, 4.9), C.WoodDark, TIMBER)
+	end
+	local index = 0
+	for _, item in CosmeticConfig.List do
+		if item.Kind ~= "Aura" or not item.Robux or index == 4 then
+			continue
+		end
+		local x = (if index < 2 then 27 else -27) + (if index % 2 == 0 then 4.7 else -4.7)
+		index += 1
+		local mark = Build.part(parent, Vector3.new(2, 6, 2), SHOP * at3(x, top + 3, 4.9), C.Panel, {
+			Transparency = 1,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		mark.Name = "Maniqui"
+		mark:SetAttribute("Aura", item.Id)
+		mark:SetAttribute("Scale", scale)
+		mark:AddTag("Maniqui")
+		-- Su cartel, por dentro y a sus pies
+		local card = SHOP * at3(x, FLOOR + 1.5, 7.92) * A(0, math.pi, 0)
+		local panel = Build.part(parent, Vector3.new(8.6, 2.1, 0.1), card, C.Panel, HIDDEN)
+		panel.Name = "Ficha"
+		panel:SetAttribute("Weapon", item.Id)
+		panel:AddTag("Ficha")
+		local prompt = Build.prompt(panel, "View", item.Name, 11)
+		prompt.Name = "AbrirTiendaLobby"
+		prompt:SetAttribute("Weapon", item.Id)
+	end
+end
+
 local function shop(parent: Instance)
-	sign(parent, SHOP * at3(0, 20.4, -2.42), 27, 3.7, "TIENDA", CREAM)
+	windows(parent)
+	sign(parent, SHOP * at3(0, 20.4, -2.42), 27, 3.7, "SHOP", CREAM)
 	for _, side in { -1, 1 } do
 		local flag = SHOP * at3(-SHOP_W / 2 - 0.6 + side * 0.62, 21.8, -6) * A(0, -side * math.pi / 2, 0)
-		sign(parent, flag, 7, 3, "Armas", rgb(255, 122, 104))
+		sign(parent, flag, 7, 3, "Weapons", rgb(255, 122, 104))
 	end
 
 	for _, rack in RACKS do
@@ -305,7 +349,7 @@ local function shop(parent: Instance)
 
 	Kit.npc(parent, SHOP * at3(0, FLOOR + 1, SHOP_D - 6), LobbyShopConfig.Keeper)
 	local counter = Build.part(parent, Vector3.one, SHOP * at3(0, FLOOR + 4.4, SHOP_D - 11.5), C.Panel, HIDDEN)
-	Build.prompt(counter, "Ver", "Tienda", 12).Name = "AbrirTiendaLobby"
+	Build.prompt(counter, "View", "Shop", 12).Name = "AbrirTiendaLobby"
 
 	for _, z in { 13, 37 } do
 		glow(parent, SHOP * at3(0, 17, z), 44, 0.62)
@@ -322,8 +366,8 @@ end
 -- Sale de la puerta lateral de la tienda. Se tira hacia el mar, a unos muñecos subidos en tarimas.
 local function shootingRange(parent: Instance): ({ { Weapon: string, Part: Part } }, { Vector3 })
 	local door = SHOP * at3(-SHOP_W / 2 + 2.49, 18.3, 43) * A(0, -math.pi / 2, 0)
-	sign(parent, door * at3(0, 0.6, 0), 13.4, 1.9, "CAMPO DE TIRO", CREAM)
-	sign(parent, door * at3(0, -0.95, 0), 13.4, 1.05, "Prueba gratis cualquier arma", rgb(232, 194, 122))
+	sign(parent, door * at3(0, 0.6, 0), 13.4, 1.9, "SHOOTING RANGE", CREAM)
+	sign(parent, door * at3(0, -0.95, 0), 13.4, 1.05, "Try any weapon for free", rgb(232, 194, 122))
 	local rng = Random.new(6)
 	Kit.stones(
 		parent,
@@ -365,7 +409,7 @@ local function shootingRange(parent: Instance): ({ { Weapon: string, Part: Part 
 			Vector3.new(0, 8.4 - row * 2.6, 0), -- los de atrás, más altos: no se pisan
 			34
 		)
-		local prompt = Build.prompt(top, "Equipar", def.Name, 9)
+		local prompt = Build.prompt(top, "Grab", def.Name, 9)
 		prompt.Name = "EquiparArma"
 		table.insert(pedestals, { Weapon = id, Part = top })
 	end
@@ -396,7 +440,7 @@ local function race(parent: Instance): { Start: Vector3, Finish: Vector3, Board:
 	local colors = Build.Festive
 	local start, finish = at(182, 9, 34), at(192, 10, -124)
 	platform(parent, start, 18, C.Yellow)
-	Kit.arch(parent, at3(start - UP * 1) * A(0, math.pi / 2, 0), 20, "SALIDA", "SALIDA")
+	Kit.arch(parent, at3(start - UP * 1) * A(0, math.pi / 2, 0), 20, "START", "START")
 	local steps = {
 		{ At = at(200, 12, 22), Size = 12 },
 		{ At = at(218, 16, 8), Size = 12 },
@@ -420,13 +464,13 @@ local function race(parent: Instance): { Start: Vector3, Finish: Vector3, Board:
 	end
 	platform(parent, at(228, 14, -140), 18, C.Teal)
 	platform(parent, finish, 19, C.Yellow)
-	Kit.arch(parent, at3(finish - UP * 1) * A(0, math.pi / 4, 0), 22, "META", "META")
+	Kit.arch(parent, at3(finish - UP * 1) * A(0, math.pi / 4, 0), 22, "FINISH", "FINISH")
 
 	-- Los mejores tiempos, junto a la salida
 	local frame = CFrame.lookAt(at(158, LAWN, 8), at(134, LAWN, 34))
 	local board = Build.label(Kit.board(parent, frame, 24, 13, 4), Enum.NormalId.Front, "", C.Panel)
 	-- Desde la plaza no se ve, así que un letrero dice por dónde es
-	Kit.sign(parent, facing(124, 40, 30, 66), "CIRCUITO DEL DELFÍN")
+	Kit.sign(parent, facing(124, 40, 30, 66), "DOLPHIN CIRCUIT")
 	return { Start = start, Finish = finish, Board = board }
 end
 

@@ -10,6 +10,8 @@
 --   remolino    el mar entero tira hacia su boca: hay que ir hacia fuera mientras se le dispara a la garganta
 --   luz         la que se tragó, girando como un faro: se corre por delante de ella o se tapa uno con un colmillo
 --   tormenta    en el último tramo, además, rayos: quien va a pie se aparta, y quien conduce frena, acelera o vira
+-- Desde el segundo tramo se nota que lo manejan: antes de cada ataque, un tirón de los hilos (own.Tug). Y no va solo: además de
+-- los piojitos de Su Piojeza, tose sobre la cubierta los Cachivaches que lleva en la panza, más cuanta más gente (Spill).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BoatConfig = require(ReplicatedStorage.Shared.Config.BoatConfig)
@@ -450,15 +452,16 @@ local function spit(b: Fight)
 		local count = rules.Count[b.Chapter]
 		local solo = alone(b)
 		for index = 1, count do
+			local helm = b.Present[1] -- a media andanada puede caer
 			local flight = rules.Flight + math.random() * 0.4
 			local kind = JUNK[math.random(#JUNK)]
 			if volley == volleys and index == count then
 				local victim = b:pick()
 				local spot = if victim and victim.OnBoat then meet(victim, flight + 0.3) else course(flight + 0.3)
 				b:lob(mouth, spot + LEVEL, flight + 0.3, rules.House.Radius, rules.House.Blow, "House")
-			elseif solo and index % 3 == 1 then
+			elseif solo and helm and index % 3 == 1 then
 				-- Al timón, que tiene cómo librarse: freno, gas o viraje
-				b:lob(mouth, meet(b.Present[1], flight) + LEVEL, flight, rules.Radius, rules.Blow, kind)
+				b:lob(mouth, meet(helm, flight) + LEVEL, flight, rules.Radius, rules.Blow, kind)
 			elseif index % 2 == 0 and not solo then
 				local victim = b:pick()
 				if victim then
@@ -518,7 +521,7 @@ local function swell(b: Fight)
 	for wave = 1, rules.Count[b.Chapter] do
 		dive(b)
 		if wave == 1 then
-			b:tip("¡Una ola gigante! ¡Por el hueco!")
+			b:tip("A giant wave! Go through the gap!")
 		end
 		-- Se asoma lejos, por la proa y de espaldas: la ola la levanta de un coletazo
 		local way = CFrame.fromAxisAngle(UP, (math.random() - 0.5) * 1.2):VectorToWorldSpace(bow())
@@ -543,7 +546,7 @@ local function ram(b: Fight)
 		dive(b)
 		if not b.Data.Taught then
 			b.Data.Taught = true
-			b:tip("¡Que se estrelle contra una roca!")
+			b:tip("Make him crash into a rock!")
 		end
 		local warn = rules.Warn[b.Chapter]
 		local spot = course(warn + rules.Run / rules.Speed)
@@ -606,7 +609,7 @@ local function whirl(b: Fight)
 	dive(b)
 	local inward = unit(HOME - middle())
 	local center = inside(middle() + inward * rules.Away, 110)
-	b:tip("¡Un remolino! ¡Hacia fuera!")
+	b:tip("A whirlpool! Steer outwards!")
 	b:own("Whirl", center, rules.Reach, rules.Warn, rules.Seconds)
 	local function churn(strength: number)
 		Boat.whirl(center, rules.Reach, rules.Pull * strength, rules.Spin * strength)
@@ -674,7 +677,7 @@ local function beam(b: Fight)
 	local start = math.atan2(offset.Z, offset.X) - sign * rules.Lead
 	local flip = rules.Seconds * (0.42 + math.random() * 0.16)
 	b:say("Luz")
-	b:tip("¡La luz quema! ¡Por delante de ella!")
+	b:tip("The light burns! Stay ahead of it!")
 	b:warn(Pose.Cast, rules.Warn)
 	b:own("Beam", eye, start, sign * rules.Turn, flip)
 	local function aim(passed: number): Vector3
@@ -717,8 +720,91 @@ local function lice(b: Fight)
 		end)
 	end
 	b:later(2.6, function()
-		b:tip("¡Piojitos en los cañones! ¡Los atascan!")
+		b:tip("Lice on the cannons! They're jamming them!")
 	end)
+end
+
+-- Sus secuaces: lo que llevaba en la panza, tosido sobre la cubierta. Cuántos faltan para los que tocan en este tramo.
+local function lacking(b: Fight): number
+	local rules = RULES.Spill
+	local few = rules.Alone[b.Chapter]
+	if few == 0 then
+		return 0
+	end
+	local aboard = 0
+	for _, kind in rules.Kinds do
+		aboard += #b:minions(kind.Species)
+	end
+	return b:many(few, rules.Each, rules.Most) - aboard
+end
+
+-- Un hueco de la cubierta, lejos de la gente y de los que ya caen: que a nadie le aterrice uno encima.
+local ROOM = 26
+local function landing(b: Fight, taken: { Vector3 }): Vector3
+	local best, room = Vector3.new(0, DECK, 0), -1
+	for _ = 1, 12 do
+		local spot = Moves.clampToDeck(Vector3.new(math.random(-15, 15), DECK, math.random(-48, 46)))
+		local near = math.huge
+		for _, target in b.Present do
+			near = math.min(near, flat(onDeck(target) - spot).Magnitude)
+		end
+		for _, other in taken do
+			near = math.min(near, flat(other - spot).Magnitude * 2) -- entre ellos, la mitad de sitio
+		end
+		if near > room then
+			best, room = spot, near
+		end
+		if room > ROOM then
+			break
+		end
+	end
+	return best
+end
+
+-- Para toser abre la boca: es un buen momento para darle en la garganta.
+local function cough(b: Fight)
+	local rules = RULES.Spill
+	local m = b.Boss
+	b.Data.Spill = os.clock() + rules.Every
+	b:warn(Pose.Gape, rules.Warn)
+	b.Open = true
+	b:wait(rules.Warn, function(dt)
+		Moves.face(m, middle() - flat(m.Position), dt, 4)
+		return nil
+	end)
+	b:say("Escupe")
+	b:pose(Pose.Throw)
+	b:own("Spit")
+	local mouth = m.Position + look(b) * 46 + UP * 8
+	local taken: { Vector3 } = {}
+	for index = 1, lacking(b) do
+		local kind = rules.Kinds[index % #rules.Kinds + 1]
+		local spot = landing(b, taken)
+		table.insert(taken, spot)
+		local flight = rules.Flight + index * 0.08
+		b:event("Lob", mouth, spot, flight, 5, false, true, kind.Thrown)
+		b:later(flight, function()
+			local minion = b:summon(kind.Species, spot, {
+				OnBoat = true,
+				State = "Chase",
+				Scale = kind.Scale,
+				Health = kind.Health,
+				Damage = kind.Damage,
+				Worth = 0,
+			})
+			if minion then
+				b:enlist(minion)
+			end
+		end)
+	end
+	if not b.Data.Spilled then
+		b.Data.Spilled = true
+		b:later(rules.Flight + 0.6, function()
+			b:tip("He's coughing up the Flotsam! Clear the deck!")
+		end)
+	end
+	b:wait(0.9)
+	b.Open = false
 end
 
 -- La tormenta: va por su cuenta, mientras él hace lo suyo.
@@ -761,7 +847,16 @@ local MOVES: { [string]: (Fight) -> () } = {
 }
 
 local function fight(b: Fight)
-	prowl(b, RULES.Breath[b.Chapter])
+	local tug = if b.Chapter > 1 then RULES.Tug else 0
+	prowl(b, RULES.Breath[b.Chapter] - tug)
+	if os.clock() >= b.Data.Spill and lacking(b) > 0 then
+		cough(b)
+		prowl(b, 0.8)
+	end
+	if tug > 0 then
+		b:own("Tug")
+		prowl(b, tug)
+	end
 	local move = b:draw(RULES.Program[b.Chapter])
 	if move == "Tail" and alone(b) then
 		move = "Leap" -- a quien va solo, lo que se esquiva con el timón
@@ -775,6 +870,7 @@ local function fury(b: Fight)
 	b:event("Roar", m.Id)
 	b:own("Fury", b.Chapter)
 	b:say("Hilo")
+	b.Data.Spill = 0 -- los suyos, en cuanto pueda
 	b:wait(1.5, function(dt)
 		Moves.face(m, middle() - flat(m.Position), dt, 4)
 		m.Position += UP * math.clamp(4 - m.Position.Y, -30 * dt, 30 * dt)
@@ -791,6 +887,7 @@ end
 
 return {
 	Shy = true,
+	Open = true,
 	Forget = 14, -- lo que tarda en reaparecer quien va solo, y un poco más
 	Chapters = {
 		{ Until = 0.66, Play = fight },
@@ -807,7 +904,7 @@ return {
 			Enter = function(b: Fight)
 				b.Boss.Memory.Theme = RULES.MusicEnd
 				fury(b)
-				b:tip("¡La tormenta! ¡Cuidado con los rayos!")
+				b:tip("The storm! Watch out for the lightning!")
 				storm(b)
 				beam(b)
 			end,
@@ -821,6 +918,7 @@ return {
 		m.Position = HOME - UP * 60 -- duerme en el fondo
 		b:vanish(true)
 		b.Data.Turn = 1
+		b.Data.Spill, b.Data.Spilled = 0, false
 		restoreFangs(b)
 	end,
 	Intro = function(b: Fight)

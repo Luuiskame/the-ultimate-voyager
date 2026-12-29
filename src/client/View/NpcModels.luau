@@ -1,6 +1,6 @@
 --!strict
--- La gente de las islas: cada quien con su cara, su ropa y su oficio. Mismas proporciones que los jugadores y el
--- mismo aspecto que el mundo: bloques con textura, colores apagados y nada de caras pegadas.
+-- La gente de las islas: cada quien con su cara, su ropa y su oficio. Son caricaturas de puerto (docs/estilo.md): cabezones,
+-- con manazas, mofletes y una nariz que no se repite. Ropa lisa y colores apagados, y nada de caras pegadas.
 --
 -- El servidor solo marca dónde está cada quien (World/Kit); aquí se dice cómo es, NpcView le da vida y los
 -- diálogos enseñan su retrato. Para añadir a alguien basta con otra entrada en `people`.
@@ -21,6 +21,8 @@ export type Rig = {
 	Waves: boolean, -- saluda al verte
 }
 type Add = (limb: Limb, size: Vector3, at: CFrame, color: Color3, look: Look?) -> ()
+-- La nariz es lo que hace a cada quien: de bola, larga (cae un poco), ganchuda, o respingona.
+type Nose = "Bola" | "Bolita" | "Larga" | "Ganchuda" | "Respingona" | "Ancha"
 -- Lo que tienen todos. `Arms` = giro de cada brazo desde el hombro (izquierdo, derecho).
 type Base = {
 	Skin: Color3,
@@ -31,6 +33,7 @@ type Base = {
 	Hair: Color3?,
 	Arms: { CFrame }?,
 	Wide: number?, -- anchura del cuerpo
+	Nose: Nose?,
 	Mouth: "Sonrisa" | "Seria"?,
 	Waves: boolean?,
 }
@@ -42,13 +45,15 @@ local v3 = Vector3.new
 local M = Enum.Material
 local EIGHTH = math.pi / 4
 
-local CLOTH = { Material = M.Fabric } :: Look
+-- La ropa, lisa: de cerca, Fabric parece arpillera.
+local CLOTH = { Material = M.SmoothPlastic } :: Look
 local LEATHER = { Material = M.Leather } :: Look
 local METAL = { Material = M.Metal } :: Look
 local RUST = { Material = M.CorrodedMetal } :: Look
 local WOODEN = { Material = M.Wood } :: Look
 local GLASS = { Material = M.Glass, Transparency = 0.25, Reflectance = 0.1 } :: Look
 local GLOW = { Material = M.Neon } :: Look
+local ROUND = { Material = M.SmoothPlastic, Shape = Enum.PartType.Ball } :: Look
 
 local LIGHT, TAN, BROWN, DARK = rgb(214, 172, 140), rgb(196, 148, 110), rgb(150, 104, 76), rgb(108, 74, 56)
 local INK, IVORY = rgb(34, 32, 36), rgb(226, 222, 210)
@@ -56,8 +61,9 @@ local LEATHER_TONE, WOOD, IRON = rgb(104, 72, 50), rgb(116, 84, 62), rgb(70, 74,
 local BRASS = rgb(190, 146, 62)
 
 -- Medidas del cuerpo, de abajo arriba
-local HIP, SHOULDER, HEAD = 2, 3.9, 4.68 -- altura de la cadera, del hombro y del centro de la cabeza
+local HIP, SHOULDER, HEAD = 2, 3.8, 4.9 -- altura de la cadera, del hombro y del centro de la cabeza
 local HAND = -1.64 -- del hombro a la mano
+local BIG = 1.24 -- las cabezas se dibujan a tamaño normal y salen así de grandes, con su pelo y su sombrero
 
 local NpcModels = {}
 
@@ -173,6 +179,7 @@ end
 -- Lleva la tienda del puerto: delantal, mangas remangadas, moño y el lápiz en la oreja.
 people.Tomasa = {
 	Base = {
+		Nose = "Bolita",
 		Skin = TAN,
 		Top = rgb(70, 118, 120),
 		Sleeve = TAN,
@@ -198,8 +205,9 @@ people.Tomasa = {
 
 -- Isla Brisa ----------------------------------------------------------------------------------------------
 
-people["Abuela Marea"] = {
+people["Granny Tide"] = {
 	Base = {
+		Nose = "Ganchuda",
 		Skin = BROWN,
 		Top = rgb(74, 98, 128),
 		Legs = rgb(66, 74, 98),
@@ -232,8 +240,9 @@ people["Abuela Marea"] = {
 	end,
 }
 
-people["Farero Lucio"] = {
+people["Keeper Lucio"] = {
 	Base = {
+		Nose = "Bola",
 		Skin = LIGHT,
 		Top = rgb(192, 148, 58),
 		Legs = rgb(54, 62, 74),
@@ -256,7 +265,7 @@ people["Farero Lucio"] = {
 		-- El farol, siempre encendido
 		add("ManoR", v3(0.1, 0.6, 0.1), at(0, -0.4, 0), IRON, METAL)
 		add("ManoR", v3(0.8, 0.18, 0.8), at(0, -0.76, 0), IRON, METAL)
-		add("ManoR", v3(0.5, 0.78, 0.5), at(0, -1.2, 0), rgb(196, 132, 52), GLOW)
+		add("ManoR", v3(0.5, 0.78, 0.5), at(0, -1.2, 0), rgb(164, 109, 48), GLOW)
 		add("ManoR", v3(0.8, 0.18, 0.8), at(0, -1.66, 0), IRON, METAL)
 		for _, side in { -1, 1 } do
 			add("ManoR", v3(0.1, 0.8, 0.1), at(side * 0.32, -1.2, side * 0.32), IRON, METAL)
@@ -266,6 +275,7 @@ people["Farero Lucio"] = {
 
 people.Lola = {
 	Base = {
+		Nose = "Ancha",
 		Skin = BROWN,
 		Top = rgb(186, 112, 62),
 		Sleeve = BROWN,
@@ -289,6 +299,7 @@ people.Lola = {
 
 people.Beto = {
 	Base = {
+		Nose = "Bola",
 		Skin = TAN,
 		Top = IVORY,
 		Sleeve = rgb(214, 208, 192),
@@ -320,8 +331,9 @@ people.Beto = {
 	end,
 }
 
-people.Margarita = {
+people.Daisy = {
 	Base = {
+		Nose = "Respingona",
 		Skin = LIGHT,
 		Top = rgb(156, 98, 118),
 		Sleeve = rgb(214, 204, 184),
@@ -349,8 +361,9 @@ people.Margarita = {
 -- Puerto Alegre -------------------------------------------------------------------------------------------
 
 -- La armera: mandil de cuero, canana, guantes y un mechón chamuscado.
-people["Doña Pólvora"] = {
+people["Lady Gunpowder"] = {
 	Base = {
+		Nose = "Ganchuda",
 		Skin = TAN,
 		Top = rgb(130, 58, 50),
 		Legs = rgb(58, 54, 58),
@@ -385,8 +398,9 @@ people["Doña Pólvora"] = {
 }
 
 -- El doctor: bata blanca, lentes, bigote y un mango en la mano, que lo cura todo.
-people["Doc Manguito"] = {
+people["Doc Mango"] = {
 	Base = {
+		Nose = "Larga",
 		Skin = DARK,
 		Top = rgb(110, 146, 128),
 		Sleeve = IVORY,
@@ -415,8 +429,9 @@ people["Doc Manguito"] = {
 }
 
 -- Hace chalecos y lleva el suyo: un caparazón entero a la espalda.
-people.Tortugo = {
+people.Sheldon = {
 	Base = {
+		Nose = "Ancha",
 		Skin = rgb(178, 134, 98),
 		Top = rgb(74, 100, 134),
 		Legs = rgb(84, 74, 58),
@@ -454,8 +469,9 @@ people.Tortugo = {
 }
 
 -- La jefa del astillero: casaca de capitana, y una llave inglesa al hombro.
-people["Capitana Tuerca"] = {
+people["Captain Sprocket"] = {
 	Base = {
+		Nose = "Respingona",
 		Skin = LIGHT,
 		Top = rgb(206, 196, 172),
 		Sleeve = rgb(142, 104, 50),
@@ -491,8 +507,9 @@ people["Capitana Tuerca"] = {
 }
 
 -- El de la gasolinera: mono de trabajo, gorra con visera, trapo al hombro y la manguera en la mano.
-people["Pepe Pipeta"] = {
+people["Pepe Pipette"] = {
 	Base = {
+		Nose = "Larga",
 		Skin = TAN,
 		Top = rgb(200, 190, 166),
 		Legs = rgb(96, 82, 118),
@@ -520,8 +537,9 @@ people["Pepe Pipeta"] = {
 	end,
 }
 
-people.Nube = {
+people.Misty = {
 	Base = {
+		Nose = "Bolita",
 		Skin = DARK,
 		Top = rgb(182, 186, 184),
 		Legs = rgb(74, 104, 112),
@@ -545,6 +563,7 @@ people.Nube = {
 
 people.Chuy = {
 	Base = {
+		Nose = "Bola",
 		Skin = TAN,
 		Top = rgb(92, 112, 78),
 		Sleeve = TAN,
@@ -567,8 +586,9 @@ people.Chuy = {
 	end,
 }
 
-people.Perla = {
+people.Pearl = {
 	Base = {
+		Nose = "Bolita",
 		Skin = LIGHT,
 		Top = rgb(104, 88, 132),
 		Legs = rgb(120, 104, 140),
@@ -593,6 +613,22 @@ people.Perla = {
 			add("ManoL", v3(0.36, 0.26, 0.4), spot * turn(0.3, index, 0.2), tone, { Material = M.Slate })
 		end
 	end,
+}
+
+-- Narices: { tamaño, dónde, look }. La punta va un poco más colorada: es la brisa.
+local NOSES: { [string]: { { Size: Vector3, At: CFrame, Look: Look?, Tip: boolean? } } } = {
+	Bola = { { Size = v3(0.52, 0.52, 0.52), At = at(0, -0.08, -0.72), Look = ROUND, Tip = true } },
+	Bolita = { { Size = v3(0.32, 0.32, 0.32), At = at(0, -0.06, -0.68), Look = ROUND, Tip = true } },
+	Larga = {
+		{ Size = v3(0.24, 0.3, 0.6), At = at(0, -0.06, -0.8) * turn(-0.3, 0, 0) },
+		{ Size = v3(0.34, 0.34, 0.34), At = at(0, -0.15, -1.08), Look = ROUND, Tip = true },
+	},
+	Ganchuda = {
+		{ Size = v3(0.24, 0.36, 0.4), At = at(0, 0.04, -0.72) * turn(0.36, 0, 0) },
+		{ Size = v3(0.26, 0.4, 0.26), At = at(0, -0.16, -0.86) * turn(-0.24, 0, 0), Tip = true },
+	},
+	Respingona = { { Size = v3(0.22, 0.26, 0.46), At = at(0, -0.04, -0.76) * turn(0.42, 0, 0), Tip = true } },
+	Ancha = { { Size = v3(0.52, 0.3, 0.32), At = at(0, -0.1, -0.68), Tip = true } },
 }
 
 -- Quien aún no tiene su propio aspecto.
@@ -646,15 +682,26 @@ function NpcModels.create(name: string): Rig
 	}
 	local function add(limb: Limb, size: Vector3, offset: CFrame, color: Color3, look: Look?)
 		-- La ropa ensancha con el cuerpo.
-		local fitted = if limb == "Cuerpo" then v3(size.X * wide, size.Y, size.Z * (1 + (wide - 1) / 2)) else size
-		local part = Make.part(model, fitted, offset, color, look)
-		table.insert(rig.Pieces, { Part = part, Limb = limb, Offset = offset })
+		local fitted, spot = size, offset
+		if limb == "Cuerpo" then
+			fitted = v3(size.X * wide, size.Y, size.Z * (1 + (wide - 1) / 2))
+		elseif limb == "Cabeza" then
+			fitted, spot = size * BIG, offset.Rotation + offset.Position * BIG
+		end
+		local part = Make.part(model, fitted, spot, color, look)
+		table.insert(rig.Pieces, { Part = part, Limb = limb, Offset = spot })
 	end
 	local skin = info.Skin
 	add("Cuerpo", v3(2, 2, 1), at(0, 3, 0), info.Top, CLOTH)
 	add("Cuerpo", v3(0.7 / wide, 0.3, 0.7), at(0, 4.06, 0), skin:Lerp(INK, 0.12))
 	add("Cabeza", v3(1.28, 1.26, 1.2), CFrame.identity, skin)
-	add("Cabeza", v3(0.22, 0.26, 0.2), at(0, -0.06, -0.66), skin:Lerp(rgb(160, 90, 70), 0.16))
+	local ruddy = skin:Lerp(rgb(176, 84, 72), 0.34)
+	for _, piece in NOSES[info.Nose or "Bolita"] do
+		add("Cabeza", piece.Size, piece.At, if piece.Tip then ruddy else skin:Lerp(ruddy, 0.4), piece.Look)
+	end
+	for _, side in { -1, 1 } do
+		add("Cabeza", v3(0.28, 0.18, 0.05), at(side * 0.46, -0.16, -0.59), skin:Lerp(ruddy, 0.7))
+	end
 	local lip = skin:Lerp(rgb(96, 40, 38), 0.55)
 	if info.Mouth == "Seria" then
 		add("Cabeza", v3(0.4, 0.07, 0.05), at(0, -0.36, -0.61), lip)
@@ -666,8 +713,8 @@ function NpcModels.create(name: string): Rig
 	end
 	for _, side in { "L", "R" } do
 		local arm, leg = ("Brazo" .. side) :: Limb, ("Pierna" .. side) :: Limb
-		add(arm, v3(0.92, 1.62, 0.94), at(0, -0.62, 0), info.Sleeve or info.Top:Lerp(INK, 0.08), CLOTH)
-		add(arm, v3(0.8, 0.5, 0.84), at(0, HAND, 0), skin)
+		add(arm, v3(0.84, 1.62, 0.88), at(0, -0.62, 0), info.Sleeve or info.Top:Lerp(INK, 0.08), CLOTH)
+		add(arm, v3(0.92, 0.6, 0.96), at(0, HAND, 0), skin)
 		add(leg, v3(0.96 * wide, 1.5, 0.98), at(0, -0.72, 0), info.Legs, CLOTH)
 		add(leg, v3(1.02 * wide, 0.66, 1.16), at(0, -1.67, -0.08), info.Boots, LEATHER)
 	end

@@ -326,7 +326,7 @@ end
 
 -- Esa no era.
 function own.Wrong(view, spot: Vector3)
-	BossFx.write(spot + UP * 10, "¡ESA NO ERA!", "Bad", 46, 1.2)
+	BossFx.write(spot + UP * 10, "WRONG ONE!", "Bad", 46, 1.2)
 	Audio.play("Risa", view.Center, 1.2)
 	shower(spot + UP * 5, 12, 26)
 end
@@ -340,9 +340,10 @@ end
 return {
 	{
 		Species = "pulpini",
+		Face = { At = Vector3.new(0, 5, -0.6), Size = 6 },
 		Behavior = "Magician",
 		Voice = "Risa",
-		Exposed = "¡Le pillaste el truco!",
+		Exposed = "You saw through the trick!",
 		Build = build,
 		Animate = animate,
 		Frame = frame,

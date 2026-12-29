@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
-local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Boat = require(script.Parent.Boat)
 local Profiles = require(script.Parent.Profiles)
 local State = require(script.Parent.State)
@@ -42,22 +41,9 @@ local buy: { [string]: (Player, Item) -> string? } = {}
 
 function buy.Weapon(player: Player, item: Item): string?
 	if Profiles.has(player, item.Weapon :: string) then
-		return "Ya tienes esa arma"
+		return "You already have that weapon"
 	elseif (item.Checkpoint or 0) > (State.get("Checkpoint") or 0) then
-		return "Esa se vende en un puerto de más adelante"
-	end
-	return nil
-end
-
-function buy.Ammo(player: Player, item: Item): string?
-	local id = item.Weapon :: string
-	if not Profiles.has(player, id) then
-		return `Te falta el arma: {WeaponConfig.Weapons[id].Name}`
-	end
-	local humanoid = Profiles.humanoid(player)
-	local def = WeaponConfig.Weapons[id]
-	if humanoid and (humanoid:GetAttribute("Res" .. def.Slot) :: number? or 0) >= def.ReserveMax then
-		return "No te cabe más munición"
+		return "That one is sold at a port further on"
 	end
 	return nil
 end
@@ -65,21 +51,21 @@ end
 function buy.Heal(player: Player): string?
 	local humanoid = Profiles.humanoid(player)
 	if humanoid and humanoid.Health >= humanoid.MaxHealth then
-		return "¡Estás en plena forma!"
+		return "You're in perfect shape!"
 	end
 	return nil
 end
 
 function buy.Vest(player: Player, item: Item): string?
 	if (player:GetAttribute("Armor") :: number? or 0) >= (item.Armor or 0) then
-		return "Tu chaleco es igual o mejor"
+		return "Your vest is just as good or better"
 	end
 	return nil
 end
 
 function buy.Fuel(): string?
 	if Boat.number("Fuel") >= Boat.number("FuelMax") - 1 then
-		return "El tanque está lleno"
+		return "The tank is full"
 	end
 	return nil
 end
@@ -88,8 +74,6 @@ local function deliver(player: Player, item: Item)
 	if item.Kind == "Weapon" then
 		Profiles.giveWeapon(player, item.Weapon :: string)
 		Net.event("Reward"):FireClient(player, "Weapon", item.Weapon)
-	elseif item.Kind == "Ammo" then
-		Profiles.addAmmo(player, item.Weapon :: string, WeaponConfig.Weapons[item.Weapon :: string].AmmoPack)
 	elseif item.Kind == "Heal" then
 		Profiles.heal(player, 1000)
 	elseif item.Kind == "Vest" then
@@ -104,7 +88,7 @@ local function complete(item: Item)
 	if item.Kind == "BoatUpgrade" then
 		Boat.applyUpgrade(item.Upgrade :: string)
 	end
-	State.noticeAll(crew(), `¡La tripulación consiguió: {item.Name}!`, "Good")
+	State.noticeAll(crew(), `The crew got: {item.Name}!`, "Good")
 	local position = Boat.position()
 	if position then
 		Net.event("FxEvent"):FireAllClients("Upgrade", position)
@@ -126,18 +110,18 @@ end
 local function contribute(player: Player, item: Item, wanted: number)
 	local price = Shop.sharedPrice(item)
 	if not price then
-		reply(player, false, "Ya está al máximo")
+		reply(player, false, "That's already maxed out")
 		return
 	end
 	if Profiles.isOwner(player) then
-		reply(player, true, `¡Listo! {item.Name}`)
+		reply(player, true, `Done! {item.Name}`)
 		complete(item)
 		return
 	end
 	local paid = State.Shared:GetAttribute(item.Id) :: number? or 0
 	local amount = math.min(math.floor(wanted), price - paid, Profiles.coins(player))
 	if amount <= 0 then
-		reply(player, false, "No tienes monedas suficientes")
+		reply(player, false, "You don't have enough coins")
 		return
 	end
 	if not Profiles.spend(player, amount) then
@@ -146,11 +130,11 @@ local function contribute(player: Player, item: Item, wanted: number)
 	paid += amount
 	if paid < price then
 		State.Shared:SetAttribute(item.Id, paid)
-		reply(player, true, `Aportaste {amount}. Faltan {price - paid}`)
-		State.noticeAll(crew(), `{player.DisplayName} aportó {amount} para: {item.Name}`, "Info")
+		reply(player, true, `You chipped in {amount}. {price - paid} to go`)
+		State.noticeAll(crew(), `{player.DisplayName} chipped in {amount} for: {item.Name}`, "Info")
 		return
 	end
-	reply(player, true, `¡Listo! {item.Name}`)
+	reply(player, true, `Done! {item.Name}`)
 	complete(item)
 end
 
@@ -170,7 +154,7 @@ local function onBuy(player: Player, itemId: any, amount: any)
 		return
 	end
 	if not atCounter(entry.Shop, root.Position) then
-		reply(player, false, "Acércate al mostrador")
+		reply(player, false, "Get closer to the counter")
 		return
 	end
 	local item = entry.Item
@@ -188,11 +172,11 @@ local function onBuy(player: Player, itemId: any, amount: any)
 	-- Para quien es dueño del juego, todo es gratis.
 	local price = if Profiles.isOwner(player) then 0 else item.Price
 	if not Profiles.spend(player, price) then
-		reply(player, false, `Te faltan {price - Profiles.coins(player)} monedas`)
+		reply(player, false, `You're {price - Profiles.coins(player)} coins short`)
 		return
 	end
 	deliver(player, item)
-	reply(player, true, item.Done or `¡{item.Name}!`)
+	reply(player, true, item.Done or `{item.Name}!`)
 end
 
 function Shop.register(shopId: string, counter: BasePart)

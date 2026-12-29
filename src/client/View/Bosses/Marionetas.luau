@@ -357,7 +357,7 @@ local function farewell(view: View)
 	Fx.emit("Star", center, 8, nil, 1.4)
 	Audio.play("Astillas", center, 1.1)
 	Audio.play("Corte", center, 1.2)
-	BossFx.write(center + UP * 6, "¡CRAC!", "Good", 44, 0.9)
+	BossFx.write(center + UP * 6, "CRACK!", "Good", 44, 0.9)
 	view.Puppet.Model:Destroy()
 end
 

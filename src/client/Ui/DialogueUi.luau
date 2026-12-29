@@ -8,6 +8,7 @@ local StoryConfig = require(ReplicatedStorage.Shared.Config.StoryConfig)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
+local Bosses = require(script.Parent.Parent.View.Bosses)
 local NpcView = require(script.Parent.Parent.View.NpcView)
 local Hud = require(script.Parent.Hud)
 local Kit = require(script.Parent.Kit)
@@ -19,6 +20,7 @@ type Line = StoryConfig.Line
 local DialogueUi = {}
 local queue: { Line } = {}
 local running = false
+local cut = false -- lo que se esté diciendo se deja a medias: lo que viene va con una escena
 
 local BOTTOM = 128
 local WIDTH, HEIGHT = 640, 104
@@ -35,6 +37,7 @@ local name: TextLabel
 local text: TextLabel
 
 local function speak(line: Line)
+	cut = false
 	local color = StoryConfig.Speakers[line.Who] or Kit.Colors.Teal
 	plate.BackgroundColor3 = color:Lerp(Kit.Colors.Ink, 0.45)
 	Portrait.set(face, line.Who)
@@ -44,14 +47,20 @@ local function speak(line: Line)
 	text.MaxVisibleGraphemes = 0
 	local total = utf8.len(line.Text) or #line.Text
 	local villain = line.Who == StoryConfig.Villain
-	if villain then
+	local boss = Portrait.boss(line.Who)
+	local skin = if boss then Bosses.Skins[boss] else nil
+	if skin then
+		Audio.play(skin.Voice, nil, 0.4, skin.Pitch)
+	elseif villain then
 		Audio.play("Tragamares", nil, 0.35, 1.25)
 	elseif line.Who == StoryConfig.Queen then
 		Audio.play("Piojeza", nil, 0.5, 1.2)
+	elseif line.Who == StoryConfig.Shadow then
+		Audio.play("Piojeza", nil, 0.4, 0.75) -- se la oye desde dentro
 	end
 	NpcView.talk(line.Who, total * 0.017 + 0.6)
 	local shown, beat, began = 0, 0, os.clock()
-	while shown < total do
+	while shown < total and not cut do
 		shown = math.min(math.floor((os.clock() - began) * 59) + 2, total) -- por tiempo: a pocos cuadros por segundo tarda lo mismo
 		text.MaxVisibleGraphemes = shown
 		beat += 1
@@ -62,7 +71,10 @@ local function speak(line: Line)
 		task.wait(0.034)
 	end
 	face.Rotation = 0
-	task.wait(1.5 + total * 0.028)
+	local ends = os.clock() + 1.5 + total * 0.028
+	while os.clock() < ends and not cut do
+		task.wait()
+	end
 end
 
 local function run()
@@ -92,6 +104,15 @@ end
 -- ¿Queda algo por decir?
 function DialogueUi.busy(): boolean
 	return running or #queue > 0
+end
+
+-- Cuántos píxeles ocupa desde abajo: 0 si no habla nadie.
+function DialogueUi.edge(): number
+	if not panel or not panel.Visible then
+		return 0
+	end
+	local screen = panel:FindFirstAncestorWhichIsA("ScreenGui") :: ScreenGui
+	return screen.AbsolutePosition.Y + screen.AbsoluteSize.Y - panel.AbsolutePosition.Y
 end
 
 function DialogueUi.start()
@@ -152,7 +173,11 @@ function DialogueUi.start()
 			-lift
 		)
 	end)
-	Net.event("Dialogue").OnClientEvent:Connect(function(lines: { Line })
+	Net.event("Dialogue").OnClientEvent:Connect(function(lines: { Line }, now: boolean?)
+		if now then
+			table.clear(queue)
+			cut = true
+		end
 		for _, line in lines do
 			table.insert(queue, line)
 		end

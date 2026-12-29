@@ -2,8 +2,10 @@
 -- Un "rig" por personaje: articulaciones, medidas de los brazos y poses extra que se suman a las
 -- animaciones normales. Lo comparten BodyView (cuerpo) y WeaponView (armas).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Mates = require(script.Parent.Mates)
 
 export type Rig = {
@@ -107,6 +109,16 @@ end
 
 function Rigs.localRig(): Rig?
 	return Rigs.All[Players.LocalPlayer]
+end
+
+-- A qué velocidad se mueve; si va en el barco, respecto a la cubierta.
+function Rigs.velocity(rig: Rig): Vector3
+	local velocity = rig.Root.AssemblyLinearVelocity
+	local _, boat = SimWorld.getBoat()
+	if boat and rig.Root:GetAttribute("OnBoat") == true then
+		velocity -= SimWorld.velocityAt(boat, rig.Root.Position)
+	end
+	return velocity
 end
 
 function Rigs.start()

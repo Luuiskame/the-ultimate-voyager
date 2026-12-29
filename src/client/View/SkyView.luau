@@ -1,7 +1,7 @@
 --!strict
--- El cielo, según dónde y con quién. De fábrica está despejado (default.project.json); en el lobby hay algunas nubes
--- más, se cierra en el tramo de las arañas (RouteConfig.Gloom), algunos jefes traen su propia luz y, en la batalla
--- final, manda el servidor (atributo Mood de State).
+-- El cielo, según dónde y con quién. De fábrica está despejado (default.project.json); en el lobby y en las islas con
+-- cielo propio (RouteConfig, Sky) es una tarde morada, se cierra en el tramo de las arañas (RouteConfig.Gloom), algunos
+-- jefes traen su propia luz y, en la batalla final, manda el servidor (atributo Mood de State).
 -- Es la niebla clásica de Lighting, no una Atmosphere: esa no se dibuja en todos los equipos, y con ella las islas
 -- lejanas no se verían azules.
 local Lighting = game:GetService("Lighting")
@@ -33,6 +33,18 @@ local LOOKS: { [string]: Look } = {
 		Cover = 0.78,
 		Density = 0.62,
 		Clouds = rgb(176, 168, 206),
+	},
+	-- Isla Brisa, cuando el Tragamares ya se ha tragado la luz del faro
+	Penumbra = {
+		Brightness = 1.9,
+		Ambient = rgb(124, 120, 146),
+		OutdoorAmbient = rgb(112, 110, 142),
+		FogColor = rgb(84, 94, 136),
+		FogEnd = 2400,
+		Hour = 17.2,
+		Cover = 0.84,
+		Density = 0.7,
+		Clouds = rgb(132, 124, 168),
 	},
 	Nublado = {
 		Brightness = 1.8,
@@ -141,16 +153,17 @@ local mix: { [string]: number } = {}
 
 local SkyView = {}
 
+local LIT = { Off = true, On = true } -- el faro de Isla Brisa todavía tiene su luz
+
 -- Qué ambiente toca y con cuánta fuerza.
 local function wanted(state: Instance): (string?, number)
 	if player:GetAttribute("InVoyage") ~= true then
 		return "Lobby", if state:GetAttribute("Role") == "Voyage" then 0 else 1
 	end
+	-- Quien se ha quedado sin vidas no tiene personaje: vale lo que esté mirando.
 	local character = player.Character
 	local root = character and character.PrimaryPart
-	if not root then
-		return nil, 0
-	end
+	local here = if root then root.Position else Workspace.CurrentCamera.CFrame.Position
 	local mood = state:GetAttribute("Mood")
 	if type(mood) == "string" and LOOKS[mood] then
 		return mood, 1
@@ -159,7 +172,17 @@ local function wanted(state: Instance): (string?, number)
 	if theme then
 		return theme, 1
 	end
-	local gloom, z = RouteConfig.Gloom, root.Position.Z
+	for _, stop in RouteConfig.Stops do
+		if stop.Sky then
+			local offset = (here - stop.Center) * Vector3.new(1, 0, 1)
+			local near = 1 - math.clamp((offset.Magnitude - stop.Radius - 100) / 420, 0, 1)
+			if near > 0 then
+				local dark = stop.Kind == "Start" and not LIT[state:GetAttribute("Lighthouse") or "Off"]
+				return if dark then "Penumbra" else stop.Sky, near
+			end
+		end
+	end
+	local gloom, z = RouteConfig.Gloom, here.Z
 	local closing = math.clamp((z - gloom.From) / (gloom.To - gloom.From), 0, 1)
 	local opening = math.clamp((z - gloom.Until) / (gloom.Clear - gloom.Until), 0, 1)
 	return "Nublado", closing - opening
@@ -216,10 +239,15 @@ function SkyView.start()
 		apply()
 	end
 
+	-- Y el del primer sitio del viaje, también: al arrancar todavía no se sabe cuál es.
+	local settled = false
 	task.spawn(function()
 		while true do
 			local name, amount = wanted(state)
 			local step = (if name then RATE[name] or PACE else PACE) * BEAT
+			if not settled and name and player:GetAttribute("InVoyage") == true then
+				settled, step = true, 1
+			end
 			local changed = false
 			for look in LOOKS do
 				local now, goal = mix[look] or 0, if look == name then amount else 0

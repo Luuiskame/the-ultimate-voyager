@@ -112,8 +112,10 @@ function Input.cycle(direction: number)
 end
 
 -- Cura con lo primero de la bolsa. Si se puede o no, lo decide el servidor.
+Input.HealAt = 0 -- cuándo se pidió: el disparo automático se aguanta hasta que el servidor conteste
 function Input.heal()
 	if player:GetAttribute("InVoyage") == true and not Input.MenuOpen then
+		Input.HealAt = os.clock()
 		Net.event("ItemAction"):FireServer("Use")
 	end
 end

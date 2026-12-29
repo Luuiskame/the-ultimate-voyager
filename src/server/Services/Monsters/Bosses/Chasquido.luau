@@ -163,7 +163,7 @@ pieces.Memory = {
 		local count, every = rules.Count[b.Chapter], rules.Every[b.Chapter]
 		b.Still = "Aside" -- ya hay bastante con acordarse
 		b:say("Memoria")
-		b:tip("¡Recuerda el orden!")
+		b:tip("Remember the order!")
 		local column, row = math.random(1, COUNT - 2), math.random(1, COUNT - 2)
 		local path: { number } = {}
 		for index = 1, count do
@@ -376,7 +376,7 @@ return {
 				b:pose(Pose.Roar)
 				b:event("Roar", b.Boss.Id)
 				b:say("Forte")
-				b:tip("¡Dos piezas a la vez!")
+				b:tip("Two pieces at once!")
 				b:watch(nil, 1.4, 6)
 			end,
 			Play = concert,

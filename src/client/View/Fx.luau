@@ -792,10 +792,10 @@ function Fx.splash(position: Vector3, size: number, quiet: boolean?)
 	end
 end
 
--- Chorro de agua recto: sale disparado, golpea y se deshace.
+-- Chorro de agua recto: sale disparado, golpea y se deshace. Sin Neon y con poca espuma: de cerca dejaba la pantalla en blanco.
 function Fx.jet(from: Vector3, direction: Vector3, length: number, width: number, duration: number)
-	local core = take(Enum.PartType.Cylinder, rgb(235, 252, 255), Enum.Material.Neon, 0.15)
-	local shell = take(Enum.PartType.Cylinder, rgb(110, 205, 255), Enum.Material.Neon, 0.55)
+	local core = take(Enum.PartType.Cylinder, rgb(214, 234, 236), Enum.Material.SmoothPlastic, 0.1)
+	local shell = take(Enum.PartType.Cylinder, rgb(92, 164, 180), Enum.Material.SmoothPlastic, 0.45)
 	local base = CFrame.lookAlong(from, direction) * CFrame.Angles(0, math.pi / 2, 0)
 	local age, foam = 0, 0
 	Fx.run(function(dt)
@@ -808,12 +808,12 @@ function Fx.jet(from: Vector3, direction: Vector3, length: number, width: number
 		core.Size = Vector3.new(reach, thick * 0.55, thick * 0.55)
 		shell.Size = Vector3.new(reach, thick, thick)
 		core.CFrame, shell.CFrame = frame, frame
-		core.Transparency = 0.15 + gone * 0.85
-		shell.Transparency = 0.55 + gone * 0.45
-		if foam > 0.05 and gone == 0 then
+		core.Transparency = 0.1 + gone * 0.9
+		shell.Transparency = 0.45 + gone * 0.55
+		if foam > 0.06 and gone == 0 then
 			foam = 0
-			Fx.emit("Foam", from + direction * reach * math.random(), 3, nil, 2.4)
-			Fx.emit("Foam", from + direction * reach, 4, nil, 3.4)
+			Fx.emit("Foam", from + direction * reach * math.random(), 1, nil, 1.2)
+			Fx.emit("Foam", from + direction * reach, 2, nil, 1.5)
 		end
 		if gone >= 1 then
 			give(core)
@@ -898,7 +898,7 @@ function Fx.web(position: Vector3, radius: number, duration: number)
 	Fx.emit("Smoke", position + UP, 5, nil, radius / 9)
 end
 
--- style: "Fire" | "Shock" | "Blast" | "Slam" | "Mine" | "Blaze" | "Hail"
+-- style: "Ember" | "Blast" | "Mine" (brasa) | "Fire" (la de los jefes) | "Shock" | "Slam" | "Blaze" | "Hail"
 function Fx.explosion(position: Vector3, radius: number, style: string)
 	local floor = groundUnder(position)
 	local wet = floor == nil and position.Y < 3
@@ -931,8 +931,10 @@ function Fx.explosion(position: Vector3, radius: number, style: string)
 		CameraController.shakeFrom(position, 0.22, radius * 5)
 		return
 	end
-	local main, second = rgb(255, 205, 90), rgb(255, 120, 60)
-	if style == "Shock" then
+	local main, second = rgb(172, 106, 42), rgb(152, 62, 18) -- brasa: Neon los aclara mucho
+	if style == "Fire" then
+		main, second = rgb(255, 205, 90), rgb(255, 120, 60)
+	elseif style == "Shock" then
 		main, second = rgb(255, 190, 240), rgb(190, 130, 255)
 	elseif style == "Slam" then
 		main, second = rgb(255, 245, 200), rgb(120, 220, 230)

@@ -48,14 +48,14 @@ local flare = 0
 local function setLamp(on: boolean, position: Vector3?)
 	lampOn = on
 	if on and position and not lampGlow then
-		local glow = Make.part(Make.Folder, Vector3.one * 5.4, CFrame.new(position), rgb(255, 244, 170), {
+		local glow = Make.part(Make.Folder, Vector3.one * 5.4, CFrame.new(position), rgb(196, 142, 72), {
 			Shape = Enum.PartType.Ball,
 			Material = Enum.Material.Neon,
 		})
 		lampGlow = glow
-		Make.light(glow, rgb(255, 230, 140), 60, 1.1)
+		Make.light(glow, rgb(255, 206, 124), 60, 1.1)
 		for _ = 1, 2 do
-			local beam = Make.part(Make.Folder, Vector3.new(7, 7, 260), CFrame.new(position), rgb(255, 246, 190), {
+			local beam = Make.part(Make.Folder, Vector3.new(7, 7, 260), CFrame.new(position), rgb(214, 164, 96), {
 				Material = Enum.Material.Neon,
 				Transparency = 0.72,
 			})
@@ -282,7 +282,7 @@ function on.Blast(position: Vector3, radius: number, style: string?)
 	Fx.explosion(position, radius, style or "Blast")
 end
 
--- Mina de popa: vuela en arco hacia un tiburón y revienta donde esté al llegar.
+-- Mina de popa: vuela en arco hacia un bote que salta y revienta donde esté al llegar.
 function on.Mine(from: Vector3, targetId: number, flight: number)
 	local part = Fx.take(Enum.PartType.Ball, rgb(62, 68, 92), Enum.Material.SmoothPlastic, 0)
 	part.Size = Vector3.one * 3.2
@@ -322,7 +322,7 @@ end
 function on.Fuel(position: Vector3, amount: number)
 	Audio.play("Repostar", position)
 	Fx.emit("Heart", position + UP * 3, 16)
-	CombatText.show(position + UP * 6, `+{math.floor(amount)} de combustible`, Kit.Colors.Green, 30, 1.6)
+	CombatText.show(position + UP * 6, `+{math.floor(amount)} fuel`, Kit.Colors.Green, 30, 1.6)
 end
 
 function on.Upgrade(position: Vector3)
@@ -357,9 +357,9 @@ end
 function on.Swallow(tower: Vector3)
 	Audio.play("TragamaresRugido", tower)
 	Audio.play("Pop", nil, 1.4, 0.45)
-	Fx.sphere(tower, 26, 0.5, rgb(255, 240, 150), 0.45, 0.1)
+	Fx.sphere(tower, 26, 0.5, rgb(214, 164, 96), 0.45, 0.1)
 	Fx.bits(tower, 40, {
-		Colors = { rgb(255, 240, 150), rgb(255, 255, 255) },
+		Colors = { rgb(196, 142, 72), rgb(232, 196, 138) },
 		Speed = 40,
 		Up = 36,
 		Size = 0.8,
@@ -367,7 +367,53 @@ function on.Swallow(tower: Vector3)
 		Glow = true,
 	})
 	CameraController.shake(1)
-	CombatText.show(tower + UP * 12, "¡GLUP!", Kit.Colors.Yellow, 62, 1.8)
+	CombatText.show(tower + UP * 12, "GULP!", Kit.Colors.Yellow, 62, 1.8)
+end
+
+-- El Tragamares come con la boca abierta: las migas de luz caen sobre los trastos de la fiesta y se quedan brillando
+-- dentro `stay` segundos, hasta que el servidor los despierta (Voyage).
+function on.Crumbs(from: Vector3, points: { Vector3 }, flight: number, stay: number)
+	local amber = rgb(214, 150, 70)
+	for index, point in points do
+		local crumb = Make.part(nil, Vector3.one * 2, CFrame.new(from), rgb(164, 109, 48), {
+			Shape = Enum.PartType.Ball,
+			Material = Enum.Material.Neon,
+		})
+		local age, trail, landed = -index * 0.09, 0, false
+		local top = 14 + (index % 3) * 7
+		Fx.run(function(dt)
+			age += dt
+			if age < 0 then
+				return nil
+			elseif age < flight then
+				local t = age / flight
+				local here = from:Lerp(point, t) + UP * math.sin(t * math.pi) * top
+				crumb.Parent = Make.Folder
+				crumb.CFrame = CFrame.new(here)
+				trail -= dt
+				if trail <= 0 then
+					trail = 0.05
+					Fx.emit("Spark", here, 1, amber, 2)
+				end
+				return nil
+			elseif not landed then
+				landed = true
+				Fx.ring(point + UP * 0.4, 1, 11, amber, 0.55, 1.6)
+				Fx.emit("Spark", point + UP * 2, 12, amber, 2.5)
+				Audio.play("Cristal", point, 0.6, 1.3 + index * 0.05)
+			end
+			-- Dentro del trasto, latiendo cada vez más deprisa
+			local rest = age - flight
+			if rest > stay then
+				crumb:Destroy()
+				return true
+			end
+			local beat = math.sin(rest * (5 + rest * 3))
+			crumb.Size = Vector3.one * (4.2 + beat * 0.5)
+			crumb.CFrame = CFrame.new(point + UP * (1.5 + math.max(beat, 0) * 0.3 * rest / stay))
+			return nil
+		end)
+	end
 end
 
 -- Descarga de la espada morada: salta de bicho en bicho.
@@ -385,12 +431,105 @@ function on.Splash(position: Vector3, size: number)
 	Fx.splash(position, size)
 end
 
+-- Sin Su Piojeza nadie tira de los hilos: se parten todos a la vez y lo que colgaba de ellos cae y se desarma, empezando por el
+-- títere del Tragamares. El servidor quita el de verdad un instante después (Services/Voyage); lo que cae es una copia.
+local FALL = 3.4
+function on.Curtain(stopId: string)
+	local map = Workspace:FindFirstChild(GameConfig.Folders.Map)
+	local island = map and map:FindFirstChild(stopId, true)
+	local source = island and island:FindFirstChild("Hilos", true)
+	if not source then
+		return
+	end
+	type Bit = { Part: BasePart, At: CFrame, Speed: Vector3, Spin: Vector3, Floor: number, Wait: number, Down: boolean }
+	local bits: { Bit } = {}
+	local copy = source:Clone()
+	local puppet = copy:FindFirstChild("Titere")
+	local heart = if puppet and puppet:IsA("Model") then puppet:GetPivot().Position else Vector3.zero
+	for _, item in source:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.LocalTransparencyModifier = 1
+		end
+	end
+	for _, item in copy:GetDescendants() do
+		if not item:IsA("BasePart") then
+			continue
+		end
+		item.Anchored, item.CanCollide, item.CanQuery, item.CanTouch = true, false, false, false
+		if item.Material == Enum.Material.Neon then
+			-- Un hilo: se deshace en chispas
+			Fx.emit("Spark", item.Position, 3, rgb(255, 214, 120), 3)
+			item:Destroy()
+			continue
+		end
+		local below = Workspace:Raycast(item.Position, UP * -240, SimWorld.solidParams)
+		local whole = puppet ~= nil and item:IsDescendantOf(puppet)
+		local out = if whole then item.Position - heart else Vector3.zero
+		table.insert(bits, {
+			Part = item,
+			At = item.CFrame,
+			Speed = Vector3.new(out.X * 0.5 + math.random(-7, 7), math.random(2, 12), out.Z * 0.5 + math.random(-7, 7)),
+			Spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 5,
+			Floor = if below then below.Position.Y else -6,
+			Wait = if whole then 0.35 else math.random() * 0.4,
+			Down = false,
+		})
+	end
+	copy.Parent = Make.Folder
+	Audio.play("Latigazo", nil, 1, 0.8)
+	local age, thud = 0, 0
+	local list: { BasePart }, places: { CFrame } = {}, {}
+	Fx.run(function(dt)
+		age += dt
+		if age >= FALL then
+			copy:Destroy()
+			return true
+		end
+		thud -= dt
+		table.clear(list)
+		table.clear(places)
+		for _, bit in bits do
+			if age > bit.Wait then
+				bit.Speed -= UP * 110 * dt
+				local spot = bit.At.Position + bit.Speed * dt
+				if spot.Y < bit.Floor + 1 and bit.Speed.Y < 0 then
+					spot = Vector3.new(spot.X, bit.Floor + 1, spot.Z)
+					bit.Speed = Vector3.new(bit.Speed.X * 0.5, -bit.Speed.Y * 0.26, bit.Speed.Z * 0.5)
+					bit.Spin *= 0.4
+					if not bit.Down then
+						bit.Down = true
+						if thud <= 0 then
+							thud = 0.12
+							Fx.emit("Dust", spot, 8, nil, 4)
+							Audio.play("Astillas", spot, 1.2, 0.7 + math.random() * 0.3)
+							CameraController.shakeFrom(spot, 0.35, 220)
+						end
+					end
+				end
+				bit.At = CFrame.new(spot) * A(bit.Spin.X * dt, bit.Spin.Y * dt, bit.Spin.Z * dt) * bit.At.Rotation
+			end
+			bit.Part.Transparency = math.clamp((age - FALL + 0.8) / 0.8, 0, 1)
+			table.insert(list, bit.Part)
+			table.insert(places, bit.At)
+		end
+		Workspace:BulkMoveTo(list, places, Enum.BulkMoveMode.FireCFrameChanged)
+		return nil
+	end)
+end
+
+-- Alguien se ha quedado sin vidas: su cuerpo se va en un soplo.
+function on.Gone(position: Vector3)
+	Fx.emit("Smoke", position, 10, nil, 2)
+	Fx.emit("Star", position, 8, nil, 2)
+	Audio.play("Pop", position, 0.8, 0.7)
+end
+
 on.Cannon = BoatView.cannon
 
 function on.Jam(slot: number)
 	local spot = BoatView.jam(slot)
 	if spot then
-		CombatText.show(spot + UP * 5, "¡Atascado!", Kit.Colors.Red, 26, 0.9)
+		CombatText.show(spot + UP * 5, "Jammed!", Kit.Colors.Red, 26, 0.9)
 	end
 end
 

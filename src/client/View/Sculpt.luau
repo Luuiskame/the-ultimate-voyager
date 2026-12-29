@@ -46,7 +46,8 @@ local IVORY, INK, STONE = Sculpt.IVORY, Sculpt.INK, Sculpt.STONE
 
 -- World = clavado en ese sitio del mundo, en vez de seguir al bicho.
 export type Bone = { Pivot: CFrame, Pose: CFrame, World: CFrame? }
-export type Piece = { Part: BasePart, Bone: Bone, Offset: CFrame, Color: Color3 }
+-- Fine = detalle menudo: de lejos no se dibuja (MonsterView).
+export type Piece = { Part: BasePart, Bone: Bone, Offset: CFrame, Color: Color3, Fine: boolean? }
 -- Un punto débil: disparos con premio. Con `Poses`, solo mientras esté en una de ellas; con `Bone`, va con ese hueso.
 export type Weak = { Offset: Vector3, Radius: number, Poses: { number }?, Bone: string? }
 export type Puppet = {
@@ -100,6 +101,7 @@ export type View = {
 	Tinted: boolean,
 	Lit: boolean, -- tiene encendidas sus luces (Puppet.Lamps)
 	Faded: boolean, -- se cruzó entre la cámara y el personaje
+	Plain: boolean, -- está tan lejos que va sin sus detalles menudos
 	FuseEnd: number?,
 	Splashed: number,
 	Smoulder: number, -- cuándo le toca otra llama, si arde
@@ -121,7 +123,10 @@ export type Skin = {
 	Frame: ((View, number, number) -> ())?, -- en cada cuadro, si está cerca: (vista, segundos del cuadro, reloj)
 	Farewell: ((View) -> ())?, -- cómo se va al vencerlo, si no es estallando. Tiene que quitar su modelo
 	Own: { [string]: (View, ...any) -> () }?, -- efectos que solo entiende él (Fight:own)
+	Face: Face?, -- para su retrato
 }
+-- Dónde tiene la cara y cuánto abarca el retrato, a tamaño 1. Look, si para verlo hace falta (View.Look).
+export type Face = { At: Vector3, Size: number, Look: number? }
 export type Kit = {
 	Puppet: Puppet,
 	Scale: number,

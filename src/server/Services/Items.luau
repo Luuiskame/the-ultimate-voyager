@@ -1,10 +1,10 @@
 --!strict
--- La bolsa (curaciones y barriles) y todo lo que hay en el suelo para llevarse a mano: lo que suelta la
--- gente y los barriles de las islas.
+-- La bolsa (curaciones y barriles) y todo lo que hay en el suelo para llevarse a mano: lo que suelta la gente, lo que
+-- dejan los bichos, los cofres y las casas, y los barriles de las islas.
 --
 -- Lo del suelo es un dato, no un modelo: un Configuration en State.Drops con qué es y dónde está. Si está
 -- en cubierta, la posición es relativa al barco y viaja con él. Dibujarlo es cosa del cliente
--- (View/DropView). Se recoge al pasar por encima, salvo lo que es Manual (ItemConfig): eso hay que pulsarlo.
+-- (View/DropView). Nada se recoge solo: hay que acercarse y pulsar.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -25,10 +25,9 @@ type Drop = {
 	Count: number,
 	At: Vector3, -- local al barco si OnBoat
 	OnBoat: boolean,
-	By: Player?, -- quien lo soltó: hasta que se aparte no lo recoge otra vez
 	Since: number,
-	Keep: boolean, -- ni caduca ni hace sitio a lo demás: los barriles y el botiquín
-	Ration: { [Player]: boolean }?, -- del botiquín: quién se llevó ya su parte de esta fila
+	Keep: boolean, -- ni caduca ni hace sitio a lo demás: los barriles, lo que es de una isla y el botiquín
+	Ration: { [Player]: boolean }?, -- del botiquín o de un cofre: quién se llevó ya su parte
 	Stop: string?, -- isla a la que pertenece
 }
 
@@ -36,7 +35,11 @@ local Items = {}
 -- Alguien quiere echar un barril en la caldera (lo atiende Loot).
 Items.OnFuel = nil :: ((Player) -> ())?
 
+-- Lo que alguien se está comiendo o bebiendo. Si ataca antes de acabárselo lo suelta (WeaponSim pone SipUntil a 0) y no gasta nada.
+type Sip = { Humanoid: Humanoid, Id: string, Slot: number, Until: number }
+
 local drops: { Drop } = {}
+local sips: { [Player]: Sip } = {}
 local nextDrop = 0
 local warned: { [Player]: number } = {}
 
@@ -111,10 +114,10 @@ end
 local function use(player: Player, slot: number?)
 	local index = slot or Bag.first(player)
 	if not index then
-		warnOnce(player, "No llevas nada para curarte")
+		warnOnce(player, "You have nothing to heal with")
 		return
 	end
-	local id, count = Bag.slot(player, index)
+	local id = Bag.slot(player, index)
 	if not id then
 		return
 	end
@@ -125,22 +128,54 @@ local function use(player: Player, slot: number?)
 		end
 		return
 	end
-	local now = Workspace:GetServerTimeNow()
-	if now < (player:GetAttribute("HealReady") :: number? or 0) then
-		return
-	end
 	local humanoid = Profiles.humanoid(player)
-	if not humanoid or humanoid.Health >= humanoid.MaxHealth then
-		warnOnce(player, "¡Estás en plena forma!")
+	if not humanoid or sips[player] then
+		return -- ya tiene la boca llena
+	elseif humanoid.Health >= humanoid.MaxHealth then
+		warnOnce(player, "You're in perfect shape!")
 		return
 	end
-	local healed = Profiles.heal(player, item.Heal)
-	if item.Regen then
-		Health.soothe(player, item.Regen.PerSecond, item.Regen.Time)
+	local now = time()
+	sips[player] = { Humanoid = humanoid, Id = id, Slot = index, Until = now + item.Use }
+	humanoid:SetAttribute("SipId", id)
+	humanoid:SetAttribute("SipFrom", now)
+	humanoid:SetAttribute("SipUntil", now + item.Use)
+end
+
+-- Se lo ha acabado: sale de la bolsa y empieza a hacer efecto.
+local function finish(player: Player, sip: Sip)
+	local humanoid = sip.Humanoid
+	if humanoid.Health >= humanoid.MaxHealth then
+		warnOnce(player, "You're in perfect shape!") -- se curó mientras tanto: se lo guarda
+		return
 	end
-	player:SetAttribute("HealReady", now + ItemConfig.Cooldown)
-	write(player, index, id, count - 1)
-	Net.event("Reward"):FireClient(player, "Healed", math.ceil(healed), id)
+	local id, count = Bag.slot(player, sip.Slot)
+	if id == sip.Id then
+		write(player, sip.Slot, id, count - 1)
+	elseif Items.take(player, sip.Id, 1) == 0 then
+		return -- lo soltó por el camino
+	end
+	local item = ItemConfig.Items[sip.Id]
+	local amount = math.min(item.Heal, humanoid.MaxHealth)
+	Health.soothe(player, sip.Id, amount, item.Over)
+	Net.event("Reward"):FireClient(player, "Healed", amount, sip.Id)
+end
+
+local function stepSips()
+	for player, sip in sips do
+		local humanoid = sip.Humanoid
+		local dropped = Profiles.humanoid(player) ~= humanoid
+			or humanoid.Health <= 0
+			or humanoid:GetAttribute("SipUntil") == 0
+		if dropped or time() >= sip.Until then
+			sips[player] = nil
+			humanoid:SetAttribute("SipId", nil)
+			humanoid:SetAttribute("SipUntil", 0)
+			if not dropped then
+				finish(player, sip)
+			end
+		end
+	end
 end
 
 -- Suelo ------------------------------------------------------------------------------------------
@@ -164,8 +199,8 @@ local function makeRoom()
 	end
 end
 
--- Pone algo en el suelo, o en cubierta si `onBoat` (entonces `at` es local al barco).
-local function put(id: string, count: number, at: Vector3, onBoat: boolean, by: Player?, stopId: string?): Drop
+-- Pone algo en el suelo, o en cubierta si `onBoat` (entonces `at` es local al barco). `from` = de dónde sale volando, en el mundo.
+local function put(id: string, count: number, at: Vector3, onBoat: boolean, stopId: string?, from: Vector3?): Drop
 	makeRoom()
 	nextDrop += 1
 	local holder = Instance.new("Configuration")
@@ -174,6 +209,10 @@ local function put(id: string, count: number, at: Vector3, onBoat: boolean, by: 
 	holder:SetAttribute("Count", count)
 	holder:SetAttribute("At", at)
 	holder:SetAttribute("OnBoat", onBoat)
+	if from then
+		local boat = Boat.Root
+		holder:SetAttribute("From", if onBoat and boat then boat.CFrame:PointToObjectSpace(from) else from)
+	end
 	holder.Parent = State.Drops
 	local item: Drop = {
 		Holder = holder,
@@ -181,9 +220,8 @@ local function put(id: string, count: number, at: Vector3, onBoat: boolean, by: 
 		Count = count,
 		At = at,
 		OnBoat = onBoat,
-		By = by,
 		Since = os.clock(),
-		Keep = ItemConfig.Items[id].Manual == true,
+		Keep = stopId ~= nil or ItemConfig.Items[id].Heavy == true,
 		Ration = nil,
 		Stop = stopId,
 	}
@@ -191,8 +229,8 @@ local function put(id: string, count: number, at: Vector3, onBoat: boolean, by: 
 	return item
 end
 
-function Items.place(id: string, count: number, at: Vector3, onBoat: boolean, by: Player?, stopId: string?)
-	put(id, count, at, onBoat, by, stopId)
+function Items.place(id: string, count: number, at: Vector3, onBoat: boolean, stopId: string?)
+	put(id, count, at, onBoat, stopId)
 end
 
 -- Dónde caería algo soltado desde `from`: nil si ahí solo hay agua.
@@ -208,16 +246,62 @@ local function landing(from: Vector3): (Vector3?, boolean)
 	return hit.Position, false
 end
 
--- Algo que no cupo en ninguna bolsa.
-function Items.spill(id: string, position: Vector3)
+-- Delante de alguien, a un paso.
+local function before(player: Player): (Vector3?, boolean)
+	local root = Profiles.root(player)
+	if not root then
+		return nil, false
+	end
+	local look = root.CFrame.LookVector
+	local ahead = Vector3.new(look.X, 0, look.Z)
+	local at, onBoat = landing(root.Position + (if ahead.Magnitude > 0.05 then ahead.Unit else Vector3.zero) * 6)
+	if not at then
+		at, onBoat = landing(root.Position)
+	end
+	return at, onBoat
+end
+
+-- Algo que se suelta en `position`: cae justo debajo. Si ahí solo hay agua, salta hasta los pies de `by`.
+function Items.spill(id: string, position: Vector3, by: Player?)
 	local at, onBoat = landing(position)
+	if not at and by then
+		at, onBoat = before(by)
+	end
 	if at then
-		Items.place(id, 1, at, onBoat, nil)
+		put(id, 1, at, onBoat, nil, position)
 	end
 end
 
--- Una tanda del botiquín: de cada cosa, una por persona, en filas hacia `ahead`. Durante un rato (ItemConfig.RationTime) nadie
--- puede llevarse la parte de otra persona.
+-- Lo que trae un cofre: sale de un salto y cae en abanico delante de él (`ahead`), cada cosa una vez por persona. Durante un rato
+-- nadie puede llevarse la parte de otra (ItemConfig.RationTime).
+function Items.burst(
+	gifts: { { Id: string, Count: number } },
+	chest: Vector3,
+	ahead: Vector3,
+	people: number,
+	stopId: string
+)
+	local row = 0
+	for _, gift in gifts do
+		for _ = 1, gift.Count do
+			local ration: { [Player]: boolean } = {}
+			for index = 1, people do
+				local turn = (index - (people + 1) / 2) * 0.42 + (row % 2) * 0.2
+				local way = CFrame.fromAxisAngle(Vector3.yAxis, turn):VectorToWorldSpace(ahead)
+				local at = landing(chest + way * (7 + row * 3.2) + Vector3.yAxis * 6)
+				-- Fuera del borde o encima de una pared no: al pie del cofre
+				if not at or math.abs(at.Y - chest.Y) > 5 then
+					at = chest + way * 4.5
+				end
+				local item = put(gift.Id, 1, at :: Vector3, false, stopId, chest + Vector3.yAxis * 3)
+				item.Ration = ration
+			end
+			row += 1
+		end
+	end
+end
+
+-- Una tanda del botiquín: de cada cosa, una por persona, en filas hacia `ahead`, con la parte de cada quien reservada.
 function Items.supply(ids: { string }, from: Vector3, ahead: Vector3, people: number, stopId: string)
 	local along = ahead:Cross(Vector3.yAxis)
 	for row, id in ids do
@@ -226,8 +310,8 @@ function Items.supply(ids: { string }, from: Vector3, ahead: Vector3, people: nu
 			local spot = from + along * (index - (people + 1) / 2) * 5 + ahead * (row - 1) * 5
 			local at = landing(spot + Vector3.yAxis * 8)
 			if at then
-				local item = put(id, 1, at, false, nil, stopId)
-				item.Keep, item.Ration = true, ration
+				local item = put(id, 1, at, false, stopId)
+				item.Ration = ration
 			end
 		end
 	end
@@ -235,23 +319,17 @@ end
 
 -- Suelta uno de lo que haya en ese hueco. Las armas no se sueltan: van siempre contigo.
 local function drop(player: Player, slot: number)
-	local root = Profiles.root(player)
 	local id, count = Bag.slot(player, slot)
-	if not root or not id then
+	if not id then
 		return
 	end
-	local look = root.CFrame.LookVector
-	local ahead = Vector3.new(look.X, 0, look.Z)
-	local at, onBoat = landing(root.Position + (if ahead.Magnitude > 0.05 then ahead.Unit else Vector3.zero) * 6)
+	local at, onBoat = before(player)
 	if not at then
-		at, onBoat = landing(root.Position)
-	end
-	if not at then
-		warnOnce(player, "Aquí se hundiría: suéltalo en tierra o en el barco")
+		warnOnce(player, "It would sink here: drop it on land or on the boat")
 		return
 	end
 	write(player, slot, id, count - 1)
-	Items.place(id, 1, at, onBoat, player)
+	Items.place(id, 1, at, onBoat)
 end
 
 -- Al caer en combate, los barriles se quedan ahí.
@@ -266,7 +344,7 @@ end
 local function pick(player: Player, item: Drop): boolean
 	local taken = Items.give(player, item.Id, item.Count)
 	if taken == 0 then
-		warnOnce(player, "Tu bolsa está llena: suelta algo para hacer sitio")
+		warnOnce(player, "Your bag is full: drop something to make room")
 		return false
 	end
 	Net.event("Reward"):FireClient(player, "Item", item.Id)
@@ -284,56 +362,34 @@ local function feet(root: BasePart): Vector3
 	return root.Position - Vector3.yAxis * 2.5
 end
 
+-- Lo que lleva demasiado rato en el suelo se va.
 local function step()
 	for index = #drops, 1, -1 do
 		local item = drops[index]
 		local lost = item.OnBoat and not Boat.Root
 		if lost or os.clock() - item.Since > ItemConfig.Lifetime and not item.OnBoat and not item.Keep then
 			removeDrop(index)
-			continue
-		end
-		if ItemConfig.Items[item.Id].Manual then
-			continue
-		end
-		local position = worldPosition(item)
-		for _, player in Players:GetPlayers() do
-			local root = Profiles.root(player)
-			if not root or not player:GetAttribute("InVoyage") or not Profiles.isAlive(player) then
-				continue
-			end
-			local ration = item.Ration
-			if ration and ration[player] and os.clock() - item.Since < ItemConfig.RationTime then
-				continue
-			end
-			local distance = (feet(root) - position).Magnitude
-			if item.By == player then
-				-- Quien lo soltó primero tiene que apartarse.
-				if distance > ItemConfig.PickupRadius + 3 and os.clock() - item.Since > ItemConfig.PickupDelay then
-					item.By = nil
-				end
-				continue
-			end
-			if distance < ItemConfig.PickupRadius and pick(player, item) then
-				if ration then
-					ration[player] = true
-				end
-				removeDrop(index)
-				break
-			end
 		end
 	end
 end
 
--- Pulsó para recoger algo (lo que es Manual).
+-- Pulsó para recoger algo.
 local function grab(player: Player, name: string)
 	local root = Profiles.root(player)
 	for index, item in drops do
 		if item.Holder.Name == name and root then
-			if not ItemConfig.Items[item.Id].Manual then
+			if (feet(root) - worldPosition(item)).Magnitude > ItemConfig.ReachRadius then
 				return
 			end
-			local near = (feet(root) - worldPosition(item)).Magnitude < ItemConfig.ReachRadius
-			if near and pick(player, item) then
+			local ration = item.Ration
+			if ration and ration[player] and os.clock() - item.Since < ItemConfig.RationTime then
+				warnOnce(player, "You already took your share: that one is for a crewmate")
+				return
+			end
+			if pick(player, item) then
+				if ration then
+					ration[player] = true
+				end
 				removeDrop(index)
 			end
 			return
@@ -404,16 +460,13 @@ function Items.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		warned[player] = nil
-		for _, item in drops do
-			if item.By == player then
-				item.By = nil
-			end
-		end
+		sips[player] = nil
 	end)
 	task.spawn(function()
 		while true do
 			task.wait(0.12)
 			step()
+			stepSips()
 		end
 	end)
 end

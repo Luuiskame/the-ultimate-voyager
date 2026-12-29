@@ -1,28 +1,32 @@
 --!strict
--- Las fichas de la tienda del lobby: qué hace cada arma, en grande, debajo de ella. El mapa solo pone la pieza
--- (etiqueta "Ficha", World/LobbyMap); los números salen de WeaponConfig, y el precio, de Ui/LobbyShopUi.
+-- Las fichas de la tienda del lobby: qué hace cada arma, en grande, debajo de ella; y los maniquíes de los escaparates, con las
+-- auras de pago. El mapa solo pone la pieza (etiquetas "Ficha" y "Maniqui", World/LobbyMap); los números salen de WeaponConfig,
+-- y el precio, de Ui/LobbyShopUi.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CosmeticConfig = require(ReplicatedStorage.Shared.Config.CosmeticConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local Kit = require(script.Parent.Parent.Ui.Kit)
 local LobbyShopUi = require(script.Parent.Parent.Ui.LobbyShopUi)
+local AuraView = require(script.Parent.AuraView)
 
-local TAG = "Ficha"
+local TAG, DUMMY = "Ficha", "Maniqui"
 local SCALE = 36 -- píxeles por stud
 local WIDTH, HEIGHT = 14, 8.6 -- la ficha, en sus propias medidas: las pequeñas son la misma, encogida
+local PLATE_W, PLATE_H = 14, 14 * 2.1 / 8.6 -- el cartel de un maniquí
 local rgb = Color3.fromRGB
 local BACK, HEAD, EMPTY, RULE = rgb(27, 32, 41), rgb(43, 51, 64), rgb(57, 65, 79), rgb(70, 80, 98)
 local GREY, SAND, GOLD, WHITE = rgb(185, 194, 208), rgb(201, 208, 219), rgb(240, 200, 104), rgb(255, 255, 255)
 local FIRE, STEEL = rgb(224, 128, 58), rgb(63, 166, 160)
-local GREEN, OWNED = rgb(76, 154, 82), rgb(84, 92, 108)
+local GREEN, OFF = rgb(76, 154, 82), rgb(84, 92, 108)
 -- Lo que llena las diez casillas de cada barra. Se llenan con la raíz: así se distinguen también las armas flojas.
-local MOST = { Damage = 130, Rate = 14, Range = 420 }
+local MOST = { Damage = 250, Rate = 14, Range = 420 }
 
 local make = Kit.make
 type Price = { Label: TextLabel, Button: Frame }
 local prices: { [string]: { [Instance]: Price } } = {}
-local texts: { [string]: { Text: string, Owned: boolean } } = {}
+local texts: { [string]: { Text: string, Off: boolean } } = {}
 
 local ShopView = {}
 
@@ -67,10 +71,6 @@ local function write(
 	return make("TextLabel", final) :: TextLabel
 end
 
-local function comma(value: number): string
-	return (string.gsub(string.format("%.1f", value), "%.", ","))
-end
-
 -- Lo que pega de una vez, cuántas veces por segundo y hasta dónde llega.
 local function numbers(def: WeaponConfig.WeaponDef): (number, number, number)
 	if #def.Combo == 0 then
@@ -85,14 +85,14 @@ local function numbers(def: WeaponConfig.WeaponDef): (number, number, number)
 end
 
 local function paint(gui: Instance, def: WeaponConfig.WeaponDef): Price
-	local gun = def.Class == "Fuego"
+	local gun = def.Class == "Ranged"
 	local tone = if gun then FIRE else STEEL
 	box(gui, WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, BACK, 0.4)
 	box(gui, WIDTH / 2, 1.15, WIDTH - 0.5, 1.9, HEAD, 0.3)
 	box(gui, 0.55, 1.15, 0.42, 1.5, tone, 0.12)
 	write(gui, def.Name, 1.05, 1.15, WIDTH - 6.2, 1.4, {})
 	box(gui, WIDTH - 2.55, 1.15, 4.2, 1.1, tone, 0.5)
-	write(gui, if gun then "FUEGO" else "CUERPO", WIDTH - 4.4, 1.15, 3.7, 0.8, {
+	write(gui, if gun then "RANGED" else "MELEE", WIDTH - 4.4, 1.15, 3.7, 0.8, {
 		TextColor3 = BACK,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
@@ -100,9 +100,9 @@ local function paint(gui: Instance, def: WeaponConfig.WeaponDef): Price
 	local damage, rate, range = numbers(def)
 	for index, row in
 		{
-			{ Name = "DAÑO", Value = damage, Most = MOST.Damage, Text = string.format("%.0f", damage) },
-			{ Name = "RITMO", Value = rate, Most = MOST.Rate, Text = comma(rate) .. "/s" },
-			{ Name = "ALCANCE", Value = range, Most = MOST.Range, Text = string.format("%.0f", range) },
+			{ Name = "DAMAGE", Value = damage, Most = MOST.Damage, Text = string.format("%.0f", damage) },
+			{ Name = "RATE", Value = rate, Most = MOST.Rate, Text = string.format("%.1f/s", rate) },
+			{ Name = "RANGE", Value = range, Most = MOST.Range, Text = string.format("%.0f", range) },
 		}
 	do
 		local y = 2.85 + (index - 1) * 1.08
@@ -129,32 +129,53 @@ local function paint(gui: Instance, def: WeaponConfig.WeaponDef): Price
 	return { Label = label, Button = button }
 end
 
+-- El cartel de un maniquí: cómo se llama el aura y cuánto vale.
+local function plate(gui: Instance, item: CosmeticConfig.Cosmetic): Price
+	local middle = PLATE_H / 2
+	box(gui, PLATE_W / 2, middle, PLATE_W, PLATE_H, BACK, 0.4)
+	box(gui, 0.6, middle, 0.42, PLATE_H - 0.9, GOLD, 0.12)
+	write(gui, item.Name, 1.15, middle - 0.45, PLATE_W - 6.2, 1.45, {})
+	write(gui, "AURA", 1.15, middle + 0.8, 5, 0.8, { TextColor3 = GREY })
+	local button = box(gui, PLATE_W - 2.75, middle, 4.4, 1.9, GREEN, 0.4)
+	local label = write(gui, "", PLATE_W - 4.75, middle, 4, 1.15, { TextXAlignment = Enum.TextXAlignment.Center })
+	return { Label = label, Button = button }
+end
+
 local function refresh(id: string)
 	local now = texts[id]
 	for _, price in prices[id] or {} do
 		price.Label.Text = if now then now.Text else ""
-		price.Button.BackgroundColor3 = if now and now.Owned then OWNED else GREEN
+		price.Button.BackgroundColor3 = if now and now.Off then OFF else GREEN
 	end
 end
 
 local function show(mark: Instance)
 	local id = mark:GetAttribute("Weapon")
-	local def = if type(id) == "string" then WeaponConfig.Weapons[id] else nil
-	if not mark:IsA("BasePart") or not def or mark:FindFirstChild(TAG) then
+	if type(id) ~= "string" or not mark:IsA("BasePart") or mark:FindFirstChild(TAG) then
 		return
 	end
+	local item = CosmeticConfig.Items[id]
 	local gui = make("SurfaceGui", {
 		Name = TAG,
 		Face = Enum.NormalId.Front,
 		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-		CanvasSize = Vector2.new(WIDTH * SCALE, HEIGHT * SCALE),
+		CanvasSize = if item
+			then Vector2.new(PLATE_W * SCALE, PLATE_H * SCALE)
+			else Vector2.new(WIDTH * SCALE, HEIGHT * SCALE),
 		LightInfluence = 0.2,
 		MaxDistance = 130, -- dentro de la tienda y poco más
 	})
-	prices[id :: string] = prices[id :: string] or {}
-	prices[id :: string][mark] = paint(gui, def)
+	prices[id] = prices[id] or {}
+	prices[id][mark] = if item then plate(gui, item) else paint(gui, WeaponConfig.Weapons[id])
 	gui.Parent = mark
-	refresh(id :: string)
+	refresh(id)
+end
+
+local function dress(mark: Instance)
+	if mark:IsA("BasePart") then
+		local feet = mark.CFrame * CFrame.new(0, -mark.Size.Y / 2, 0)
+		AuraView.stand(feet, mark:GetAttribute("Aura") :: string, mark:GetAttribute("Scale") :: number)
+	end
 end
 
 function ShopView.start()
@@ -162,14 +183,18 @@ function ShopView.start()
 		show(mark)
 	end
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(show)
+	for _, mark in CollectionService:GetTagged(DUMMY) do
+		dress(mark)
+	end
+	CollectionService:GetInstanceAddedSignal(DUMMY):Connect(dress)
 	CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(mark)
 		for _, list in prices do
 			list[mark] = nil
 		end
 	end)
-	LobbyShopUi.watch(function(weapon, text, owned)
-		texts[weapon] = { Text = text, Owned = owned }
-		refresh(weapon)
+	LobbyShopUi.watch(function(id, text, off)
+		texts[id] = { Text = text, Off = off }
+		refresh(id)
 	end)
 end
 

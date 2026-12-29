@@ -52,7 +52,8 @@ function findLuauLsp() {
 // Lista de problemas ("archivo:línea  mensaje"), o null si no se pudo mirar.
 function checkTypes() {
   const lsp = findLuauLsp();
-  const sourcemap = path.join(os.tmpdir(), "the-ultimate-voyager-sourcemap.json");
+  // Con su número de proceso: así se puede pasar en dos copias del proyecto a la vez.
+  const sourcemap = path.join(os.tmpdir(), `the-ultimate-voyager-sourcemap-${process.pid}.json`);
   if (!lsp || !run("rojo", ["sourcemap", "default.project.json", "--include-non-scripts", "-o", sourcemap]).ok) {
     return null;
   }
@@ -63,6 +64,7 @@ function checkTypes() {
     "--formatter=plain",
     "src",
   ]);
+  fs.rmSync(sourcemap, { force: true });
   const problems = [];
   for (const line of text.split(/\r?\n/)) {
     const found = line.match(/^(.+?\.luau)(?: \[.*?\])?:(\d+):[\d-]+: \(\w+\) (\w+): (.*)$/);

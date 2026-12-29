@@ -1,5 +1,5 @@
 --!strict
--- Cómo se ve cada cosa que se recoge o se compra: monedas, munición, curaciones, barriles y lo que venden
+-- Cómo se ve cada cosa que se recoge o se compra: monedas, curaciones, barriles y lo que venden
 -- las tiendas. Unas pocas piezas angulosas, con la textura y los colores apagados del mundo. Aquí solo hay
 -- datos y un constructor, para que se vea igual en las casas (servidor), en el suelo (cliente) y en los
 -- iconos (interfaz, Ui/ItemIcon).
@@ -34,31 +34,18 @@ local LootModels = {}
 
 local draw: { [string]: (Add) -> () } = {}
 
--- Un saquito de arpillera con unas monedas al lado.
+-- Un saquito atado, con unas monedas al lado.
 function draw.Coins(add)
-	local sack = rgb(150, 122, 84)
-	add(v3(1.9, 1.3, 1.7), at(0, 0.65, 0), sack, { Material = M.Fabric })
-	add(v3(1.45, 1.5, 1.95), at(0, 0.72, 0) * turn(0, EIGHTH, 0), sack:Lerp(WOOD_DARK, 0.12), { Material = M.Fabric })
-	add(v3(0.95, 0.3, 0.95), at(0, 1.6, 0), ROPE, { Material = M.Fabric })
-	add(v3(1.25, 0.4, 1.25), at(0, 1.9, 0) * turn(0.12, 0.5, 0), sack, { Material = M.Fabric })
+	local sack = rgb(160, 130, 88)
+	add(v3(2.1, 2.1, 2.1), at(0, 0.9, 0), sack, { Shape = Enum.PartType.Ball })
+	add(v3(1.9, 0.5, 1.9), at(0, 0.25, 0) * turn(0, 0.3, 0), sack:Lerp(WOOD_DARK, 0.16))
+	add(v3(0.34, 1, 1), at(0, 1.86, 0) * UPRIGHT, WOOD, { Shape = Enum.PartType.Cylinder })
+	add(v3(1.35, 0.42, 1.35), at(0, 2.2, 0) * turn(0.12, 0.5, 0.06), sack)
+	add(v3(0.9, 0.42, 0.9), at(0.05, 2.36, 0) * turn(-0.1, 1.1, 0.1), sack:Lerp(PAPER, 0.3))
 	for _, coin in { { 1.45, 0.12, 0.5 }, { 1.2, 0.12, -0.75 }, { -0.5, 0.12, 1.4 } } do
 		add(v3(0.24, 1, 1), at(coin[1], coin[2], coin[3]) * UPRIGHT, GOLD, COIN)
 	end
 	add(v3(0.24, 1, 1), at(1.35, 0.48, 0.1) * turn(0, 0.6, 0.9), GOLD_DARK, COIN)
-end
-
--- Caja de madera abierta con cartuchos.
-function draw.Ammo(add)
-	local olive = rgb(92, 96, 66)
-	add(v3(2.8, 1.3, 1.8), at(0, 0.65, 0), olive, { Material = M.WoodPlanks })
-	for _, side in { -1, 1 } do
-		add(v3(0.3, 1.5, 2), at(side * 1.3, 0.75, 0), WOOD_DARK, { Material = M.Wood })
-	end
-	add(v3(2.4, 0.1, 1.4), at(0, 1.33, 0), IRON)
-	for index = -1, 1 do
-		add(v3(0.42, 0.5, 1.2), at(index * 0.68, 1.5, 0), GOLD, METAL)
-		add(v3(0.42, 0.44, 0.34), at(index * 0.68, 1.48, -0.66), rgb(150, 84, 58), METAL)
-	end
 end
 
 function draw.mango(add)

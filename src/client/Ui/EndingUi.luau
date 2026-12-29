@@ -133,7 +133,7 @@ local function open()
 	}) :: Frame
 	label({
 		Size = UDim2.new(1, 0, 0, 86),
-		Text = "FIN",
+		Text = "THE END",
 		TextSize = 92,
 		FontFace = Kit.NumberFont,
 		TextColor3 = C.Yellow,
@@ -144,7 +144,7 @@ local function open()
 	label({
 		Position = UDim2.fromOffset(0, 86),
 		Size = UDim2.new(1, 0, 0, 32),
-		Text = "La luz ha vuelto a casa",
+		Text = "The light is home again",
 		TextSize = 26,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Outline = 2,
@@ -183,7 +183,7 @@ local function open()
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -14),
 		Size = UDim2.fromOffset(270, 52),
-		Text = "Volver al puerto",
+		Text = "Back to port",
 		Parent = card,
 	}, function()
 		Net.event("VoyageAction"):FireServer("Leave")

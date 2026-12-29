@@ -226,7 +226,7 @@ local function copies(b: Fight)
 		end
 	end
 	b:vanish(false)
-	b:tip("Los falsos llevan la chistera al revés")
+	b:tip("The fakes wear their hats upside down")
 	for _ = 1, rules.Rounds do
 		cards(b)
 	end
@@ -313,7 +313,7 @@ local function cups(b: Fight)
 		hat.Monster.Memory.Shut = nil
 	end
 	b:say("Elige")
-	b:tip("¡Dale a la chistera buena!")
+	b:tip("Hit the right hat!")
 	local found = false
 	b:wait(rules.Choose, function()
 		local hat = picked

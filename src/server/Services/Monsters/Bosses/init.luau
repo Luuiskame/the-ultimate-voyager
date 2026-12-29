@@ -1,5 +1,5 @@
 --!strict
--- Los jefes con guion (de la séptima isla en adelante). Cada uno es un archivo de esta carpeta que devuelve su Plan
+-- Los jefes con guion (todos menos La Viuda Coronada). Cada uno es un archivo de esta carpeta que devuelve su Plan
 -- (Monsters/Fight). Sus números están en shared/Config/BossConfig y su dibujo, en client/View/Bosses.
 local Fight = require(script.Parent.Fight)
 local Types = require(script.Parent.Types)
@@ -9,6 +9,11 @@ type Target = Types.Target
 
 -- Behavior de su especie (MonsterConfig) -> su plan
 local PLANS: { [string]: Fight.Plan } = {
+	Angler = require(script.Pescador),
+	Coach = require(script.Entrenador),
+	Bather = require(script.Banista),
+	Seamstress = require(script.Costurera),
+	Diva = require(script.Diva),
 	Tenant = require(script.Inquilino),
 	Maestro = require(script.Chasquido),
 	Blanket = require(script.Manta),

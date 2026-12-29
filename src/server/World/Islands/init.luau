@@ -1,8 +1,9 @@
 --!strict
--- Las islas de la ruta. Cada una es un módulo hijo con su relieve y su decorado, hecho con las piezas
--- comunes de World/Kit.
+-- Las islas de la ruta. Cada una es un módulo hijo: cuenta en tablas qué lleva y dónde (Layout), y pone aparte lo que
+-- solo tiene ella. Las piezas son las de World/Village y World/Kit.
 --
--- Para añadir una: entrada en RouteConfig.Stops y un módulo aquí con el mismo Id.
+-- Para añadir una: entrada en RouteConfig.Stops y un módulo aquí con el mismo Id. Se ve sin dar a Play con
+-- tools/isla.luau, que además avisa de lo que quede mal puesto.
 --
 -- Para reemplazar una por un mapa hecho a mano: pon un Model con su Id en Assets/Islas, colocado en
 -- sus coordenadas reales (Center de RouteConfig, agua en Y = 0). Trae su propio suelo; el muelle lo

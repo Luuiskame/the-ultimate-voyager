@@ -1,10 +1,12 @@
 --!strict
 -- Corona de quien la haya ganado (atributo "Crown", lo pone server/Services/Trophies). Va sobre la
--- cabeza, por encima del pelo o del sombrero que lleve.
+-- cabeza, por encima del pelo o del sombrero que lleve. Quien está en el Top 10 enseña su puesto en vez de la corona
+-- (View/RankView), y en los ajustes se elige entre lo uno, lo otro o nada (shared/Locker).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Locker = require(ReplicatedStorage.Shared.Locker)
 local TrophyConfig = require(ReplicatedStorage.Shared.Config.TrophyConfig)
 local Make = require(script.Parent.Make)
 local Rigs = require(script.Parent.Rigs)
@@ -22,7 +24,7 @@ local SIGHT = 220
 local CrownView = {}
 
 -- A qué altura del centro de la cabeza se apoya, según lo que suba el peinado.
-local function rest(character: Model, head: BasePart, scale: number): number
+function CrownView.rest(character: Model, head: BasePart, scale: number): number
 	local height = head.Size.Y / 2
 	for _, item in character:GetChildren() do
 		local handle = item:IsA("Accessory") and item:FindFirstChild("Handle")
@@ -61,7 +63,7 @@ end
 
 -- Le pone una corona a quien no se va a mover, como las estatuas del lobby (View/HallView).
 function CrownView.fix(character: Model, head: BasePart, id: string, scale: number)
-	local base = head.CFrame * CFrame.new(0, rest(character, head, scale), 0)
+	local base = head.CFrame * CFrame.new(0, CrownView.rest(character, head, scale), 0)
 	for _, piece in pieces(id) do
 		local at = CFrame.new(piece.At.Position * scale) * piece.At.Rotation
 		Make.part(character, piece.Size * scale, base * at, piece.Color, SHINE)
@@ -77,7 +79,13 @@ local function build(rig: Rig, head: BasePart, id: string): Crown
 		table.insert(parts, Make.part(folder, piece.Size, CFrame.identity, piece.Color, SHINE))
 		table.insert(offsets, piece.At)
 	end
-	return { Id = id, Folder = folder, Parts = parts, Offsets = offsets, Height = rest(rig.Character, head, 1) }
+	return {
+		Id = id,
+		Folder = folder,
+		Parts = parts,
+		Offsets = offsets,
+		Height = CrownView.rest(rig.Character, head, 1),
+	}
 end
 
 local function drop(player: Player)
@@ -96,10 +104,10 @@ function CrownView.start()
 		local eye = Workspace.CurrentCamera.CFrame.Position
 		local parts: { BasePart }, frames: { CFrame } = {}, {}
 		for player, rig in Rigs.All do
-			local id = player:GetAttribute("Crown")
+			local _, id = Locker.above(player)
 			local head = rig.Character:FindFirstChild("Head")
 			local crown = CROWNS[player]
-			if type(id) ~= "string" or not head or not head:IsA("BasePart") then
+			if not id or not head or not head:IsA("BasePart") then
 				if crown then
 					drop(player)
 				end

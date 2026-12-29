@@ -3,14 +3,28 @@
 -- Se dibuja una vez y no se mueve por dentro, así que no cuesta nada tenerlo en pantalla.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MonsterConfig = require(ReplicatedStorage.Shared.Config.MonsterConfig)
 local StoryConfig = require(ReplicatedStorage.Shared.Config.StoryConfig)
 local BossView = require(script.Parent.Parent.View.BossView)
+local Bosses = require(script.Parent.Parent.View.Bosses)
 local NpcModels = require(script.Parent.Parent.View.NpcModels)
 local Kit = require(script.Parent.Kit)
 
 local Portrait = {}
 
 local FOV = 20
+
+-- Los jefes que hablan, por su nombre.
+local bosses: { [string]: string } = {}
+for species in Bosses.Faces do
+	local variants = MonsterConfig.Species[species].Variants
+	bosses[variants[#variants].Name] = species
+end
+
+-- De qué jefe es ese nombre (nil = de ninguno).
+function Portrait.boss(who: string): string?
+	return bosses[who]
+end
 
 local function clear(frame: ViewportFrame)
 	local before = frame:FindFirstChildOfClass("Model")
@@ -37,12 +51,20 @@ function Portrait.set(frame: ViewportFrame, who: string)
 		camera.CFrame = CFrame.lookAt(from, focus)
 		return
 	end
-	if who == StoryConfig.Queen then
-		local model = BossView.queen()
+	if who == StoryConfig.Queen or who == StoryConfig.Shadow then
+		local model = if who == StoryConfig.Queen then BossView.queen() else BossView.shadow()
 		model.Parent = frame
 		local focus = Vector3.new(0, 7.4, -1)
 		local from = focus + CFrame.Angles(0, 0.4, 0) * Vector3.new(0, -1.5, -5.4 / tan)
 		camera.CFrame = CFrame.lookAt(from, focus)
+		return
+	end
+	local species = bosses[who]
+	if species then
+		BossView.bust(species).Parent = frame
+		local face = Bosses.Faces[species]
+		local from = face.At + CFrame.Angles(0, 0.42, 0) * Vector3.new(0, 0, -face.Size / 2 / tan)
+		camera.CFrame = CFrame.lookAt(from, face.At)
 		return
 	end
 	local rig = NpcModels.create(who)
@@ -51,8 +73,8 @@ function Portrait.set(frame: ViewportFrame, who: string)
 		piece.Part.CFrame = limbs[piece.Limb] * piece.Offset
 	end
 	rig.Model.Parent = frame
-	local focus = Vector3.new(0, 4.62, 0)
-	local from = focus + CFrame.Angles(0, 0.36, 0) * Vector3.new(0, 0.5, -1.34 / tan)
+	local focus = Vector3.new(0, 4.86, 0)
+	local from = focus + CFrame.Angles(0, 0.36, 0) * Vector3.new(0, 0.5, -1.75 / tan)
 	camera.CFrame = CFrame.lookAt(from, focus)
 end
 

@@ -135,20 +135,6 @@ function Boat.release()
 	Boat.whirl()
 end
 
--- Vuelve a un puerto conservando mejoras (tras un naufragio).
-function Boat.returnTo(stop: RouteConfig.Stop)
-	local model, root = Boat.Model, Boat.Root
-	if not model or not root then
-		return
-	end
-	Boat.release()
-	root:SetAttribute("Driver", 0)
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
-	model:PivotTo(Boat.dockFrame(stop))
-	root:SetAttribute("Fuel", math.max(number("Fuel"), BoatConfig.Fuel.Start))
-end
-
 function Boat.position(): Vector3?
 	return if Boat.Root then Boat.Root.Position else nil
 end

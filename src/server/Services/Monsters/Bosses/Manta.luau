@@ -115,7 +115,7 @@ local function bolts(b: Fight)
 	local rules = RULES.Bolt
 	if not b.Data.Taught then
 		b.Data.Taught = true
-		b:tip("¡Que el rayo caiga junto a un mástil!")
+		b:tip("Make the lightning strike next to a mast!")
 	end
 	for _ = 1, rules.Count[b.Chapter] do
 		local victims = b:crowd(b:share(3))
@@ -235,7 +235,7 @@ end
 
 local function cables(b: Fight)
 	local rules = RULES.Cables
-	b:tip("¡Salta los cables!")
+	b:tip("Jump over the cords!")
 	b:pose(Pose.Charge)
 	for round = 1, rules.Rounds[b.Chapter] do
 		-- Unas veces los lados y otras la equis del centro
@@ -263,7 +263,7 @@ local function rope(b: Fight)
 	b:pose(Pose.Move)
 	flyTo(b, b.Home + UP * rules.Height, 1.6, 60)
 	b:warn(Pose.Charge, rules.Warn)
-	b:tip("¡Salta la comba!")
+	b:tip("Jump the rope!")
 	local start = math.random() * TAU
 	local victim = b:closest()
 	if victim then

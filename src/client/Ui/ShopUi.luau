@@ -9,6 +9,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
 local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
+local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local ItemIcon = require(script.Parent.ItemIcon)
@@ -70,14 +71,9 @@ local function port(): number
 	return (shared.Parent :: Instance):GetAttribute("Checkpoint") :: number? or 0
 end
 
--- ¿Se enseña hoy? Las armas, desde el puerto que les toca; la munición, solo de las armas que se llevan.
+-- ¿Se enseña hoy? Las armas, desde el puerto que les toca.
 local function onSale(item: Item): boolean
-	if item.Kind == "Weapon" then
-		return (item.Checkpoint or 0) <= port()
-	elseif item.Kind == "Ammo" then
-		return player:GetAttribute("FreeAmmo") ~= true and Input.owns(WeaponConfig.Weapons[item.Weapon :: string].Slot)
-	end
-	return true
+	return item.Kind ~= "Weapon" or (item.Checkpoint or 0) <= port()
 end
 
 local function buy(item: Item, amount: number?)
@@ -86,7 +82,7 @@ local function buy(item: Item, amount: number?)
 end
 
 local function description(item: Item): string
-	if item.Weapon and item.Kind == "Weapon" then
+	if item.Weapon then
 		local def = WeaponConfig.Weapons[item.Weapon]
 		return `{def.Tagline}\n<font color="#FFCB48">{def.Alt.Name}:</font> {def.Alt.Text}`
 	end
@@ -114,14 +110,11 @@ local function card(item: Item, order: number): Card
 	}, { Kit.corner(7) })
 	if item.Weapon then
 		WeaponIcon.create(item.Weapon, { Size = UDim2.fromScale(1, 1), Parent = badge })
-	end
-	if item.Kind ~= "Weapon" then
-		-- La munición, pequeña y en la esquina del arma a la que le va.
-		local corner = item.Weapon ~= nil
+	elseif item.Icon then
 		ItemIcon.create(item.Icon, {
-			AnchorPoint = if corner then Vector2.new(1, 1) else Vector2.new(0.5, 0.5),
-			Position = if corner then UDim2.new(1, -2, 1, -2) else UDim2.fromScale(0.5, 0.5),
-			Size = if corner then UDim2.fromOffset(46, 46) else UDim2.fromScale(0.94, 0.94),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.94, 0.94),
 			ZIndex = 3,
 			Parent = badge,
 		})
@@ -130,7 +123,13 @@ local function card(item: Item, order: number): Card
 		Position = UDim2.fromOffset(126, 8),
 		Size = UDim2.new(1, -310, 0, 26),
 		TextSize = 19,
-		Text = item.Name,
+		Text = if item.Weapon
+			then string.format(
+				'%s  <font color="#FFCB48" size="16">%.1f× Spark</font>',
+				item.Name,
+				WeaponStats.power(item.Weapon)
+			)
+			else item.Name,
 		Parent = frame,
 	})
 	label({
@@ -162,10 +161,10 @@ local function card(item: Item, order: number): Card
 				local owned = item.Kind == "Weapon" and Input.owns(WeaponConfig.Weapons[item.Weapon :: string].Slot)
 				local worn = item.Kind == "Vest" and (player:GetAttribute("Armor") :: number? or 0) >= (item.Armor or 0)
 				if owned or worn then
-					button.Text = if owned then "Ya la tienes" else "Puesto"
+					button.Text = if owned then "Yours" else "Equipped"
 					button.BackgroundColor3 = C.Line
 				elseif free() then
-					button.Text = "GRATIS"
+					button.Text = "FREE"
 					button.BackgroundColor3 = C.Green
 				else
 					button.Text = `{Kit.CoinGlyph} {item.Price}`
@@ -191,7 +190,7 @@ local function card(item: Item, order: number): Card
 	})
 	local all = Kit.button({
 		Size = UDim2.fromOffset(160, 54),
-		Text = "Pagar",
+		Text = "Pay",
 		Parent = row,
 	}, function()
 		buy(item, 1e6)
@@ -199,7 +198,7 @@ local function card(item: Item, order: number): Card
 	local some = Kit.button({
 		Position = UDim2.fromOffset(0, 60),
 		Size = UDim2.fromOffset(160, 44),
-		Text = "Aportar 50",
+		Text = "Chip in 50",
 		TextSize = 16,
 		BackgroundColor3 = C.Blue,
 		Parent = row,
@@ -221,11 +220,11 @@ local function card(item: Item, order: number): Card
 				else item.Name
 			row.Visible = not maxed
 			if maxed then
-				bar.Set(1, "¡Instalado!")
+				bar.Set(1, "Installed!")
 			else
 				bar.Set(paid / math.max(price, 1), `{paid} / {price}`)
 				local missing = if free() then 0 else price - paid
-				all.Text = if free() then "GRATIS" elseif coins >= missing then `Pagar {missing}` else `Aportar {coins}`
+				all.Text = if free() then "FREE" elseif coins >= missing then `Pay {missing}` else `Chip in {coins}`
 				all.BackgroundColor3 = if coins >= missing then C.Green elseif coins > 0 then C.Orange else C.Line
 				some.Visible = not free()
 				some.BackgroundColor3 = if coins >= 50 then C.Blue else C.Line
@@ -286,7 +285,7 @@ local function open(shopId: string)
 	header.BackgroundColor3 = shop.Color
 	plate.BackgroundColor3 = shop.Color:Lerp(C.Ink, 0.45)
 	Portrait.set(face, shop.Keeper)
-	welcome = `«{shop.Greeting}»`
+	welcome = `“{shop.Greeting}”`
 	greeting.Text, greeting.TextColor3 = welcome, C.White
 	for _, child in list:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -295,10 +294,10 @@ local function open(shopId: string)
 	end
 	cards = {}
 	local later, last = 0, 0 -- armas que aún no se venden, y en qué puerto acaban
-	local earlier: { Item } = {} -- armas de puertos anteriores: al final, detrás de lo nuevo y de la munición
+	local earlier: { Item } = {} -- armas de puertos anteriores: al final, detrás de lo nuevo
 	for _, item in shop.Items do
 		if not onSale(item) then
-			later += if item.Kind == "Weapon" then 1 else 0
+			later += 1
 			last = math.max(last, item.Checkpoint or 0)
 		elseif item.Kind == "Weapon" and (item.Checkpoint or 0) < port() then
 			table.insert(earlier, item)
@@ -313,7 +312,9 @@ local function open(shopId: string)
 		label({
 			LayoutOrder = 999,
 			Size = UDim2.new(1, -10, 0, 30),
-			Text = `{if last > port() + 1 then "En los próximos puertos" else "En el próximo puerto"} hay {later} armas más`,
+			Text = `{later} more {if later == 1 then "weapon" else "weapons"} {if last > port() + 1
+				then "at the next ports"
+				else "at the next port"}`,
 			TextSize = 16,
 			TextColor3 = C.Muted,
 			TextXAlignment = Enum.TextXAlignment.Center,

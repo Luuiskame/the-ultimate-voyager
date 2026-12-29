@@ -624,7 +624,7 @@ function own.Shatter(_view, spot: Vector3, radius: number, tall: number)
 	Audio.play("RocaRota", spot)
 	Audio.play("Desplome", spot, 1.2, 0.8)
 	CameraController.shakeFrom(spot, 1.2, 420)
-	BossFx.write(level(spot, 40), "¡CRAAAC!", "Good", 70, 1.6)
+	BossFx.write(level(spot, 40), "CRAAACK!", "Good", 70, 1.6)
 end
 
 -- El remolino: brazos de espuma que giran como lo hace el agua (Simulation/BoatSim) y parecen caer hacia el centro,
@@ -901,6 +901,21 @@ function own.Fury(view, chapter: number)
 	CameraController.shakeFrom(view.Center, 1.2, 500)
 end
 
+-- Antes de cada ataque, unos tirones: los hilos le salen de la boca y le pasan por los cuernos y el lomo, por encima del agua. Él
+-- sigue nadando, así que cada uno se le pone donde esté en ese momento.
+function own.Tug(view)
+	for beat = 0, 2 do
+		task.delay(beat * 0.17, function()
+			local whole = view.Whole
+			Beast.threads(whole:PointToWorldSpace(v3(0, 13, -52)), {
+				whole:PointToWorldSpace(v3(-16, 31, -20)),
+				whole:PointToWorldSpace(v3(16, 31, -20)),
+				whole:PointToWorldSpace(v3(0, 27, 12)),
+			}, 1, 1.6)
+		end)
+	end
+end
+
 -- La presentación: algo enorme pasa por debajo del casco, de popa a proa.
 function own.Glide(_view, seconds: number)
 	local shapes = {
@@ -1013,7 +1028,7 @@ return {
 		Species = "tragamares",
 		Behavior = "Leviathan",
 		Voice = "TragamaresRugido",
-		Exposed = "¡A la garganta!",
+		Exposed = "Aim for the throat!",
 		Build = build,
 		Animate = animate,
 		Frame = churn,

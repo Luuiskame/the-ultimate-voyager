@@ -14,10 +14,10 @@ local GiftConfig = {
 	Modes = { "Partida", "Temporal", "Permanente" },
 	-- Lo que puede durar un regalo temporal. Es tiempo de reloj: cuenta también cuando no está jugando.
 	Spans = {
-		{ Name = "1 hora", Seconds = HOUR },
-		{ Name = "1 día", Seconds = DAY },
-		{ Name = "1 semana", Seconds = 7 * DAY },
-		{ Name = "1 mes", Seconds = 30 * DAY },
+		{ Name = "1 hour", Seconds = HOUR },
+		{ Name = "1 day", Seconds = DAY },
+		{ Name = "1 week", Seconds = 7 * DAY },
+		{ Name = "1 month", Seconds = 30 * DAY },
 	} :: { Span },
 	Warning = 60, -- a cuántos segundos del final se avisa a quien tiene un regalo temporal
 	Weapons = {} :: { string }, -- lo que se puede regalar: todas, también las que solo da un cofre
@@ -31,23 +31,23 @@ end
 
 -- El aviso que le llega, en tres trozos: la tarjeta pone el arma en grande, y el panel los junta en una frase.
 function GiftConfig.message(from: string, weapon: string, how: string): { string }
-	return { `El creador @{from} te ha regalado`, weapon, how }
+	return { `The creator @{from} has given you`, weapon, how }
 end
 
 -- Cómo acaba la frase. `voyage` = le llega en pleno viaje.
 function GiftConfig.describe(mode: string, span: Span?, voyage: boolean): string
 	if mode == "Permanente" then
-		return "de manera permanente"
+		return "to keep forever"
 	elseif mode == "Temporal" then
-		return `de manera temporal: {if span then span.Name else ""}`
+		return `for a limited time: {if span then span.Name else ""}`
 	end
-	return if voyage then "solo por esta partida" else "solo por una partida"
+	return if voyage then "for this voyage only" else "for one voyage only"
 end
 
 -- Lo que le queda a un regalo temporal, en corto.
 function GiftConfig.left(seconds: number): string
 	if seconds >= 2 * DAY then
-		return `{math.floor(seconds / DAY)} días`
+		return `{math.floor(seconds / DAY)} days`
 	elseif seconds >= HOUR then
 		return `{math.floor(seconds / HOUR)} h`
 	end

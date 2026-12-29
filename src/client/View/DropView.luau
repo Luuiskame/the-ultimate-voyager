@@ -1,7 +1,7 @@
 --!strict
--- Lo que hay en el suelo para llevarse (State.Drops): curaciones que alguien soltó y barriles. Aquí solo se
--- dibuja y se pide; quién se lo lleva lo decide el servidor (server/Services/Items). Las curaciones se cogen al
--- pasar por encima; los barriles, pulsando su aviso, y luego hay que llevarlos hasta la caldera del barco.
+-- Lo que hay en el suelo para llevarse (State.Drops): curaciones y barriles. Aquí solo se dibuja y se pide; quién se lo
+-- lleva lo decide el servidor (server/Services/Items). Todo se recoge pulsando su aviso, nada por pasar por encima. Los
+-- barriles, además, hay que llevarlos hasta la caldera del barco.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,7 +23,7 @@ local SIGHT = 260 -- más lejos ni se dibuja
 type View = {
 	Model: Model?,
 	Id: string,
-	Manual: boolean,
+	Heavy: boolean,
 	Turn: number,
 	Born: number,
 	Placed: CFrame?, -- dónde está el modelo, si es de los que no se mueven
@@ -50,24 +50,22 @@ end
 
 -- Cada modelo se arma sobre el origen y se coloca con PivotTo.
 local function build(holder: Instance, view: View): Model
-	local model = LootModels.create(view.Id, CFrame.identity, if view.Manual then 1 else 1.2)
-	if view.Manual then
-		if holder:GetAttribute("OnBoat") ~= true then
-			beacon(model)
-		end
-		local spot = Make.part(model, Vector3.one, CFrame.new(0, 3, 0), rgb(0, 0, 0), { Transparency = 1 })
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = "Recoger"
-		prompt.ObjectText = ItemConfig.Items[view.Id].Name
-		prompt.MaxActivationDistance = ItemConfig.ReachRadius - 3
-		prompt.RequiresLineOfSight = false
-		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
-		prompt.Triggered:Connect(function()
-			Net.event("ItemAction"):FireServer("Pick", holder.Name)
-		end)
-		prompt.Parent = spot
+	local model = LootModels.create(view.Id, CFrame.identity, if view.Heavy then 1 else 1.2)
+	if view.Heavy and holder:GetAttribute("OnBoat") ~= true then
+		beacon(model)
 	end
+	local spot = Make.part(model, Vector3.one, CFrame.new(0, 3, 0), rgb(0, 0, 0), { Transparency = 1 })
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Pick up"
+	prompt.ObjectText = ItemConfig.Items[view.Id].Name
+	prompt.MaxActivationDistance = ItemConfig.ReachRadius - 3
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	prompt.Triggered:Connect(function()
+		Net.event("ItemAction"):FireServer("Pick", holder.Name)
+	end)
+	prompt.Parent = spot
 	model.WorldPivot = CFrame.identity
 	model.Parent = Make.Folder
 	return model
@@ -82,7 +80,7 @@ local function add(holder: Instance)
 	views[holder] = {
 		Model = nil,
 		Id = id :: string,
-		Manual = item.Manual == true,
+		Heavy = item.Heavy == true,
 		Turn = math.random() * 6,
 		Born = os.clock(),
 		Placed = nil,
@@ -101,9 +99,9 @@ local function remove(holder: Instance)
 	end
 end
 
--- Dónde está ahora mismo: lo que hay en cubierta viaja con el barco.
-local function where(holder: Instance, boat: BasePart?): CFrame?
-	local at = holder:GetAttribute("At")
+-- Dónde está ahora mismo, o de dónde salió ("From"): lo que hay en cubierta viaja con el barco.
+local function where(holder: Instance, boat: BasePart?, name: string?): CFrame?
+	local at = holder:GetAttribute(name or "At")
 	if typeof(at) ~= "Vector3" then
 		return nil
 	elseif holder:GetAttribute("OnBoat") ~= true then
@@ -130,7 +128,7 @@ local function step()
 		end
 		local model = view.Model or build(holder, view)
 		view.Model = model
-		if view.Manual then
+		if view.Heavy then
 			-- Pesa: se queda donde está.
 			local frame = base * A(0, view.Turn, 0)
 			if view.Placed ~= frame then
@@ -138,11 +136,13 @@ local function step()
 				model:PivotTo(frame)
 			end
 		else
-			-- Cae con un saltito y se queda flotando.
-			local age = math.min((now - view.Born) / 0.45, 1)
-			local hop = math.sin(age * math.pi) * 2.5
+			-- Cae de un salto, desde donde salga (un cofre, un bicho), y se queda flotando.
+			local age = math.min((now - view.Born) / 0.55, 1)
+			local from = where(holder, boat, "From")
+			local start = if from and age < 1 then (from.Position - base.Position) * (1 - age) else Vector3.zero
+			local hop = math.sin(age * math.pi) * (if from then 5 else 2.5)
 			local bob = math.sin(now * 2.4 + view.Turn) * 0.25
-			model:PivotTo(base * CFrame.new(0, 0.9 + hop + bob, 0) * A(0, now * 1.4 + view.Turn, 0))
+			model:PivotTo((base + start + Vector3.yAxis * (0.9 + hop + bob)) * A(0, now * 1.4 + view.Turn, 0))
 		end
 	end
 end
@@ -166,7 +166,7 @@ function DropView.start()
 	drops.ChildAdded:Connect(function(holder)
 		add(holder)
 		local view = views[holder]
-		if view and not view.Manual then
+		if view and not view.Heavy then
 			local _, boat = SimWorld.getBoat()
 			local base = where(holder, boat)
 			if base then

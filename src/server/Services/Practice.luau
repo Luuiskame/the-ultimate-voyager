@@ -1,12 +1,11 @@
 --!strict
--- Lobby: campo de tiro (muñecos y armas gratis) y circuito del delfín contra reloj.
+-- Lobby: campo de tiro (muñecos y armas prestadas) y circuito del delfín contra reloj.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage.Shared.Net)
-local WeaponConfig = require(ReplicatedStorage.Shared.Config.WeaponConfig)
 local World = require(script.Parent.Parent.World)
 local Monsters = require(script.Parent.Monsters)
 local Profiles = require(script.Parent.Profiles)
@@ -27,13 +26,15 @@ local function dummies(spots: { Vector3 })
 	end)
 end
 
+-- Nadie llega al lobby con ellas: se cogen de su pedestal y se quedan en la mano hasta zarpar.
 local function pedestals(list: { { Weapon: string, Part: Part } })
 	for _, entry in list do
 		local prompt = entry.Part:FindFirstChild("EquiparArma") :: ProximityPrompt?
 		if prompt then
 			prompt.Triggered:Connect(function(player)
-				if Profiles.has(player, entry.Weapon) then
-					Net.event("Reward"):FireClient(player, "Equip", WeaponConfig.Weapons[entry.Weapon].Slot)
+				if not player:GetAttribute("InVoyage") and Profiles.isAlive(player) then
+					Profiles.giveWeapon(player, entry.Weapon)
+					Net.event("Reward"):FireClient(player, "Equip", entry.Weapon)
 				end
 			end)
 		end
@@ -54,7 +55,7 @@ local function race(info: { Start: Vector3, Finish: Vector3, Board: TextLabel })
 		table.sort(list, function(a: Best, b: Best)
 			return a.Time < b.Time
 		end)
-		local lines = { "<b>CIRCUITO DEL DELFÍN</b>" }
+		local lines = { "<b>DOLPHIN CIRCUIT</b>" }
 		for index = 1, 5 do
 			local entry = list[index]
 			table.insert(
@@ -95,9 +96,9 @@ local function race(info: { Start: Vector3, Finish: Vector3, Board: TextLabel })
 					if not record or elapsed < record.Time then
 						best[player.UserId] = { Name = player.DisplayName, Time = elapsed }
 						refresh()
-						State.notice(player, `¡Récord personal! {string.format("%.2f", elapsed)} s`, "Good")
+						State.notice(player, `Personal best! {string.format("%.2f", elapsed)} s`, "Good")
 					else
-						State.notice(player, `Tiempo: {string.format("%.2f", elapsed)} s`, "Info")
+						State.notice(player, `Time: {string.format("%.2f", elapsed)} s`, "Info")
 					end
 					Net.event("FxEvent"):FireAllClients("Confetti", info.Finish + Vector3.new(0, 6, 0))
 				elseif os.clock() - begin > 120 then

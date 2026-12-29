@@ -33,9 +33,9 @@ local BODY = 292 -- lo que miden de alto
 local WAIT = 40 -- segundos: si el servidor no contesta en este tiempo, se puede volver a intentar
 
 local MODES = {
-	{ Id = "Permanente", Text = "Permanente", Hint = "en todas sus partidas" },
-	{ Id = "Temporal", Text = "Temporal", Hint = "hasta que pase el tiempo" },
-	{ Id = "Partida", Text = "Solo una partida", Hint = "se acaba con el viaje" },
+	{ Id = "Permanente", Text = "Permanent", Hint = "in every voyage" },
+	{ Id = "Temporal", Text = "Temporary", Hint = "until time runs out" },
+	{ Id = "Partida", Text = "One voyage", Hint = "ends with the voyage" },
 }
 
 local screen: ScreenGui
@@ -78,9 +78,9 @@ end
 local function owned(other: Player, id: string): string?
 	local gift = other:GetAttribute("Gift_" .. id)
 	if gift == "Permanente" then
-		return "siempre"
+		return "forever"
 	elseif gift == "Partida" then
-		return "1 partida"
+		return "1 voyage"
 	elseif gift == "Temporal" then
 		local ends = other:GetAttribute("GiftUntil_" .. id) :: number? or 0
 		return GiftConfig.left(ends - Workspace:GetServerTimeNow())
@@ -100,7 +100,7 @@ local function badge(list: { Player }, id: string): string
 	if count == 0 then
 		return ""
 	end
-	return if #list == 1 then text or "" else `{count} de {#list}`
+	return if #list == 1 then text or "" else `{count} of {#list}`
 end
 
 local function mark(border: UIStroke, on: boolean)
@@ -111,15 +111,15 @@ end
 local function preview(list: { Player }): string
 	local id, howLong = weapon, mode
 	if #list == 0 then
-		return "Elige a quién se la regalas."
+		return "Choose who gets it."
 	elseif not id then
-		return "Elige un arma."
+		return "Choose a weapon."
 	elseif not howLong then
-		return "Elige por cuánto tiempo."
+		return "Choose for how long."
 	end
 	local how = GiftConfig.describe(howLong, GiftConfig.Spans[span], list[1]:GetAttribute("InVoyage") == true)
 	local words = GiftConfig.message(player.Name, WeaponConfig.Weapons[id].Name, how)
-	return `{if #list == 1 then "Le" else "Les"} llegará: <font color="#FFFFFF">{table.concat(words, " ")}</font>`
+	return `{if #list == 1 then "They'll" else "They'll all"} see: <font color="#FFFFFF">{table.concat(words, " ")}</font>`
 end
 
 local function refresh()
@@ -144,7 +144,7 @@ local function refresh()
 		button.BackgroundColor3 = if index == span then C.Orange else C.InkSoft
 	end
 	local ready = #list > 0 and weapon ~= nil and mode ~= nil and not waiting
-	giveButton.Text = if waiting then "..." else "REGALAR"
+	giveButton.Text = if waiting then "..." else "GIVE"
 	giveButton.BackgroundColor3 = if ready then C.Green else C.Line
 	takeButton.Visible = weapon ~= nil and badge(list, weapon) ~= "" and not waiting
 	if result and os.clock() > result.Until then
@@ -183,7 +183,7 @@ local function send(action: "Give" | "Take")
 	task.delay(WAIT, function()
 		if waiting and request == mine then
 			waiting = false
-			result = { Text = "El servidor no contesta. Prueba otra vez.", Ok = false, Until = os.clock() + 6 }
+			result = { Text = "The server isn't answering. Try again.", Ok = false, Until = os.clock() + 6 }
 		end
 	end)
 end
@@ -218,7 +218,7 @@ local function addPerson(other: Player)
 	label({
 		Position = UDim2.fromOffset(56, 8),
 		Size = UDim2.new(1, -90, 0, 20),
-		Text = if me then `{other.DisplayName} (tú)` else other.DisplayName,
+		Text = if me then `{other.DisplayName} (you)` else other.DisplayName,
 		TextSize = 16,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = button,
@@ -291,14 +291,14 @@ local function scroller(x: number, width: number): ScrollingFrame
 end
 
 local function buildPeople(x: number)
-	heading("¿A QUIÉN?", x)
+	heading("WHO?", x)
 	everyone = make("TextButton", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromOffset(x + PEOPLE - 10, TOP - 34),
 		Size = UDim2.fromOffset(110, 38),
 		BackgroundTransparency = 1,
 		FontFace = Kit.Font,
-		Text = "Marcar todos",
+		Text = "Select all",
 		TextSize = 14,
 		TextColor3 = C.Yellow,
 		TextXAlignment = Enum.TextXAlignment.Right,
@@ -323,7 +323,7 @@ local function buildPeople(x: number)
 	alone = label({
 		LayoutOrder = 1000001,
 		Size = UDim2.new(1, -12, 0, 64),
-		Text = "Aquí sale quien esté en tu mismo servidor.",
+		Text = "Everyone on this server shows up here.",
 		TextSize = 15,
 		FontFace = Kit.BodyFont,
 		TextColor3 = C.Muted,
@@ -334,7 +334,7 @@ local function buildPeople(x: number)
 end
 
 local function buildWeapons(x: number)
-	heading("¿QUÉ ARMA?", x)
+	heading("WHICH WEAPON?", x)
 	local grid = scroller(x, GRID + 8) -- 8 de sobra: ahí va la barra si algún día hay más de 12
 	make("UIGridLayout", {
 		CellSize = UDim2.fromOffset(90, 92),
@@ -358,7 +358,7 @@ local function buildWeapons(x: number)
 			Position = UDim2.fromOffset(2, -9),
 			Size = UDim2.fromOffset(86, 86),
 			Parent = button,
-		})
+		}, "")
 		label({
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -3),
@@ -392,7 +392,7 @@ local function buildWeapons(x: number)
 end
 
 local function buildModes(x: number, width: number)
-	heading("¿POR CUÁNTO?", x)
+	heading("FOR HOW LONG?", x)
 	local function option(text: string, size: Vector2, at: Vector2, parent: Instance, onClick: () -> ()): TextButton
 		return Kit.button({
 			Position = UDim2.fromOffset(at.X, at.Y),
@@ -450,7 +450,7 @@ local function build()
 	fit = Kit.scaled(panel, nil, nil, Vector2.new(WIDTH, HEIGHT))
 	titleText = label({
 		Size = UDim2.fromOffset(300, 36),
-		Text = "REGALAR ARMAS",
+		Text = "GIFT WEAPONS",
 		TextSize = 32,
 		FontFace = Kit.NumberFont,
 		Parent = panel,
@@ -492,7 +492,7 @@ local function build()
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -230, 1, -12),
 		Size = UDim2.fromOffset(120, 56),
-		Text = "Quitar",
+		Text = "Take back",
 		TextSize = 18,
 		BackgroundColor3 = C.Red,
 		Parent = panel,
