@@ -11,9 +11,29 @@ Los 25 pases del juego: 11 armas, 8 auras y 6 skins. Están a la venta con estos
 
 ## Iconos
 
-Uno por pase, en [docs/pases](pases/), más el del producto *Revive*. **Faltan por subir los de las cuatro auras sutiles:** en Roblox siguen con el dibujo gris que sale por defecto. Los otros 21 pases ya tienen imagen (mirado el 2026-12-30).
+Uno por pase, en [docs/pases](pases/), más el del producto *Revive*.
 
 ![Los 26 iconos, recortados en círculo](pases/todos.jpg)
+
+### Por subir
+
+**11 pases** (comparado con lo que enseña Roblox el 2026-12-30): las cuatro auras sutiles salen con el dibujo gris por defecto, y siete siguen con la imagen de antes de R114. Los otros 14 pases ya tienen la suya.
+
+| Pase | Imagen | Hoy en Roblox | En la misma página |
+|---|---|---|---|
+| Deep End | [auras/deep-end.png](pases/auras/deep-end.png) | Gris | |
+| St. Elmo's Fire | [auras/st-elmos-fire.png](pases/auras/st-elmos-fire.png) | Gris | |
+| Golden Hour | [auras/golden-hour.png](pases/auras/golden-hour.png) | Gris | |
+| Black Flag | [auras/black-flag.png](pases/auras/black-flag.png) | Gris | |
+| Night Watch | [auras/night-watch.png](pases/auras/night-watch.png) | La de antes | [Descripción nueva](#night-watch-399-robux) |
+| Kraken's Hug | [auras/krakens-hug.png](pases/auras/krakens-hug.png) | La de antes | [Descripción nueva](#krakens-hug-399-robux) |
+| Pocket Storm | [auras/pocket-storm.png](pases/auras/pocket-storm.png) | La de antes | [Descripción nueva](#pocket-storm-399-robux) |
+| Treasure Tide | [auras/treasure-tide.png](pases/auras/treasure-tide.png) | La de antes | [Descripción nueva](#treasure-tide-399-robux) |
+| Tidebreaker | [armas/05-tidebreaker.png](pases/armas/05-tidebreaker.png) | La de antes | |
+| Gale | [armas/09-gale.png](pases/armas/09-gale.png) | La de antes | |
+| Purple Sword | [armas/11-purple-sword.png](pases/armas/11-purple-sword.png) | La de antes | [Descripción nueva](#purple-sword-799-robux) |
+
+### Cómo son
 
 | Marco | Qué es | Dónde |
 |---|---|---|
@@ -25,7 +45,8 @@ Uno por pase, en [docs/pases](pases/), más el del producto *Revive*. **Faltan p
 - **Para ponerlos:** Creator Hub → **Monetization → Passes**, abre el pase y cambia su imagen. Cada archivo se llama como su pase. El de *Revive* va en **Developer Products**. No hace falta publicar el juego.
 - **Medidas:** 512 × 512, lo máximo que admite Roblox, que además [los recorta en círculo](https://create.roblox.com/docs/production/monetization/passes): nada importante puede ir en las esquinas.
 - **De dónde salen:** de los modelos del juego (`blender/taller` y `assets/Armas/hacha.rbxmx`). Van con colores más vivos, y las auras, compuestas para que se lean en pequeño. Si cambia un modelo, su icono hay que rehacerlo.
-- **Rehechos el 2026-12-30,** con los modelos nuevos (R114): Tidebreaker, Gale, Purple Sword y las cuatro auras. Los de antes están en `pases/anteriores`. Ese día se hicieron también los de las cuatro auras sutiles (R116).
+- **Rehechos el 2026-12-30,** con los modelos nuevos (R114): Tidebreaker, Gale, Purple Sword y las cuatro auras. Los de antes están en `pases/anteriores`.
+- **Las cuatro auras sutiles (R116)** no tienen modelo: son solo luz. Su icono se compone sobre la silueta de quien la lleva, con lo que se ve en el juego: las agujas de Deep End, las tres llamas y las chispas de St. Elmo's Fire, los hilos y el aro de Golden Hour y los ojos de Black Flag. Rehechos el 2026-12-30.
 
 ## Precios de las armas
 
