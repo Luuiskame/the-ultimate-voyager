@@ -57,37 +57,35 @@ camino((0, LLEGADA[1] + 6), (0, PLAZA[1] + 33), 2); camino((0, PLAZA[1] - 33), (
 # Plaza: hoguera, bancos y guirnaldas ----------------------------------------------------------------------
 hoguera().put(T(PLAZA[0], CESPED, PLAZA[1]) @ Matrix.Scale(1.15, 4)); banco()
 for i in range(4): a = i / 4 * 2 * PI + PI / 4; Mod.todos['Banco'].put(T(PLAZA[0] + math.cos(a) * 11.5, CESPED - .9, PLAZA[1] + math.sin(a) * 11.5) @ A(0, -a + PI / 2, 0))
-farola(); far = [(PLAZA[0] + math.cos(i / 6 * 2 * PI) * 37, PLAZA[1] + math.sin(i / 6 * 2 * PI) * 37) for i in range(6)]; gu = Mod('Guirnaldas', 0)
-for x, z in far + [(-30, -104), (30, -104)]: Mod.todos['Farola'].put(T(x, CESPED, z)); G.point((x, CESPED + 16, z), (1, .7, .38), 700, 1.2)
-for i in (0, 2, 3, 5): a, b = far[i], far[(i + 1) % 6]; guirnalda(gu, (a[0], CESPED + 18.4, a[1]), (b[0], CESPED + 18.4, b[1]), 3.4, 9, .5)
-gu.put(); G.point((PLAZA[0], CESPED + 4, PLAZA[1]), (1, .5, .2), 2600, 1.5)
-# Muelle techado ------------------------------------------------------------------------------------------
-W, Dm, Y = 142, 44, 23; K = T(0, CESPED + .6, -168); m = Mod('Muelle', .1); rr = R(5)
+# Farolas: en la llegada y en el muelle. En medio, cualquiera tapa algo: el muelle, el Top 10 o un edificio. Las mismas que en World/LobbyMap.luau
+farola(); FAROLAS = [(s * x, z) for x, z in ((52, 78), (71, -141)) for s in (-1, 1)]
+for x, z in FAROLAS: Mod.todos['Farola'].put(T(x, CESPED, z)); G.point((x, CESPED + 16, z), (1, .7, .38), 700, 1.2)
+G.point((PLAZA[0], CESPED + 4, PLAZA[1]), (1, .5, .2), 2600, 1.5)
+# Muelle, a cielo abierto: una portada con los carteles y, detrás, solo la cubierta, los barcos y el mar ----------------
+W, Dm, Y = 142, 44, 23; K = T(0, CESPED + .6, -168); m = Mod('Muelle', .1); rr = R(5); ZP = Dm / 2 - 1   # Y = la viga de los carteles
 for i in range(11):   # tablas a lo largo, en tres tramos
     zz = (i + .5) / 11 * Dm - Dm / 2; x = -W / 2
     while x < W / 2 - 1: l = min(rr.uniform(34, 58), W / 2 - x); m.box(K @ T(x + l / 2, -.4 + rr.uniform(-.05, .05), zz), (l - .35, .8, Dm / 11 - .4), 'Wood', rr.choice(['plank', 'plank', '5A5260', '463E4C']), .08); x += l
-for i in range(6):
-    x = (i / 5 - .5) * (W - 8); m.box(K @ T(x, -1.5, 0), (1.6, 1.4, Dm), 'Wood', 'dark')
-    for s in (-1, 1):
-        m.box(K @ T(x, Y / 2 - 14, s * (Dm / 2 - 2)), (1.5, Y + 28, 1.5), 'Wood', 'dark')
-        for t in (-1, 1): m.box(K @ T(x + t * 2.3, Y - 2.3, s * (Dm / 2 - 2)) @ A(0, 0, -t * PI / 4), (.8, 6.4, .8), 'Wood', 'dark', .08)
-for s in (-1, 1): m.box(K @ T(0, Y, s * (Dm / 2 - 2)), (W - 3, 1.5, 1.5), 'Wood', 'dark')
-for x in (-68, -23, 23, 68): farol_colgado(m, K @ T(x, Y + .4, Dm / 2 + 1.6), 1.25)   # entre los carteles de las tripulaciones, no delante
-for i in range(8): m.box(K @ T((i / 7 - .5) * (W - 6), Y + 1, 0), (1.1, 1.1, Dm + 4), 'Wood', 'wood', .08)
-m.box(K @ T(0, Y + 1.8, 0), (W + 4, .5, Dm + 6), 'WoodPlanks', '7A5444', 0); tejado(m, K @ T(0, Y + 2, 0), W, Dm, 9, hileras=6, vuelo=3.4)
-for s in (-1, 1): triangulo(m, K @ T(s * W / 2, Y + 2, 0) @ A(0, PI / 2, 0), Dm + 4, 9.4, .8, 'WoodPlanks', 'wood')
-m.put()
-for i, x in enumerate((-60, 62)): hiedra(f'HiedraM{i}', 9, 2.5, 50 + i, 9, 40, 7).put(K @ T(x, Y + 1, Dm / 2 + 3.4) @ A(0, PI, 0))
+for i in range(6): x = (i / 5 - .5) * (W - 8); m.box(K @ T(x, -1.5, 0), (1.6, 1.4, Dm), 'Wood', 'dark'); m.box(K @ T(x, -15, 2 - Dm / 2), (1.5, 26, 1.5), 'Wood', 'dark')
+for s in (-1, 1):
+    for x, alto in ((30.4, Y + 14.6), (62, Y + 1.6)):   # cuatro postes: los de dentro llevan también el cartel grande
+        m.box(K @ T(s * x, alto / 2 - 3, ZP), (1.8, alto + 6, 1.8), 'Wood', 'dark'); m.box(K @ T(s * x, alto + .3, ZP), (2.5, .6, 2.5), 'Metal', 'iron', .08)
+        m.box(K @ T(s * x, 12.4, ZP + 1.9), (.35, .35, 2.8), 'Metal', 'iron', .05); farol_colgado(m, K @ T(s * x, 12.3, ZP + 2.9), 1.25)
+    for x in (23, 69): m.lathe(K @ T(s * x, 0, 2 - Dm / 2), [(.95, 0), (.95, 2.2)], 'Wood', 'dark', 8); m.lathe(K @ T(s * x, 2.2, 2 - Dm / 2), [(1.25, 0), (1.25, .5)], 'Metal', 'iron', 8)   # norays, entre barco y barco
+m.box(K @ T(0, Y, ZP), (126, 1.4, 1.4), 'Wood', 'dark'); m.put()
+gu = Mod('Guirnaldas', 0)   # de lo alto de la portada a sus lados: se ven desde la llegada y no cruzan por delante de nada
+for s in (-1, 1): guirnalda(gu, (s * 31, CESPED + Y + 14, -147), (s * 62, CESPED + Y + 2.4, -147), 2.6, 9, .5); guirnalda(gu, (s * 62, CESPED + Y + 2.4, -147), (s * 71, CESPED + 18.4, -141), 1.2, 3, .5)
+gu.put()
 def cartel(M, w, h, cae, txt, sub=None, col='white', marco='wood'):
     """Cartel colgado de dos cuerdas."""
     m = Mod(f'Cartel{Gui.n}', .14); [m.tube([M @ Vector((s * w * .34, 0, 0)), M @ Vector((s * w * .34, -cae - .4, 0))], .16, 'Fabric', 'rope', 5) for s in (-1, 1)]; Q = M @ T(0, -cae - h / 2, 0); m.box(Q, (w + 1.8, h + 1.8, .9), 'Wood', marco, .2); m.box(Q @ T(0, 0, -.3), (w, h, .7), 'Wood', 'panel', 0); m.put(); g = Gui(Q @ T(0, 0, -.67))
     if sub: g.text(0, h * .2, txt, h * .3, col, maxw=w - 2); g.text(0, -h * .22, sub, h * .24, 'E8C27A', maxw=w - 2, bold=True)
     else: g.text(0, -.05, txt, h * .56, col, maxw=w - 2.5)
     g.done()
-Q = K @ T(0, Y + 8.6, Dm / 2 + 1.5) @ A(0, PI, 0); m = Mod('CartelMuelle', .2); [m.box(Q @ T(s * 27, -5.4, .9), (1.4, 9, 1.4), 'Wood', 'dark') for s in (-1, 1)]; m.box(Q, (70, 11, 1.1), 'Wood', 'wood'); m.box(Q @ T(0, 0, -.5), (67.6, 8.8, .8), 'Wood', '2F4A60', .1); m.put(); g = Gui(Q @ T(0, 0, -.93)); g.text(0, -.05, 'ELIGE TU TRIPULACIÓN', 5, 'F6E8C0', maxw=64); g.done()
+Q = K @ T(0, Y + 8.6, Dm / 2 + 1.5) @ A(0, PI, 0); m = Mod('CartelMuelle', .2); [m.box(Q @ T(s * 30.4, y, 1.1), (1.6, 1.2, 1.4), 'Metal', 'iron') for s in (-1, 1) for y in (-3, 3)]; m.box(Q, (70, 11, 1.1), 'Wood', 'wood'); m.box(Q @ T(0, 0, -.5), (67.6, 8.8, .8), 'Wood', '2F4A60', .1); m.put(); g = Gui(Q @ T(0, 0, -.93)); g.text(0, -.05, 'ELIGE TU TRIPULACIÓN', 5, 'F6E8C0', maxw=64); g.done()
 B = G.Builder('barco', .05, 1); G.boat(B, Matrix()); barco = B.done(weighted=False)
 for i, (x, col, t) in enumerate(((-46, 'E0564E', ('TRIPULACIÓN 1', '2 / 6  ·  Esperando')), (0, 'F0BE48', ('TRIPULACIÓN 2', 'Libre: ¡súbete!')), (46, '3FC0BC', ('TRIPULACIÓN 3', 'Libre: ¡súbete!')))):
-    m = Mod(f'Aro{i}', 0); m.lathe(K @ T(x, .03, 1), [(13, 0), (13, .12), (12, .14), (12, .02)], 'Neon', col, 32, False, False); m.put(); cartel(K @ T(x, Y - .4, Dm / 2 - 1) @ A(0, PI, 0), 27, 6.8, 1.4, *t, marco='wood')
+    m = Mod(f'Aro{i}', 0); m.lathe(K @ T(x, .03, 1), [(13, 0), (13, .12), (12, .14), (12, .02)], 'Neon', col, 32, False, False); m.put(); cartel(K @ T(x, Y - .4, Dm / 2 - 1) @ A(0, PI, 0), 27, 6.8, 1.4, *t, marco=('red', 'yellow', 'teal')[i])
     for o in barco: k = bpy.data.objects.new(f'Barco{i}', o.data); coleccion('Barcos').objects.link(k); k.matrix_world = C4 @ T(x * 52 / 46, 1.4, -266) @ C4i
 for o in barco: bpy.data.objects.remove(o)
 for x in (-68, -24, 24, 68): G.point((x, CESPED + 17, -143), (1, .7, .38), 600, 1)

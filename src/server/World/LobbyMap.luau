@@ -1,6 +1,7 @@
 --!strict
 -- Lobby: una plaza con hoguera, al atardecer. Se aparece al sur (+Z), de cara al mar: a la derecha queda el Salón de la
--- Fama; a la izquierda, la tienda; y al fondo, el muelle techado donde se arman las tripulaciones, con los barcos detrás.
+-- Fama; a la izquierda, la tienda; y al fondo, el muelle donde se arman las tripulaciones, con los barcos detrás.
+-- Entre la llegada y el muelle no va nada alto: es lo primero que se tiene que ver.
 -- El campo de tiro está detrás de la tienda y el Circuito del Delfín, detrás del Salón.
 --
 -- Los edificios, las rocas y las plantas están modelados en Blender (carpeta blender/) y llegan en LobbyModel.rbxm:
@@ -52,11 +53,13 @@ local HALL, HALL_W, HALL_D, HALL_H = facing(90, -30, 0, 10), 88, 62, 36
 local SHOP, SHOP_W, SHOP_D = facing(-91, -30, 0, 10), 84, 54
 local FLOOR = 1.2 -- el suelo de los dos, sobre el césped
 local AISLE_SIGHT = 48 -- desde dónde se ven las auras de dentro de la tienda: desde la plaza costarían sin que se notaran
-local DOCK, DOCK_DEPTH, DOCK_ROOF = at3(at(0, LAWN + 0.6, -168)), 44, 23
+local DOCK, DOCK_DEPTH, DOCK_BEAM = at3(at(0, LAWN + 0.6, -168)), 44, 23
 local PAD_X, PAD_RADIUS = { -46, 0, 46 }, 13
 local PAD_COLORS = { rgb(206, 74, 66), rgb(214, 160, 52), rgb(58, 160, 156) }
 local BOARD = facing(-88, -126, 4, 74) -- el Top 10 de fuera, junto al muelle
 local FIRE = at(0, LAWN, -16)
+-- Las farolas, a los dos lados (x, z). En medio de la plaza no: cualquiera tapa el muelle, el Top 10 o un edificio
+local LAMPS = { Vector2.new(52, 78), Vector2.new(71, -141) }
 local RANGE = SHOP * at3(0, 0.4, 76)
 
 -- Dónde cuelga cada arma en la tienda, y su largo. "Fondo", "Izquierda" y "Derecha" son las paredes, según se entra.
@@ -159,10 +162,10 @@ local function glow(parent: Instance, spot: CFrame, range: number, brightness: n
 	return bulb
 end
 
--- Muelle techado ------------------------------------------------------------------------------------
+-- Muelle --------------------------------------------------------------------------------------------
 
 local function dock(parent: Instance): { Pad }
-	local front = DOCK * at3(0, DOCK_ROOF, DOCK_DEPTH / 2) * A(0, math.pi, 0)
+	local front = DOCK * at3(0, DOCK_BEAM, DOCK_DEPTH / 2) * A(0, math.pi, 0)
 	sign(parent, front * at3(0, 8.6, -2.44), 62, 7.4, "CHOOSE YOUR CREW", CREAM)
 
 	local pads: { Pad } = {}
@@ -181,7 +184,7 @@ local function dock(parent: Instance): { Pad }
 			CanCollide = false,
 			CastShadow = false,
 		})
-		-- Su cartel cuelga del alero, encima del aro; detrás, su barco
+		-- Su cartel cuelga de la portada, delante del aro; detrás, su barco
 		local board = sign(parent, front * at3(-x, -5.2, 0.33), 26, 6.4, "CREW " .. index, C.White)
 		Kit.barge(parent, at3(at(x * 52 / 46, 0, -264)), 1, color)
 		table.insert(pads, { Id = index, Position = center, Radius = PAD_RADIUS, Ring = ring, Sign = board })
@@ -204,13 +207,10 @@ local function plaza(parent: Instance)
 	sparks.SpreadAngle = Vector2.new(24, 24)
 	sparks.Acceleration = UP * 3
 	sparks.Parent = flame
-	-- Las farolas: seis alrededor de la hoguera y dos camino del muelle
-	for index = 0, 5 do
-		local angle = index / 6 * math.pi * 2
-		glow(parent, at3(at(math.cos(angle) * 37, LAWN + 15.5, -16 + math.sin(angle) * 37)), 30, 0.7)
-	end
-	for _, side in { -1, 1 } do
-		glow(parent, at3(at(side * 30, LAWN + 15.5, -104)), 30, 0.7)
+	for _, spot in LAMPS do
+		for _, side in { -1, 1 } do
+			glow(parent, at3(at(side * spot.X, LAWN + 15.5, spot.Y)), 30, 0.7)
+		end
 	end
 end
 

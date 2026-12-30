@@ -133,6 +133,7 @@ Cómo leerlo:
 | R114 | Las auras, las armas cuerpo a cuerpo y, sobre todo, la Espada morada y su poder, mucho más llamativas: que den prestigio | Hecho (secciones 6 y 9). Falta tu visto bueno (pregunta 47) y verlo en un teléfono de verdad |
 | R115 | En la primera isla queda claro que hay que acabar con las nasas, y hasta entonces no se puede llevar el barco | Hecho (sección 2). Falta publicarlo |
 | R116 | Cuatro auras de pago más, sutiles: que no ocupen ni llamen demasiado, pero den prestigio | Hecho (sección 9), con sus pases a la venta desde el 2026-12-30. Falta publicar el juego y tu visto bueno (pregunta 48) |
+| R117 | En el lobby, el sitio de donde se zarpa se ve bien y no agobia; las farolas no estorban junto a la hoguera y las ventanas no parpadean | Hecho (sección 4): el muelle queda a cielo abierto. Falta publicarlo y tu visto bueno |
 
 **Orden de pruebas:** lobby → movilidad y primeras 3 islas con la primera ciudad → conceptos de las armas.
 
@@ -250,7 +251,7 @@ Las reglas, los colores y las fotos están en la [guía de estilo](estilo.md) (R
 - Colores apagados. Personajes, bichos, monedas y botín siguen el mismo aspecto (R42): bloques con textura, pocas piezas y brillo solo en lo que brilla. Cada personaje lleva su cara, su ropa y algo de su oficio, y sale en un retrato cuando habla o atiende.
 - Texturas en suelo, madera, piedra y tejados, con los materiales de Roblox: pesan poco en móvil (R27).
 - Pocas esferas, cilindros y contornos circulares. Rocas, islas y adornos angulosos e irregulares.
-- **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas.
+- **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas. El del lobby, desde R117, no lleva techo: solo una portada de cuatro postes con los carteles.
 - **Cielo (R37):** azul suave con muchas nubes blancas y grises, y un horizonte que se funde en azul. Siempre claro al navegar de día. En el lobby, Isla Brisa y Cangrejal, una tarde morada y nublada, con ventanas y faroles encendidos (R79, R84 y R85): al alejarse de Cangrejal se despeja. Solo hay noche un momento, en el final.
 - **Mar:** verde azulado, con corrientes claras y pequeñas crestas blancas, como en la [captura del barco](referencias/barco-en-el-mar-visto-desde-atras.png).
 
@@ -378,7 +379,7 @@ Para retocar una isla (en `src/server/World/Islands`, un archivo por isla):
 
 **En el lobby** se entra solo con Chispa y con las armas pagadas, regaladas o prestadas por una recompensa (R94 y R102). Mientras se arma el grupo: campo de tiro con muñecos y las 12 armas en sus pedestales, para tomar la que quieras y probarla hasta zarpar; el Circuito del Delfín, una carrera contra reloj para practicar la movilidad, y la tienda (sección 9).
 
-**El lobby es una plaza al atardecer (R79) y presume de quienes ganan (R70, R71 y R80):** se aparece mirando al mar. Delante, un camino de losas y la hoguera; a la derecha, el Salón de la Fama; a la izquierda, la tienda; al fondo, el muelle techado con las tres tripulaciones y sus barcos.
+**El lobby es una plaza al atardecer (R79) y presume de quienes ganan (R70, R71 y R80):** se aparece mirando al mar. Delante, un camino de losas y la hoguera; a la derecha, el Salón de la Fama; a la izquierda, la tienda; al fondo, el muelle con las tres tripulaciones y sus barcos, a cielo abierto (R117). Cada cartel lleva el marco del color de su aro. Entre la llegada y el muelle no va nada alto.
 
 - **El Salón de la Fama** es un edificio en el que se entra. Al fondo, el top 10 en grande y, debajo, las estatuas de las tres personas con más victorias. En una pared, las 10 primeras que pasaron el juego; en la otra, el top 50.
 - **El top 10 también está fuera**, junto al muelle, para verlo al llegar y mientras se espera a la tripulación.
@@ -1385,6 +1386,8 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 | 2026-12-30 | Cuatro auras de pago más, sutiles, a partir de una foto (R116) | Pedido por quien dirige: que no ocupen mucho, pero se vean bien y den prestigio |
 | 2026-12-30 | Las cuatro son solo luz y cada una se mueve a su manera. | Propuesta al programar (pregunta 48): cuatro colores de la misma sabrían a poco |
 | 2026-12-30 | Las auras sutiles cuestan 599 Robux; las grandes siguen a 399 | Decidido por quien dirige al crear sus pases |
+| 2026-12-30 | Muelle del lobby más visible y abierto, farolas fuera de la hoguera y ventanas sin parpadeo (R117) | Pedido por quien dirige: se sentía estrecho y no se veía bien |
+| 2026-12-30 | El muelle pierde el techo y ocho de sus doce postes. Quedan cuatro farolas: dos en la llegada y dos en el muelle | Propuesta al programar: en medio de la plaza, cualquiera tapaba el muelle o el Top 10 |
 
 ---
 

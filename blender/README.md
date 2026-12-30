@@ -32,6 +32,7 @@ bash correr.sh exportar.py && node montar.js
 
 - **Choques y sombras:** los bloques lisos (`Bloques`) chocan y dan sombra. Las mallas solo se ven.
 - **Colores:** los que en Roblox salen distintos se corrigen en `datos/tonos.json`. `Neon` sale mucho más claro que su color.
+- **Parpadeos:** dos caras de distinto color en el mismo plano parpadean al moverse la cámara. `montar.js` las separa solo y dice cuántas eran; en una pieza nueva, mejor que asome un poco.
 - **Subir las mallas** (solo si lo pide quien dirige, porque lo subido no se borra): los GLB de `exportado/`, como modelos. Después se apuntan en `datos/subidas.json`, con esta forma: `{ "L001": { "Mesh": 123, "Size": [x, y, z] } }`, y se repite `node montar.js`. Con todas apuntadas, las piezas provisionales desaparecen.
 - Falta comprobar con la primera subida si las mallas llegan giradas o a otra escala.
 
