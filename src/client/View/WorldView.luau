@@ -92,8 +92,9 @@ local function exhibit(pedestal: BasePart)
 	if type(id) ~= "string" or shows[pedestal] then
 		return
 	end
-	local weapon = WeaponModels.create(id, true)
-	-- En la tienda del lobby, a lo largo que diga Length: colgada en la pared (Wall) o de pie, dando vueltas.
+	local skin = pedestal:GetAttribute("Skin") :: string?
+	local weapon = WeaponModels.create(id, true, skin)
+	-- En la tienda del lobby, a lo largo que diga Length: colgada en la pared (Wall), de pie o, si es una skin, tumbada.
 	local length = pedestal:GetAttribute("Length") :: number?
 	local wall = pedestal:GetAttribute("Wall") == true
 	if length then
@@ -114,7 +115,7 @@ local function exhibit(pedestal: BasePart)
 		Pieces = list,
 		Spin = if wall then nil else math.random() * TAU,
 		Lift = if length then 0 else size.Y / 2 + 2.2,
-		Pose = if length then A(math.pi / 2, 0, 0) else A(0, 0, 0.12),
+		Pose = if skin then A(0.14, 0, 0) elseif length then A(math.pi / 2, 0, 0) else A(0, 0, 0.12),
 	}
 	if wall then
 		for _, piece in list do

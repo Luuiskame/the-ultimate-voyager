@@ -51,7 +51,7 @@ return table.freeze({
 
 	-- Lo que sueltan los bichos, además de monedas: muy de vez en cuando, algo para curarse.
 	Pickups = {
-		ItemChance = 0.12, -- qué cosa, según su Chance (ItemConfig)
+		ItemChance = 0.0888, -- 0,12 hasta el 2026-12-29: un 26 % menos. Qué cosa, según su Chance (ItemConfig)
 	},
 
 	-- Lo que hay dentro de las casas de las islas. El primer sitio de cada casa siempre da monedas (sueltas o

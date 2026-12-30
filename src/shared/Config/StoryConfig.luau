@@ -48,7 +48,7 @@ local Lines: { [string]: { Line } } = {
 		},
 		{
 			Who = "Keeper Lucio",
-			Text = "And he chews with his mouth open! Every crumb of light he drops wakes up a piece of junk. Defend the island!",
+			Text = "And he chews with his mouth open! Every crumb of light wakes up a piece of junk. Smash them all before we sail!",
 		},
 	},
 	Zarpar = {
@@ -405,7 +405,7 @@ return {
 		Esperar = "Waiting for the crew (%d/%d)",
 		Fiesta = "Ring the lighthouse bell",
 		Aparicion = "What's going on...?",
-		Defender = "Defend the island from the Flotsam",
+		Defender = "Smash the Pinchpots before you sail",
 		Abordar = "To the boat! Climb aboard The Brave Duckling",
 		Timon = "Take the helm and follow the arrow",
 		Llegar = "Follow the arrow to %s",
@@ -423,6 +423,14 @@ return {
 		Reina = "Beat Her Lousiness: she pulled his strings",
 		Luz = "Open the chest: the light is inside",
 	},
+	-- El título que sale cuando se levantan las nasas de la fiesta
+	Alarm = { Title = "DEFEND THE ISLAND!", Text = "Smash all %d Pinchpots before you set sail" },
+	-- Lo que se le dice a quien quiere coger el timón antes de tiempo, según la etapa (server/Services/Voyage)
+	Moored = {
+		Fiesta = "Not yet! Ring the bell first",
+		Aparicion = "Not now! Look at the water...",
+		Defender = "Can't sail yet! Pinchpots left: %d",
+	} :: { [string]: string },
 	CrabsAtStart = 6,
 	FuelGoal = 2,
 }

@@ -13,6 +13,7 @@ local ShopConfig = require(ReplicatedStorage.Shared.Config.ShopConfig)
 local BoatModel = require(script.Parent.Parent.World.BoatModel)
 local BoatSim = require(ReplicatedStorage.Shared.Simulation.BoatSim)
 local Profiles = require(script.Parent.Profiles)
+local State = require(script.Parent.State)
 
 local Boat = {}
 
@@ -20,6 +21,8 @@ Boat.Model = nil :: Model?
 Boat.Root = nil :: BasePart?
 -- Alguien quiere echar combustible en la caldera (lo atiende Loot).
 Boat.OnFeed = nil :: ((Player) -> ())?
+-- Por qué no se puede zarpar todavía, o nil si ya se puede (lo dice Voyage).
+Boat.Moored = nil :: (() -> string?)?
 
 local UPGRADES = { "Turret", "Spikes", "Mines", "Engine", "Tank" }
 
@@ -49,7 +52,13 @@ local function wire(model: Model)
 	local prompt = model:FindFirstChild("TomarTimon", true) :: ProximityPrompt
 	prompt.Triggered:Connect(function(player)
 		local root = Boat.Root
-		if root and number("Driver") == 0 and Profiles.isAlive(player) and player:GetAttribute("InVoyage") then
+		if not root or number("Driver") ~= 0 or not Profiles.isAlive(player) or not player:GetAttribute("InVoyage") then
+			return
+		end
+		local why = if Boat.Moored then Boat.Moored() else nil
+		if why then
+			State.notice(player, why, "Halt")
+		else
 			root:SetAttribute("Driver", player.UserId)
 		end
 	end)

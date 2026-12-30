@@ -170,13 +170,16 @@ def ancla():
     m.aro(T(0, 0, 1.02) @ R(0, PI / 2, 0), .36, .17, .17, METAL, 'hierro2', 8)
     m.barra((-1.7, 0, -1.5), (0, 0, -1.5), (.3, .3), (.44, .44), MADERA, 'oscura', bisel=.07); m.barra((1.7, 0, -1.5), (0, 0, -1.5), (.3, .3), (.44, .44), MADERA, 'oscura', bisel=.07)
     for x in (-1.5, -.42, .42, 1.5): m.barra((x - .08, 0, -1.5), (x + .08, 0, -1.5), (.42 if abs(x) > 1 else .5,) * 2, None, METAL, 'hierro', bisel=.05)
-    m.bola((0, 0, -5.3), .56, METAL, 'hierro', 8, (1, .8, 1)); m.tubo((0, .36, -5.3), (0, .56, -5.3), .24, .16, NEON, 'n_ambar', 8); m.aro(T(0, .44, -5.3) @ R(PI / 2, 0, 0), .28, .09, .16, METAL, 'laton', 8)
+    m.bola((0, 0, -5.3), .56, METAL, 'hierro', 8, (1, .8, 1)); m.aro(T(0, .44, -5.3) @ R(PI / 2, 0, 0), .28, .09, .16, METAL, 'laton', 8)
+    m.en('Farola'); m.tubo((0, .36, -5.3), (0, .56, -5.3), .24, .16, NEON, 'n_ambar', 8); m.en()
     for lado in (-1, 1):
         p = [(lado * .2, 0, -5.45), (lado * 1.1, 0, -5.22), (lado * 1.86, 0, -4.62), (lado * 2.3, 0, -3.72)]
         m.cadena(p, [(.52, .62), (.46, .56), (.4, .48), (.3, .34)], METAL, 'hierro', bisel=.1)
+        for (a, b), g in zip(zip(p, p[1:]), (.12, .1, .08)): e = (b[0] - a[0], 0, b[2] - a[2]); m.barra((a[0] + e[0] * .16, 0, a[2] + e[2] * .16), (a[0] + e[0] * .84, 0, a[2] + e[2] * .84), (g, .66 - abs(a[0]) * .09), None, NEON, 'n_agua')
         M = T(lado * 2.2, 0, -3.7) @ R(0, lado * .5, 0)
         m.solido([M @ V(*q) for q in ((-.16, .0, -1.0), (-.12, .0, .75), (-.1, .62, .02), (-.1, -.62, .02), (.1, .5, -.3), (.1, -.5, -.3), (.1, .0, .5), (.12, .0, -.8))], METAL, 'vino', M)
         m.solido([M @ V(*q) for q in ((-.1, .0, .6), (.06, .0, .6), (0, .0, 1.12), (-.04, .3, .36), (-.04, -.3, .36))], METAL, 'acero', M)
+    for i in range(4): z = -2.1 - i * .62; m.barra((0, 0, z), (0, 0, z - .36), (.66 + i * .02, .1), None, NEON, 'n_agua'); m.barra((0, 0, z), (0, 0, z - .36), (.1, .66 + i * .02), None, NEON, 'n_agua')
     for x, y, z, r in ((.2, .2, -4.4, .16), (.32, .06, -4.1, .12), (.12, .28, -4.05, .11), (-.24, .16, -3.5, .13), (-1.0, .24, -5.2, .14), (-.76, .3, -5.34, .1)): m.tubo((x * .8, y * .8, z), (x * 1.35, y * 1.35, z - .04), r, r * .5, LISO, 'cal', 6)
     m.en('Alga', 1.14, -.2, -5.1); m.cadena([(1.14, -.1, -5.1), (1.18, -.6, -5.0), (1.08, -1.1, -5.12), (1.2, -1.6, -5.02)], [(.34, .07), (.3, .06), (.24, .06), (.08, .05)], LISO, 'teal2', (0, 0, 1))
     m.en('Eslabones', -1.5, -.2, -1.5)
@@ -198,32 +201,126 @@ def sable():
         m.solido([(x, y, q) for q, y0, y1 in ((z, a, c), (z2, a2, c2)) for x, y in ((-.075, y0), (.075, y0), (-.06, y1), (.06, y1))], METAL, 'acero')
         m.solido([(x, y, q) for q, y0, y1 in ((z, c, b), (z2, c2, b2)) for x, y in ((-.062, y0), (.062, y0), (-.008, y1), (.008, y1))], METAL, 'filo')
     for i in range(3): (z, a, b), (z2, a2, b2) = H[i + 1], H[i + 2]; m.barra((0, a - .16, z), (0, a2 - .16, z2), (.17, .07), None, METAL, 'pizarra2')
-    m.en('Cinta1', 0, .0, 1.1); m.barra((0, 0, 1.06), (0, -.06, 1.86), (.05, .2), (.05, .3), TELA, 'teal')
-    m.en('Cinta2', 0, -.06, 1.84); m.placa([(1.82, .1), (1.82, -.2), (2.7, -.3), (2.5, -.1), (2.74, .1)], .05, TELA, 'teal')
+    # El viento, grabado por las dos caras: tres rachas que se rizan. El juego las hace latir
+    m.en()
+    for racha in ([(-1.0, .02), (-2.2, .06), (-3.4, .16), (-4.5, .38), (-5.2, .7), (-5.62, 1.06)], [(-1.5, -.13), (-2.3, -.1), (-2.75, .0), (-2.9, .13), (-2.72, .2), (-2.56, .12)], [(-3.3, .0), (-4.0, .1), (-4.5, .2)]):
+        for i, ((a, y), (b, y2)) in enumerate(zip(racha, racha[1:])): g = .085 - .045 * i / len(racha); m.barra((0, y, a + .03), (0, y2, b - .03), (.17, g), (.17, g * .8), NEON, 'n_agua')
+    m.en('Cinta1', 0, .0, 1.1); m.barra((0, 0, 1.06), (0, -.06, 1.86), (.05, .2), (.05, .34), TELA, 'teal')
+    m.en('Cinta2', 0, -.06, 1.84); m.barra((0, -.06, 1.82), (0, -.1, 2.7), (.05, .34), (.05, .38), TELA, '447F82')
+    m.en('Cinta3', 0, -.1, 2.68); m.placa([(2.66, .09), (2.66, -.29), (3.5, -.36), (3.3, -.12)], .05, TELA, 'teal'); m.placa([(2.66, .09), (3.3, -.12), (3.56, .1), (3.0, .12)], .05, TELA, 'teal')
     m.en(); m.punto('Filo0', 0, 0, -1.8); m.punto('Filo1', 0, 1.0, -5.9); m.punto('Boca', 0, 0, -3)
 
 
 def espada():
-    """El pararrayos del faro viejo. Tantas tormentas le cayeron que el acero se volvió violeta; aún chispea entre sus aisladores."""
+    """El pararrayos del faro viejo. Tantas tormentas le cayeron que el acero se volvió violeta y se partió en siete; el último rayo
+    sigue dentro y es él quien sujeta los pedazos. La guarda es una luna de porcelana: el aislador."""
     m = Modelo('Armas', 'espada')
-    m.tubo((0, 0, .86), (0, 0, -.5), .17, .18, CUERO, 'cuero'); m.vueltas((0, 0, .74), (0, 0, -.42), .205, 6, METAL, 'cobre', lleno=.34, ladeo=.3)
-    for z, r in ((.96, .3), (1.14, .25)): m.torno((0, 0, z - .08), (0, 0, z + .1), [(0, r * .7), (.5, r), (1, r * .6)], LISO, 'papel', 8)
-    m.bola((0, 0, 1.38), .17, METAL, 'cobre', 6)
-    m.placa([(-.46, .4), (-.46, -.4), (-.86, -.34), (-.86, .34)], .44, METAL, 'hierro', bisel=.08)
-    for lado in (-1, 1):
-        m.tubo((0, lado * .3, -.66), (0, lado * 1.34, -.86), .1, .08, METAL, 'hierro', 6)
-        for i, r in enumerate((.3, .26, .22)): a = V(0, lado * (.5 + i * .25), -.7 - i * .05); d = V(0, lado * .1, -.02); m.torno(a - d, a + d, [(0, r * .55), (.4, r), (1, r * .6)], LISO, 'papel', 8)
-        m.bola((0, lado * 1.42, -.88), .15, METAL, 'cobre', 6)
-    m.vueltas((0, 0, -.9), (0, 0, -1.5), .34, 4, METAL, 'cobre', lleno=.45, ladeo=.12); m.tubo((0, 0, -.8), (0, 0, -1.56), .22, .2, METAL, 'hierro')
-    # Tres pedazos que no llegan a tocarse: por las grietas asoma el rayo
-    H = [((-1.5, .4, .4), (-2.86, .46, .38)), ((-2.98, .4, .44), (-4.3, .38, .36)), ((-4.4, .32, .38), (-5.3, .26, .3))]
-    for k, ((z, a, b), (z2, a2, b2)) in enumerate(H):
-        d = (.03, -.04, .03)[k]
-        for sg, y, y2 in ((1, a, a2), (-1, b, b2)): m.solido([(x, sg * h + d, q) for q, yy in ((z, y), (z2 + (.16 if sg > 0 else -.02), y2)) for x, h in ((-.12, .02), (.12, .02), (-.1, yy * .66), (.1, yy * .66))], METAL, 'violeta'); m.solido([(x, sg * h + d, q) for q, yy in ((z, y), (z2 + (.16 if sg > 0 else -.02), y2)) for x, h in ((-.1, yy * .66), (.1, yy * .66), (-.012, yy), (.012, yy))], METAL, 'violeta3')
-    m.solido([(-.1, .24, -5.36), (.1, .24, -5.36), (-.1, -.26, -5.42), (.1, -.26, -5.42), (0, .02, -6.3), (-.09, 0, -5.4), (.09, 0, -5.4)], METAL, 'violeta3')
-    m.en('Brillo'); z = [(-1.4, .0), (-2.1, .14), (-2.7, -.12), (-3.5, .12), (-4.1, -.1), (-4.8, .08), (-5.5, .0)]
-    for (a, y), (b, y2) in zip(z, z[1:]): m.barra((0, y, a), (0, y2, b), (.27, .1), None, NEON, 'n_violeta')
-    m.en(); m.punto('Filo0', 0, 0, -1.8); m.punto('Filo1', 0, 0, -6.1); m.punto('Boca', 0, 0, -4); m.punto('Polo1', 0, 1.42, -.88); m.punto('Polo2', 0, -1.42, -.88)
+    m.tubo((0, 0, .92), (0, 0, -.44), .17, .19, CUERO, 'cuero'); m.vueltas((0, 0, .8), (0, 0, -.36), .215, 7, METAL, 'cobre', lleno=.34, ladeo=.3)
+    for z, r in ((1.02, .33), (1.22, .28)): m.torno((0, 0, z - .09), (0, 0, z + .11), [(0, r * .7), (.5, r), (1, r * .6)], LISO, 'papel', 8)
+    m.bola((0, 0, 1.48), .2, METAL, 'cobre', 7); m.torno((0, 0, 1.6), (0, 0, 2.05), [(0, .1), (1, .014)], METAL, 'cobre', 6)
+    # La luna: un creciente con los cuernos hacia la punta, y en cada cuerno una bola de cobre
+    zc, R0, tope, n = -2.02, 1.66, math.radians(120), 12; grueso = lambda t: .74 * max(math.cos(t / tope * PI / 2), 0) ** .75 + .05
+    en_luna = lambda t, r: (r * math.sin(t), zc + r * math.cos(t))
+    for k in range(n):
+        pts = []
+        for t in (-tope + 2 * tope * k / n, -tope + 2 * tope * (k + 1) / n):
+            w = grueso(t)
+            for r, x in ((R0, .035), (R0 - w * .45, .1 + w * .2), (R0 - w, .035)): y, z = en_luna(t, r); pts += [(-x, y, z), (x, y, z)]
+        m.solido(pts, LISO, 'papel', marco((0, math.cos((k + .5) / n * 2 * tope - tope), -math.sin((k + .5) / n * 2 * tope - tope)), (1, 0, 0)))
+    for lado in (-1, 1): y, z = en_luna(tope, R0 - .06); m.bola((0, lado * y, z), .17, METAL, 'cobre', 7); y, z = en_luna(tope * .86, R0 - .1); y2, z2 = en_luna(tope * .78, R0 - .12); m.tubo((0, lado * y, z), (0, lado * y2, z2), .15, .17, METAL, 'cobre', 7)
+    # El collar que la sujeta, con su bobina
+    m.placa([(-.36, .32), (-.36, -.32), (-1.34, -.36), (-1.34, .36)], .54, METAL, 'hierro', bisel=.1)
+    for x in (-1, 1): m.tubo((x * .25, 0, -.82), (x * .33, 0, -.82), .27, .22, METAL, 'cobre', 8)
+    m.vueltas((0, 0, -1.3), (0, 0, -1.78), .3, 4, METAL, 'cobre', lleno=.5, ladeo=.1)
+    # Siete pedazos: tres arriba, tres abajo y la punta. Los cortes no coinciden, y entre las dos filas queda la grieta
+    ancho = [(-1.5, .46), (-2.5, .7), (-3.9, .64), (-5.4, .54), (-6.1, .44)]
+    def filo(z):
+        for (a, wa), (b, wb) in zip(ancho, ancho[1:]):
+            if z >= b: return wa + (wb - wa) * (a - z) / (a - b)
+        return ancho[-1][1]
+    tonos = (('4A3A80', '8F7CC4'), ('57468A', 'A393D2'), ('6650A2', 'B6A4E4'))
+    for sg, cortes in ((1, (-1.52, -3.08, -4.62, -5.94)), (-1, (-1.52, -2.72, -4.3, -6.1))):
+        for k in range(3):
+            z0, z1 = cortes[k] - (.07 if k else 0), cortes[k + 1] + .07; m.en(f"Trozo{'ABC'[k]}{1 if sg > 0 else 2}", 0, sg * .34, (z0 + z1) / 2)
+            caras = [(z0 + (.13 * sg if k else 0), z0 - (.13 * sg if k else 0)), (z1 + .13 * sg, z1 - .13 * sg)]  # (en la grieta, en el filo)
+            if k == 0: caras[0] = (z0, z0 - .22)
+            def corte(q, u, x): zi, zf = q; z = zi + (zf - zi) * u; return [(sx * x, sg * (.1 + (filo(z) - .1) * u), z) for sx in (-1, 1)]
+            m.solido([p for q in caras for u, x in ((0, .1), (.35, .15), (.68, .115)) for p in corte(q, u, x)], METAL, tonos[k][0])
+            m.solido([p for q in caras for u, x in ((.68, .115), (1, .012)) for p in corte(q, u, x)], METAL, tonos[k][1])
+    m.en('Punta', 0, 0, -6.7)
+    for sg, z0 in ((1, -6.06), (-1, -6.22)): m.solido([(sx * x, sg * y, z) for sx in (-1, 1) for x, y, z in ((.09, .03, z0 + .1), (.12, .22, z0), (.012, .42, z0 - .1), (.09, .03, -6.9), (.012, .0, -7.5))], METAL, 'A393D2' if sg > 0 else '8F7CC4')
+    # El rayo: por la grieta, por la luna y en el ojo del collar
+    m.en(); z = [(-1.3, .0), (-1.9, .045), (-2.5, -.05), (-3.1, .045), (-3.7, -.045), (-4.3, .05), (-4.9, -.04), (-5.5, .04), (-6.1, -.02), (-6.5, .0)]
+    for (a, y), (b, y2) in zip(z, z[1:]): m.barra((0, y, a), (0, y2, b), (.25, .13), None, NEON, 'n_violeta')
+    m.tubo((-.36, 0, -.82), (.36, 0, -.82), .17, .17, NEON, 'n_violeta', 8)
+    for k in range(1, n - 1): t0, t1 = -tope + 2 * tope * k / n, -tope + 2 * tope * (k + 1) / n; y, z0 = en_luna(t0, R0 - grueso(t0) * .45); y2, z1 = en_luna(t1, R0 - grueso(t1) * .45); w, w2 = .24 + grueso(t0) * .4, .24 + grueso(t1) * .4; m.barra((0, y, z0), (0, y2, z1), (w, .07), (w2, .07), NEON, 'n_violeta', (1, 0, 0) if False else (0, -y, zc - z0))
+    y, z = en_luna(tope, R0 - .06)
+    m.en(); m.punto('Filo0', 0, 0, -1.8); m.punto('Filo1', 0, 0, -7.2); m.punto('Boca', 0, 0, -4.4); m.punto('Polo1', 0, y, z); m.punto('Polo2', 0, -y, z)
 
 
-for hacer in (spark, pistola, trabuco, r15, ak47, rifle, metralleta, arponera, ancla, sable, espada): hacer()
+def pluma(m, o, ang, sg, largo, ancho, grosor, mat, col, filo=None, curva=.12):
+    """Una pluma de metal, vista de lado: sale de `o` (z, y) hacia la punta, abierta `ang` radianes. Con `filo`, el canto va al rojo."""
+    d, q = V(0, math.sin(ang) * sg, -math.cos(ang)), V(0, math.cos(ang) * sg, math.sin(ang)); o = V(0, o[1], o[0]); F = marco(d, (1, 0, 0))
+    def hoja(k, g, mat, col, atras=0.):
+        borde = [(-atras, .22), (.3, .47), (.62, .5), (.86, .3)]; pts = []
+        for u, v in borde:
+            for lado in (-1, 1): pts += [o + d * (u * largo) + q * (v * lado * ancho * k + curva * u * u * largo) + V(x * g * .22, 0, 0) for x in (-1, 1)]
+        for u, x in ((-atras, .5), (.55, .5)): pts += [o + d * (u * largo) + q * (curva * u * u * largo) + V(lado * g * x, 0, 0) for lado in (-1, 1)]
+        pts += [o + d * (largo * (1 + (k - 1) * .5)) + q * (curva * largo + .02) + V(x * g * .1, 0, 0) for x in (-1, 1)]; m.solido(pts, mat, col, F)
+    hoja(1, grosor, mat, col)
+    if filo: m.en('Ascuas'); hoja(1.3, grosor * .34, NEON, filo, .04); m.en()
+
+
+def espadafuego():
+    """Recién salida de la forja: placas de obsidiana que flotan sobre el metal vivo. La guarda es un fénix con las alas abiertas, que
+    muerde la hoja, y por el lomo le salen cinco lenguas de fuego: cada una es un hueso."""
+    m = Modelo('Armas', 'espadafuego')  # 'Ascuas': lo encendido que no late; la hoja, en cambio, va cambiando de color
+    m.tubo((0, 0, .98), (0, 0, -.5), .17, .19, CUERO, 'cuero'); m.vueltas((0, 0, .86), (0, 0, -.42), .215, 6, METAL, 'cobre', lleno=.32, ladeo=.3)
+    # El pomo: una brasa en una garra
+    m.torno((0, 0, .94), (0, 0, 1.22), [(0, .2), (.5, .31), (1, .2)], METAL, 'laton2', 8); m.en('Ascuas'); m.bola((0, 0, 1.5), .25, NEON, 'n_brasa', 7); m.en()
+    for k in range(3): t = k / 3 * 2 * PI + .52; c, s = math.cos(t), math.sin(t); m.cadena([(c * .24, s * .24, 1.14), (c * .37, s * .37, 1.5), (c * .1, s * .1, 1.98)], [(.15, .13), (.13, .12), (.04, .04)], METAL, 'cobre', arriba=(c, s, 0))
+    # La guarda: cuerpo, alas de cuatro plumas y la cabeza, con el pico hacia la punta
+    m.placa([(-.42, .3), (-.42, -.3), (-1.0, -.5), (-1.42, -.4), (-1.42, .4), (-1.0, .5)], .56, METAL, 'laton2', bisel=.12)
+    for x in (-1, 1): m.tubo((x * .24, 0, -.86), (x * .34, 0, -.86), .24, .17, METAL, 'cobre', 8); m.en('Ascuas'); m.tubo((x * .3, 0, -.86), (x * .36, 0, -.86), .13, .1, NEON, 'n_ambar', 8); m.en()
+    for sg in (-1, 1):
+        for k, (ang, largo, col) in enumerate(((.66, 1.95, 'laton'), (1.06, 1.95, 'cobre'), (1.47, 1.65, 'laton'), (1.9, 1.2, 'cobre'))):
+            pluma(m, (-.98 + k * .13, sg * .3), ang, sg, largo, .5 - k * .03, .3 - k * .03, METAL, col, '9A3208', -.14)
+    m.solido([(x * .3, y * .27, -1.36) for x in (-1, 1) for y in (-1, 1)] + [(x * .37, y * .2, -1.6) for x in (-1, 1) for y in (-1, 1)] + [(x * .27, y * .25, -1.7) for x in (-1, 1) for y in (-1, 1)] + [(x * .29, y * .13, -2.05) for x in (-1, 1) for y in (-1, 1)], METAL, 'laton')
+    m.solido([(x * .27, y * .11, -2.0) for x in (-1, 1) for y in (-1, 1)] + [(x * .25, y * .09, -2.3) for x in (-1, 1) for y in (-1, 1)] + [(x * .2, 0, -2.74) for x in (-1, 1)], METAL, 'laton2')
+    for x in (-1, 1):
+        m.en('Ascuas')
+        for y in (-.13, .13): m.tubo((x * .3, y, -1.8), (x * .36, y * .9, -1.78), .065, .05, NEON, 'n_ambar', 6)
+        m.en()
+    # La hoja. Medio alto en cada z: el filo va por abajo y el lomo por arriba
+    ancho = [(-1.44, .5), (-2.5, .74), (-4.1, .7), (-5.6, .6), (-6.4, .48)]
+    def alto(z):
+        for (a, wa), (b, wb) in zip(ancho, ancho[1:]):
+            if z >= b: return wa + (wb - wa) * (a - z) / (a - b)
+        return ancho[-1][1]
+    zs = (-1.44, -2.5, -4.1, -5.6, -6.4)
+    for a, b in zip(zs, zs[1:]):
+        m.solido([(x * .085, y * (alto(z) - .1), z) for x in (-1, 1) for y in (-1, 1) for z in (a, b)], NEON, 'n_brasa')  # el metal vivo
+        m.solido([(x, y, z) for z in (a, b) for x, y in ((-.1, -alto(z) + .16), (.1, -alto(z) + .16), (-.012, -alto(z) - .13), (.012, -alto(z) - .13))], NEON, 'A8460E')  # el filo
+    cortes = (-1.5, -2.62, -3.72, -4.74, -5.66, -6.5)
+    for k, (a, b) in enumerate(zip(cortes, cortes[1:])):
+        z0, z1 = a - .06, b + .06; sesgo = .3 * (1 if k % 2 else -1); fin = 0 if k == 4 else sesgo; pts = []; diente = .1 + .05 * (k % 2)
+        for z, s in ((z0, -sesgo if k else 0), (z1, fin)):
+            ab, ar = -alto(z) + .13, alto(z)
+            pts += [(x * .19, y, z + s * v) for x in (-1, 1) for y, v in ((ab + .2, -.7), (ar - .24, .7))] + [(x * .1, y, z + s * v) for x in (-1, 1) for y, v in ((ab, -1), (ar - .04, 1))]
+        zd = z1 + .24 + (sesgo if k % 2 else 0) * .3; pts += [(x * .03, alto(zd) + diente, zd) for x in (-1, 1)]
+        m.solido(pts, METAL, ('2C2530', '3A2F38', '241F29')[k % 3])
+        # Una veta encendida en cada cara, que no llega a los bordes
+        zc = (z0 + z1) / 2
+        for x in (-1, 1): q = (1, -1, 1, 1, -1)[k]; m.barra((x * .19, -.24 * q, zc + .14), (x * .19, .02 * q, zc - .02), (.05, .06), (.05, .05), NEON, 'n_brasa', (1, 0, 0)); m.barra((x * .19, .02 * q, zc - .02), (x * .19, .22 * q, zc + (.1 if k % 2 else -.26)), (.05, .05), (.02, .02), NEON, 'n_brasa', (1, 0, 0))
+    # La punta, vuelta hacia arriba como una llama
+    m.solido([(x * .1, y, -6.36) for x in (-1, 1) for y in (-.42, .5)] + [(x * .07, y, -7.0) for x in (-1, 1) for y in (-.02, .52)] + [(x * .012, .66, -7.7) for x in (-1, 1)], METAL, '3A2F38')
+    m.solido([(x * .06, y, -6.3) for x in (-1, 1) for y in (-.63, -.1)] + [(x * .05, y, -7.02) for x in (-1, 1) for y in (-.18, .3)] + [(x * .012, .7, -7.86) for x in (-1, 1)], NEON, 'A8460E')
+    # Las lenguas de fuego
+    for k, (z, h) in enumerate(((-2.75, .82), (-3.5, 1.16), (-4.25, .86), (-5.0, 1.24), (-5.8, .8))):
+        y = alto(z) - .14; m.en(f'Llama{k + 1}', 0, y, z)
+        m.solido([(x * .1, y, z + v) for x in (-1, 1) for v in (-.34, .28)] + [(x * .085, y + h * .42, z + v) for x in (-1, 1) for v in (-.12, .34)] + [(x * .012, y + h, z + .62) for x in (-1, 1)], NEON, '96300A')
+        m.solido([(x * .13, y, z + v) for x in (-1, 1) for v in (-.2, .16)] + [(x * .11, y + h * .34, z + v) for x in (-1, 1) for v in (-.02, .24)] + [(x * .012, y + h * .66, z + .4) for x in (-1, 1)], NEON, 'B8761E')
+    m.en(); m.punto('Filo0', 0, 0, -1.8); m.punto('Filo1', 0, .1, -7.1); m.punto('Boca', 0, 0, -4)
+
+
+for hacer in (spark, pistola, trabuco, r15, ak47, rifle, metralleta, arponera, ancla, sable, espada, espadafuego): hacer()

@@ -33,6 +33,43 @@ const mueve = (x, y, z) => [x, y, z, 1, 0, 0, 0, 1, 0, 0, 0, 1];
 const MEDIA_VUELTA = [0, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, -1];
 const n = (v) => +v.toFixed(5);
 
+// Dos cajas de distinto color con una cara en el mismo plano parpadean: se pelean por dibujarse. La más pequeña crece un pelo.
+const PELO = 0.05;
+function separa(cajas) {
+  const eje = (c, k) => [c.cf[3 + k], c.cf[6 + k], c.cf[9 + k]];
+  const punto = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  let movidas = 0;
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    let cambios = 0;
+    for (let i = 0; i < cajas.length; i++) for (let j = i + 1; j < cajas.length; j++) {
+      const a = cajas[i], b = cajas[j];
+      if (a.color === b.color && a.material === b.material) continue;
+      const d = [0, 1, 2].map((k) => b.cf[k] - a.cf[k]);
+      if (Math.hypot(...d) > (Math.hypot(...a.medida) + Math.hypot(...b.medida)) / 2) continue;
+      for (let k = 0; k < 3; k++) {
+        const fuera = eje(a, k), m = [0, 1, 2].find((q) => Math.abs(punto(fuera, eje(b, q))) > 0.9999);
+        if (m === undefined) continue;
+        for (const s of [1, -1]) {
+          if (Math.abs(s * a.medida[k] / 2 - punto(d, fuera) - s * b.medida[m] / 2) > PELO / 2) continue;
+          const pisan = [0, 1, 2].filter((q) => q !== k).every((q) => {
+            const u = eje(a, q), p = punto(d, u), r = [0, 1, 2].reduce((t, w) => t + Math.abs(punto(u, eje(b, w))) * b.medida[w] / 2, 0);
+            return Math.min(a.medida[q] / 2, p + r) - Math.max(-a.medida[q] / 2, p - r) > 0.05;
+          });
+          if (!pisan) continue;
+          const cara = (c, n) => c.medida.reduce((x, y) => x * y) / c.medida[n];
+          const [c, n] = cara(a, k) < cara(b, m) ? [a, k] : [b, m];
+          c.medida[n] += PELO;
+          for (let q = 0; q < 3; q++) c.cf[q] += fuera[q] * s * PELO / 2;
+          cambios++;
+        }
+      }
+    }
+    movidas += cambios;
+    if (!cambios) break;
+  }
+  return movidas;
+}
+
 let ref = 0;
 function pieza(clase, nombre, cf, medida, material, color, extra) {
   const cambio = CAMBIOS[`${material} ${color}`] ?? CAMBIOS[material] ?? {};
@@ -50,6 +87,12 @@ function pieza(clase, nombre, cf, medida, material, color, extra) {
   return `<Item class="${clase}" referent="R${ref++}"><Properties>${texto}</Properties></Item>`;
 }
 const grupo = (clase, nombre, hijos) => `<Item class="${clase}" referent="R${ref++}"><Properties><string name="Name">${nombre}</string></Properties>${hijos.join("\n")}</Item>`;
+
+const barrote = (d) => d.material === "Metal" && d.tipo === "caja" && Math.min(...d.medida) < 0.2 && d.modulo !== "Guirnaldas"; // los de los faroles: ni se notan
+const separadas = HUECO ? 0 : separa([
+  ...datos.choques.filter((b) => b.material !== "TEJADO" && b.material !== "Glass"),
+  ...datos.detalles.filter((d) => d.tipo === "caja" && d.material !== "Glass" && !barrote(d)),
+]);
 
 const bloques = [];
 for (const b of datos.choques) {
@@ -89,7 +132,7 @@ for (const copia of datos.copias) {
 const detalles = [], plantas = [];
 if (faltan.size) {
   for (const d of datos.detalles) {
-    if (d.material === "Metal" && d.tipo === "caja" && Math.min(...d.medida) < 0.2 && d.modulo !== "Guirnaldas") continue; // barrotes de los faroles: ni se notan
+    if (barrote(d)) continue;
     const extra = { CanCollide: ["bool", false], CanQuery: ["bool", false], CastShadow: ["bool", d.medida.reduce((a, b) => a * b) > 60 && d.material !== "Neon"] };
     const clase = d.tipo === "cuna" ? "WedgePart" : "Part";
     if (clase === "Part") extra.shape = ["token", d.tipo === "cilindro" ? 2 : 1];
@@ -107,4 +150,4 @@ fs.writeFileSync(path.join(trabajo, "m.project.json"), JSON.stringify({ name: "L
 const rojo = spawnSync("rojo", ["build", path.join(trabajo, "m.project.json"), "-o", SALIDA], { cwd: path.resolve(__dirname, ".."), encoding: "utf8" });
 fs.rmSync(trabajo, { recursive: true });
 if (rojo.status !== 0) { console.error(rojo.stderr || rojo.error); process.exit(1); }
-console.log(`${bloques.length} bloques y ${piezas} mallas en ${modulos.length} módulos; ${Math.round(fs.statSync(SALIDA).size / 1024)} KB.${faltan.size ? ` Sin subir: ${faltan.size} mallas; en su lugar, ${detalles.length} piezas y ${plantas.length} plantas.` : ""}`);
+console.log(`${bloques.length} bloques y ${piezas} mallas en ${modulos.length} módulos; ${Math.round(fs.statSync(SALIDA).size / 1024)} KB.${faltan.size ? ` Sin subir: ${faltan.size} mallas; en su lugar, ${detalles.length} piezas y ${plantas.length} plantas. Caras separadas para que no parpadeen: ${separadas}.` : ""}`);

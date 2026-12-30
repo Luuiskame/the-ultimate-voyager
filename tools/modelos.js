@@ -1,4 +1,5 @@
-// Lleva al juego lo que se modela en blender/taller (armas, skins, auras y números), sin subir nada a Roblox.
+// Lleva al juego lo que se modela en blender/taller (armas, skins, auras, golpes y números), sin subir nada a
+// Roblox.
 //
 //   1. blender/taller/hacer.sh     Blender escribe modelos.json: sólidos convexos, con sus planos
 //   2. node tools/modelos.js       crea un lugar aparte con esos datos. Se abre en Studio (con --abrir se abre solo) y, sin dar

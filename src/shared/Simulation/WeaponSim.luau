@@ -144,12 +144,8 @@ local function swing(frame: Frame, stats: Stats)
 	set(humanoid, "NextFire", frame.Now + step.Delay)
 	register(frame, stats, WeaponSim.Kind.Primary, combo + 1)
 
-	-- Estocada: fuerte si avanzas, suave si estás quieto (para no tirarte del barco).
-	local moving = frame.Move.Magnitude > 0.1
-	local look = flat(frame.Look)
-	if look.Magnitude > 0.05 and not frame.Swimming and not frame.Caught then
-		local strength = step.Lunge * (if moving then 1 else 0.3)
-		MovementSim.burst(frame, look.Unit * strength, 0.11)
+	if not frame.Swimming and not frame.Caught then
+		MovementSim.lunge(frame, step.Lunge, 0.11)
 		if frame.Airborne and frame.Root.AssemblyLinearVelocity.Y < 12 then
 			-- Golpear en el aire te sostiene un poco: se pueden encadenar combos aéreos.
 			local velocity = frame.Root.AssemblyLinearVelocity

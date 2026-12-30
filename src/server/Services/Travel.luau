@@ -3,6 +3,7 @@
 --
 --   Lobby   servidor público: solo la plaza y los muelles.
 --   Voyage  servidor reservado: solo la ruta, para UNA tripulación. Nadie más puede entrar.
+--           Si a uno privado llega alguien sin tripulación, es un lobby (ver Travel.isPrivate).
 --   Both    archivo local de Studio (sin publicar): Roblox no deja teletransportar desde ahí, así que
 --           el viaje corre en este mismo servidor y de uno en uno.
 --
@@ -94,19 +95,25 @@ function Travel.expected(manifest: Manifest): number
 	return if rehearsal() > 0 then rehearsal() else #manifest.Crew
 end
 
--- Decide qué servidor es este. En Studio puede tardar lo que tarde en entrar la primera persona.
+-- ¿Es un servidor privado sin dueño? Casi siempre lo abrió una tripulación al zarpar, pero no basta para saberlo: Roblox también mete
+-- en uno así a quien prueba el juego en «preview» (early testers). Tomarlo por un mar los devolvía al puerto una y otra vez, sin fin.
+function Travel.isPrivate(): boolean
+	return not IS_STUDIO and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+end
+
+-- Decide qué servidor es este. En uno privado, y en Studio, puede tardar lo que tarde en entrar la primera persona.
 function Travel.resolve(): Role
 	local role: Role
-	if not IS_STUDIO then
-		role = if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then "Voyage" else "Lobby"
-	elseif rehearsal() > 0 then
+	if rehearsal() > 0 then
 		role = "Voyage"
-	elseif game.PlaceId == 0 then
+	elseif IS_STUDIO and game.PlaceId == 0 then
 		role = "Both"
-	else
-		-- Al probar en Studio un servidor reservado no se reconoce por su id: lo dice quien llega.
+	elseif IS_STUDIO or Travel.isPrivate() then
+		-- El id no lo aclara: lo dice quien llega. Con tripulación, es su mar; sin ella, el lobby.
 		local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
 		role = if Travel.manifest(first) then "Voyage" else "Lobby"
+	else
+		role = "Lobby"
 	end
 	Travel.setRole(role)
 	return role

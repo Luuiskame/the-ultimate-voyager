@@ -39,8 +39,9 @@ class Modelo:
     todos = {}
 
     def __init__(s, grupo, nombre):
+        # suave: por debajo de cuántos grados se redondean los cantos entre caras (0 = facetas, que es lo normal; las nubes, 60)
         s.grupo, s.nombre, s.solidos, s.puntos, s.huesos, s.hueso = grupo, nombre, [], {}, {}, ''
-        s.azar = random.Random(nombre); Modelo.todos[f'{grupo}/{nombre}'] = s
+        s.suave = 0; s.azar = random.Random(nombre); Modelo.todos[f'{grupo}/{nombre}'] = s
 
     # --- lo que no es geometría ---
     def punto(s, nombre, x, y, z, giro=None): s.puntos[nombre] = T(x, y, z) @ (giro or Matrix())
@@ -162,7 +163,7 @@ class Modelo:
             dentro = [round(x, 5) for x in (*(B @ medio), max(.002, min(hueco * .9, .1)))]
             fuera.append(dict(m=o['mat'], c=o['col'], h=o['hueso'], r=[round(B[a][b], 6) for a in range(3) for b in range(3)], lo=[round(x, 5) for x in lo], hi=[round(x, 5) for x in hi], p=planos, i=dentro))
         cf = lambda M: [round(M[a][3], 5) for a in range(3)] + [round(M[a][b], 6) for a in range(3) for b in range(3)]
-        return dict(solidos=fuera, puntos={k: cf(m) for k, m in s.puntos.items()}, huesos={k: cf(m) for k, m in s.huesos.items()})
+        return dict(suave=s.suave, solidos=fuera, puntos={k: cf(m) for k, m in s.puntos.items()}, huesos={k: cf(m) for k, m in s.huesos.items()})
 
 
 # --- Fotos: hojas de contacto para revisar los modelos de un vistazo -------------------------------------------------
@@ -184,10 +185,10 @@ def colocar(modelo, M):
         ob = bpy.data.objects.new(modelo.nombre, me); ob.matrix_world = RX @ M; bpy.context.scene.collection.objects.link(ob)
 
 def hoja(modelos, archivo, columnas=4, celda=(6.6, 3.4), ancho=1800, vista='lado', centro=None):
-    """Foto de todos en cuadrícula. vista: 'lado' (como en las fichas), 'tres' (tres cuartos) o 'frente'."""
+    """Foto de todos en cuadrícula. vista: 'lado' (como en las fichas), 'tres' (tres cuartos), 'frente', 'alto' o 'detras'."""
     sc = bpy.context.scene
     for ob in list(bpy.data.objects): bpy.data.objects.remove(ob)
-    filas = -(-len(modelos) // columnas); W, H = celda; giro = {'lado': R(0, PI / 2, 0), 'tres': R(math.radians(20), 0, 0) @ R(0, math.radians(58), 0), 'frente': R(0, PI, 0), 'alto': R(math.radians(38), 0, 0) @ R(0, math.radians(30), 0)}[vista]
+    filas = -(-len(modelos) // columnas); W, H = celda; giro = {'lado': R(0, PI / 2, 0), 'tres': R(math.radians(20), 0, 0) @ R(0, math.radians(58), 0), 'frente': R(0, PI, 0), 'alto': R(math.radians(38), 0, 0) @ R(0, math.radians(30), 0), 'detras': R(math.radians(22), 0, 0) @ R(0, math.radians(18), 0)}[vista]
     for i, m in enumerate(modelos):
         f, c = divmod(i, columnas); vs = [giro @ v for o in m.solidos for v in o['v']]
         mx = (min(v.x for v in vs) + max(v.x for v in vs)) / 2; my = (min(v.y for v in vs) + max(v.y for v in vs)) / 2

@@ -20,6 +20,8 @@ return table.freeze({
 	FlingDrag = 0.1, -- igual, volando por un trampolín, una explosión, el gancho...
 	MaxSpeed = 150,
 
+	LungeStill = 0.3, -- parte de la estocada (Lunge, en WeaponConfig) que queda sin tocar la palanca: no tira a nadie del barco
+
 	-- Impulso que conservas al aterrizar (deslizar, dash, retroceso...).
 	MomentumDecay = 2.6,
 

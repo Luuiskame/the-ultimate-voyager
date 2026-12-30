@@ -137,13 +137,13 @@ Qué hace cada uno está en la [sección 7 del GDD](GDD.md#7-monstruos-y-jefe), 
 
 ![Las armas](estilo/armas.jpg)
 
-Arriba: Chispa, Pistola mejorada, Rompeolas y R15. En medio: AK-47, Rifle, Gaviota y Ballenera. Abajo: Rompemareas, Viento y Espada morada. Qué es cada una y qué hace cuando su dueño descansa está en la [sección 6 del GDD](GDD.md#6-armas).
+Arriba: Chispa, Pistola mejorada, Rompeolas y R15. En medio: AK-47, Rifle, Gaviota y Ballenera. Abajo: Rompemareas, Viento, Espada morada y Espada de fuego. Qué es cada una y qué hace cuando su dueño descansa está en la [sección 6 del GDD](GDD.md#6-armas).
 
 ### Cómo se hace un arma
 
 1. **Es una cosa del puerto que, además, dispara.** Primero se decide qué es (un faro tumbado, un barrilito de ron, una ballena) y después se le busca el gatillo.
 2. **Se reconoce por la silueta.** Una sola forma grande, que no tenga ninguna otra.
-3. **Brilla una sola parte,** en ámbar: el tambor, el farol, la linterna. La Espada morada es la excepción.
+3. **Las que disparan brillan por una sola parte,** en ámbar: el tambor, el farol, la linterna. **Las de filo llevan dentro su elemento** (R114, propuesta): el mar, el viento, el rayo o las brasas. Esa luz recorre la hoja y tiñe lo que corta.
 4. **Algo cuelga y algo se mueve:** una etiqueta, un trapo, una cadena; el tambor, la corredera, el cargador. Así nunca parece muerta en la mano.
 5. **Tiene una gracia,** de 1,5 a 3 segundos, para cuando su dueño descansa: la que haría esa cosa si estuviera viva. La gaviota protesta; la ballena resopla.
 
@@ -153,22 +153,49 @@ Arriba: Pistola de Corcho, Mensaje en una Botella, El Remo y Cañón de Bolsillo
 
 **Una skin** conserva el tamaño del arma, por dónde dispara y cómo se sostiene. Lo demás puede ser cualquier cosa, y mejor si es un chiste que cabe en una línea.
 
+### Cómo se hace un poder
+
+![Los poderes](estilo/poderes.jpg)
+
+Arriba: la Luna violeta al salir y al partirse, y el Fénix. Abajo: el Anclazo del Rompemareas, el Trompo del hacha y el Tajo relámpago de Viento. Son propuestas (R114).
+
+1. **Cuenta algo en tres o cuatro tiempos:** se anuncia, golpea, viaja y remata. La luna sale, la espada la parte, la rodaja vuela y revienta.
+2. **Lo grande va detrás de quien lo lanza,** mire desde donde mire cada cual. Así el personaje queda recortado contra ello, y se sabe de quién es.
+3. **Cada arma corta con lo suyo:** la Espada morada, con rayos; Viento, con aire; el Rompemareas, con agua y espuma; el hacha, con hielo del mar hondo; la de fuego, con llamas.
+4. **No ciega a quien juega:** lo que pasa pegado a la cámara se encoge o se apaga. Y si tiñe la pantalla, con `brief` (`BossFx.wash`): así no tapa el aviso de color de un jefe, como la luz roja del Farolero.
+
 ### Cómo se hace un aura
 
 ![Las auras](estilo/auras.jpg)
 
-Arriba, las de pago: Guardia de Noche, Abrazo del Kraken, Tormenta de Bolsillo y Marea del Tesoro. Abajo, las que se ganan: La Cadena de Davy, Club de Polillas y Flota de Papel. Las lleva Mopsy, en el lobby.
+Arriba, las de pago: Guardia de Noche, Abrazo del Kraken, Tormenta de Bolsillo y Marea del Tesoro. Abajo, las que se ganan: Flota de Papel, Club de Polillas y La Cadena de Davy. Las lleva Mopsy.
 
-1. **No tapa a quien la lleva.** Casi todo va de las rodillas para abajo o detrás; nada, delante de la cara.
-2. **Es algo que pasa, no un brillo de colores:** unos barquitos que navegan, unas polillas que confunden a alguien con una farola.
-3. **Lo más vistoso, cuando su dueño está quieto.** Peleando, que no estorbe.
-4. **Piezas pocas y pequeñas,** y casi ninguna partícula.
+Hay dos clases: las que son una escena, que siguen estas reglas, y las sutiles, que van después.
+
+1. **Es una escena, no un brillo de colores:** algo en el suelo, algo grande detrás o a los lados, y su luz. Un faro que hace la guardia, un kraken que quiere un abrazo.
+2. **No tapa a quien la lleva.** Lo grande se pone al otro lado de quien mira y le hace de telón. Nada, delante de la cara.
+3. **Tiene su momento,** cuando su dueño se queda quieto: asoma el kraken, el cofre lo lanza todo por los aires.
+4. **Peleando no estorba:** con el primer golpe, lo alto se agacha. La propia, además, en cuanto hay un jefe despierto delante, y se recoge entera si la cámara se pega a la espalda.
+5. **Las de pago llevan luz propia;** las que se ganan, no. Así se distinguen de lejos.
+
+**Las sutiles (R116, propuesta)**
+
+![Las auras sutiles](estilo/auras-sutiles.jpg)
+
+Hondura, Fuego de San Telmo, Hora Dorada y Bandera Negra, en la tienda.
+
+1. **Solo luz, ceñida al cuerpo:** ni piezas, ni nada en el suelo, ni nada más ancho que quien la lleva con los brazos abiertos, salvo algún hilo o alguna chispa.
+2. **Siempre por detrás:** recorta la silueta; no la pinta.
+3. **Cada una se mueve a su manera:** agujas que suben, llamas, hilos que dan vueltas, humo que ondea. Si solo cambia el color, no es otra aura.
+4. **También tiene su momento,** al quedarse quieto, pero pequeño: una oleada, dos ojos que se abren.
+5. **El color aguanta a pleno sol:** `LightEmission` entre 0,25 y 0,6. Con 1, contra el cielo se queda en blanco.
+6. **Si la cámara se acerca mucho, se apaga** (`Energia.level`): si no, llena la pantalla.
 
 **El número del top 10** es chapa forjada sobre una brasa, con el fuego de la hoguera del lobby. Oro, plata, cobre y, del 4 al 10, hierro.
 
-**Lo que pesa:** un arma o una skin, de 700 a 2200 triángulos y de 4 a 10 piezas; cada cosa de un aura, de 90 a 1700 triángulos; un número, de 140 a 830.
+**Lo que pesa:** un arma o una skin, de 700 a 2700 triángulos y de 4 a 12 piezas (el hacha y la Espada de fuego, unos 4300); un aura entera, de 1700 a 12 300 triángulos y de 2 a 67 dibujos, vista de cerca en PC, y una sutil, menos de 600 triángulos y de 7 a 20 dibujos ([una a una](GDD.md#11-estado-actual)); un número, de 140 a 830.
 
-**Dónde está:** los modelos, en `blender/taller` (cómo llevarlos al juego, en [blender/README.md](../blender/README.md#el-taller-armas-skins-auras-y-números)). Cómo se mueven: las armas, en `client/View/WeaponMotion.luau`; las auras, en `client/View/Auras.luau`; los números, en `client/View/RankView.luau`.
+**Dónde está:** los modelos, en `blender/taller` (cómo llevarlos al juego, en [blender/README.md](../blender/README.md#el-taller-armas-skins-auras-y-números)). Cómo se mueven: las armas, en `client/View/WeaponMotion.luau`; cada aura, en su archivo de `client/View/Auras` (lo que comparten las sutiles, en `Energia.luau`); los números, en `client/View/RankView.luau`. Los tajos y los poderes, en `Slash.luau`, `Moon.luau` y `Phoenix.luau`, también en `client/View`. La luz de todo eso la dibuja `Glow.luau` con texturas que ya trae Roblox: no se sube nada.
 
 ---
 
@@ -278,12 +305,13 @@ Chuy, Tomasa, Lola y Beto se llaman igual.
 | Abrazo del Kraken | Kraken's Hug | | Cañón de Bolsillo (Chispa) | Pocket Cannon |
 | Tormenta de Bolsillo | Pocket Storm | | Acordeón (Rompeolas) | Squeezebox |
 | Marea del Tesoro | Treasure Tide | | Langosta (AK-47) | Lobster Roll |
-| Flota de Papel | Paper Fleet | | Pez Espada (Rifle) | Swordfish |
-| Club de Polillas | Moth Club | | Tiburón Martillo (Hacha) | Hammerhead |
-| La Cadena de Davy | Davy's Chain | | Pistola de Corcho (Chispa) | Popgun |
-| | | | Mensaje en una Botella (Pistola mejorada) | Message in a Bottle |
-| | | | El Remo (Viento) | Oar Else |
-| | | | Turno de Noche (R15) | Night Shift |
+| Hondura | Deep End | | Pez Espada (Rifle) | Swordfish |
+| Fuego de San Telmo | St. Elmo's Fire | | Tiburón Martillo (Hacha) | Hammerhead |
+| Hora Dorada | Golden Hour | | Pistola de Corcho (Chispa) | Popgun |
+| Bandera Negra | Black Flag | | Mensaje en una Botella (Pistola mejorada) | Message in a Bottle |
+| Flota de Papel | Paper Fleet | | El Remo (Viento) | Oar Else |
+| Club de Polillas | Moth Club | | Turno de Noche (R15) | Night Shift |
+| La Cadena de Davy | Davy's Chain | | | |
 
 Mopsy es la fregona que enseña las auras en la tienda. Su nombre no se lee en el juego.
 

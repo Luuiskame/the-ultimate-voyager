@@ -1,6 +1,6 @@
 # Pases de Robux
 
-Los 21 pases del juego: 11 armas, 4 auras y 6 skins. Están a la venta desde el 2026-12-29, con estos nombres, descripciones y precios.
+Los 25 pases del juego: 11 armas, 8 auras y 6 skins. Están a la venta con estos nombres y precios: 21 desde el 2026-12-29, y las cuatro [auras sutiles](#auras-sutiles), desde el 2026-12-30.
 
 - **El precio se cambia** en [Creator Hub](https://create.roblox.com/dashboard/creations) → **Monetization → Passes**, sin publicar otra vez. Si un pase deja de venderse, la tienda del juego dice *Coming soon*.
 - **Para ver los precios en el juego** hace falta otra cuenta: a quien lo creó, todo le sale como suyo. O en Studio, con el modo dueño apagado (panel `P`).
@@ -8,6 +8,45 @@ Los 21 pases del juego: 11 armas, 4 auras y 6 skins. Están a la venta desde el 
 - **Sobran un pase llamado *Revive* y 13 productos** de *Developer Products* con nombre de arma o de aura. El juego no los usa y no se pueden borrar. Están sin vender (el pase, desde el 2026-12-29), y así deben seguir: quien comprara uno no recibiría nada. El *Revive* bueno es el producto.
 - ***Managed Pricing*** está apagado. Si lo enciendes, Roblox prueba otros precios y los baja en los países con menos poder de compra. La tienda enseña a cada quien el suyo.
 - ***Free trials*** está apagado, y mejor así: la prueba dura una sesión, y no está probado si se corta al zarpar, que es cambiar de servidor.
+
+## Iconos
+
+Uno por pase, en [docs/pases](pases/), más el del producto *Revive*.
+
+![Los 26 iconos, recortados en círculo](pases/todos.jpg)
+
+### Por subir
+
+**11 pases** (comparado con lo que enseña Roblox el 2026-12-30): las cuatro auras sutiles salen con el dibujo gris por defecto, y siete siguen con la imagen de antes de R114. Los otros 14 pases ya tienen la suya.
+
+| Pase | Imagen | Hoy en Roblox | En la misma página |
+|---|---|---|---|
+| Deep End | [auras/deep-end.png](pases/auras/deep-end.png) | Gris | |
+| St. Elmo's Fire | [auras/st-elmos-fire.png](pases/auras/st-elmos-fire.png) | Gris | |
+| Golden Hour | [auras/golden-hour.png](pases/auras/golden-hour.png) | Gris | |
+| Black Flag | [auras/black-flag.png](pases/auras/black-flag.png) | Gris | |
+| Night Watch | [auras/night-watch.png](pases/auras/night-watch.png) | La de antes | [Descripción nueva](#night-watch-399-robux) |
+| Kraken's Hug | [auras/krakens-hug.png](pases/auras/krakens-hug.png) | La de antes | [Descripción nueva](#krakens-hug-399-robux) |
+| Pocket Storm | [auras/pocket-storm.png](pases/auras/pocket-storm.png) | La de antes | [Descripción nueva](#pocket-storm-399-robux) |
+| Treasure Tide | [auras/treasure-tide.png](pases/auras/treasure-tide.png) | La de antes | [Descripción nueva](#treasure-tide-399-robux) |
+| Tidebreaker | [armas/05-tidebreaker.png](pases/armas/05-tidebreaker.png) | La de antes | |
+| Gale | [armas/09-gale.png](pases/armas/09-gale.png) | La de antes | |
+| Purple Sword | [armas/11-purple-sword.png](pases/armas/11-purple-sword.png) | La de antes | [Descripción nueva](#purple-sword-799-robux) |
+
+### Cómo son
+
+| Marco | Qué es | Dónde |
+|---|---|---|
+| Ojo de buey de latón | Un arma | `pases/armas`, de la más barata a la más cara |
+| Bombillas de verbena | Un aura | `pases/auras` |
+| Rayas de toldo | Una skin | `pases/skins` |
+| Salvavidas | Volver a la partida | `pases/revive.png` |
+
+- **Para ponerlos:** Creator Hub → **Monetization → Passes**, abre el pase y cambia su imagen. Cada archivo se llama como su pase. El de *Revive* va en **Developer Products**. No hace falta publicar el juego.
+- **Medidas:** 512 × 512, lo máximo que admite Roblox, que además [los recorta en círculo](https://create.roblox.com/docs/production/monetization/passes): nada importante puede ir en las esquinas.
+- **De dónde salen:** de los modelos del juego (`blender/taller` y `assets/Armas/hacha.rbxmx`). Van con colores más vivos, y las auras, compuestas para que se lean en pequeño. Si cambia un modelo, su icono hay que rehacerlo.
+- **Rehechos el 2026-12-30,** con los modelos nuevos (R114): Tidebreaker, Gale, Purple Sword y las cuatro auras. Los de antes están en `pases/anteriores`.
+- **Las cuatro auras sutiles (R116)** no tienen modelo: son solo luz. Su icono se compone sobre la silueta de quien la lleva, con lo que se ve en el juego: las agujas de Deep End, las tres llamas y las chispas de St. Elmo's Fire, los hilos y el aro de Golden Hour y los ojos de Black Flag. Rehechos el 2026-12-30.
 
 ## Precios de las armas
 
@@ -142,12 +181,14 @@ Purple Sword
 ```
 
 ```
-It used to be the lightning rod on the old lighthouse. After enough storms, the steel turned violet, and it still crackles. The last hit of its combo jumps from foe to foe. Its power, Violet Moon, is a slash that flies off and goes through everyone it meets. Yours forever: you start every voyage with it.
+It used to be the lightning rod on the old lighthouse. After enough storms, the steel turned violet and broke into seven pieces, and the last bolt still holds them together. The last hit of its combo jumps from foe to foe. Its power, Violet Moon: a giant moon rises behind you, you cut it in half, and the slice flies off through everyone it meets. Yours forever: you start every voyage with it.
 ```
 
 ## Auras
 
-Categoría: `Auras`. A **399 Robux** cada una: así caben en el paquete de 400.
+Categoría: `Auras`. A **399 Robux** las cuatro grandes, que así caben en el paquete de 400, y a **599** las [sutiles](#auras-sutiles).
+
+**Descripciones nuevas, por poner:** las de las cuatro auras y la de la Espada morada son de R114 (propuesta). En Roblox siguen las de antes, que ya no cuentan bien lo que se ve: hablan de un faro del tamaño de un gato y de cuatro tentáculos. Se cambian en la misma página que el icono, sin publicar el juego.
 
 ### Night Watch (399 Robux)
 
@@ -156,7 +197,7 @@ Night Watch
 ```
 
 ```
-An aura with a lighthouse the size of a cat. It floats behind your shoulder, sweeps the ground with its beams and does your guard duty for you. Looks only: it won't make you stronger.
+An aura with a whole lighthouse, rock included, floating behind your shoulder. Its beams sweep the ground and catch whatever prowls at night: a whale, a galleon, a school of fish. It does your guard duty for you. Looks only: it won't make you stronger.
 ```
 
 ### Kraken's Hug (399 Robux)
@@ -166,7 +207,7 @@ Kraken's Hug
 ```
 
 ```
-An aura with four tentacles that come out of the floor and follow you when you run. Stand still for a while and you get a hug. He always wants a hug. Looks only: it won't make you stronger.
+An aura with a kraken under your feet. His arms rise out of the ink and follow you when you run. Stand still for a while and he pops up behind you for a hug. He always wants a hug. Looks only: it won't make you stronger.
 ```
 
 ### Pocket Storm (399 Robux)
@@ -176,7 +217,7 @@ Pocket Storm
 ```
 
 ```
-An aura with bad weather, travel size: a knee-high storm with its own tiny lightning. It only rains on your shoes. Looks only: it won't make you stronger.
+An aura with bad weather, travel size: clouds at your knees, a thundercloud overhead and lightning in between. It only rains on your shoes. Stand still for a while and something big shows up in there. Looks only: it won't make you stronger.
 ```
 
 ### Treasure Tide (399 Robux)
@@ -186,7 +227,51 @@ Treasure Tide
 ```
 
 ```
-An aura with coins and jewels that rise and fall around you like a wave. Stand still for a while and the wave breaks. Loose change from a galleon that won't be needing it. Looks only: it won't make you stronger.
+An aura with a treasure chest that can't keep its gold in. Coins and jewels pour out, circle you and break like a wave. Stand still for a while and it all shoots up like a fountain. Loose change from a galleon that won't be needing it. Looks only: it won't make you stronger.
+```
+
+## Auras sutiles
+
+Son las cuatro de R116. A **599 Robux** cada una. Su categoría también es `Auras`.
+
+### Deep End (599 Robux)
+
+```
+Deep End
+```
+
+```
+An aura from the deepest part of the sea: a violet glow that hugs your body, with thin needles of light and shadow rising off it. Stand still for a while and the whole thing surges. Looks only: it won't make you stronger.
+```
+
+### St. Elmo's Fire (599 Robux)
+
+```
+St. Elmo's Fire
+```
+
+```
+An aura of cold blue fire, the kind sailors used to see on their masts before a storm. One flame on your head, two on your shoulders, and sparks that crawl all over you. Stand still for a while and the flames grow. Looks only: it won't make you stronger.
+```
+
+### Golden Hour (599 Robux)
+
+```
+Golden Hour
+```
+
+```
+An aura with the best light of the day, all day long: gold dust, two threads of light circling you and a thin ring behind your head. Stand still for a while and the sun comes up behind you. Looks only: it won't make you stronger.
+```
+
+### Black Flag (599 Robux)
+
+```
+Black Flag
+```
+
+```
+An aura of black smoke with a burning red edge. Run, and it trails behind you like a flag. Stand still for a while and two red eyes open above your head. Looks only: it won't make you stronger.
 ```
 
 ## Skins

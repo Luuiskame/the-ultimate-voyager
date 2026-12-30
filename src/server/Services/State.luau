@@ -47,10 +47,13 @@ function State.get(name: string): any
 	return folder:GetAttribute(name)
 end
 
-function State.objective(text: string, marker: Vector3?, onBoat: boolean?)
+-- `prey` = una especie de bicho: la flecha se pone roja y señala, a cada quien, el que tenga más cerca (client/Ui/AimUi).
+-- `marker` queda para quien aún no los vea.
+function State.objective(text: string, marker: Vector3?, onBoat: boolean?, prey: string?)
 	objective.Value = text
 	folder:SetAttribute("Marker", marker)
 	folder:SetAttribute("MarkerBoat", onBoat == true) -- marker es local al barco
+	folder:SetAttribute("MarkerPrey", prey)
 end
 
 function State.trail(points: { Vector3 })

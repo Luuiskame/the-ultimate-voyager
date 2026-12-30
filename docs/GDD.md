@@ -128,6 +128,12 @@ Cómo leerlo:
 | R109 | Quien dispara a un jefe desde el borde de su zona, donde no le puede dar, tiene un castigo | Hecho con todos los jefes de las islas (sección 7). Falta tu visto bueno sobre los tiempos (pregunta 45) |
 | R110 | Las seis primeras islas enganchan más, con más jefes o lo que haga falta y sin subir mucho la dificultad | Hecho: un jefe en cada isla y todo lo que lleva hasta él, los tablones del barco y el Cofre Gallina (secciones 4, 7 y 8). Son propuestas (pregunta 44) |
 | R111 | Saber en qué isla deja de jugar la gente, para mejorar la retención con datos | Hecho: sale en las estadísticas de Roblox ([cómo leerlas](estadisticas.md)). Falta publicarlo y ver llegar los primeros datos |
+| R112 | Los enemigos sueltan un 26 % menos de curaciones | Hecho: antes, uno de cada ocho; ahora, uno de cada once, más o menos (sección 4) |
+| R113 | Al pelear cuerpo a cuerpo, el juego ya no tira de ti hacia atrás | Hecho (sección 5). Falta que lo sientas tú contra un jefe |
+| R114 | Las auras, las armas cuerpo a cuerpo y, sobre todo, la Espada morada y su poder, mucho más llamativas: que den prestigio | Hecho (secciones 6 y 9). Falta tu visto bueno (pregunta 47) y verlo en un teléfono de verdad |
+| R115 | En la primera isla queda claro que hay que acabar con las nasas, y hasta entonces no se puede llevar el barco | Hecho (sección 2). Falta publicarlo |
+| R116 | Cuatro auras de pago más, sutiles: que no ocupen ni llamen demasiado, pero den prestigio | Hecho (sección 9), con sus pases a la venta desde el 2026-12-30. Falta publicar el juego y tu visto bueno (pregunta 48) |
+| R117 | En el lobby, el sitio de donde se zarpa se ve bien y no agobia; las farolas no estorban junto a la hoguera y las ventanas no parpadean | Hecho (sección 4): el muelle queda a cielo abierto. Falta publicarlo y tu visto bueno |
 
 **Orden de pruebas:** lobby → movilidad y primeras 3 islas con la primera ciudad → conceptos de las armas.
 
@@ -153,7 +159,7 @@ Cómo leerlo:
 
 1. Fiesta en Isla Brisa: subir al faro y tocar la campana.
 2. Se enciende la luz, tiembla el agua y sale el Tragamares. Unos hilos dorados tiran de él, le cierran la boca de golpe... y se la traga. Ni él entiende por qué lo ha hecho.
-3. Se hunde y desaparece. Las luces del pueblo se apagan en cadena, y las migas de luz que se le caen despiertan a las nasas de la fiesta: defender la isla.
+3. Se hunde y desaparece. Las luces del pueblo se apagan en cadena, y las migas de luz que se le caen despiertan a las nasas de la fiesta: defender la isla. Un título lo anuncia, una flecha roja señala a cada quien la nasa que tiene más cerca y, hasta que caiga la última, el timón no se puede coger: un aviso dice cuántas quedan (R115).
 4. Al barco: en cuanto alguien toma el timón sale la flecha, para toda la tripulación.
 5. Tres islas cada vez más peligrosas, con un jefe opcional en cada una: el Capitán Tenazas, el Profe Globo y Don Espumoso.
 6. Puerto Alegre, la primera ciudad segura.
@@ -245,7 +251,7 @@ Las reglas, los colores y las fotos están en la [guía de estilo](estilo.md) (R
 - Colores apagados. Personajes, bichos, monedas y botín siguen el mismo aspecto (R42): bloques con textura, pocas piezas y brillo solo en lo que brilla. Cada personaje lleva su cara, su ropa y algo de su oficio, y sale en un retrato cuando habla o atiende.
 - Texturas en suelo, madera, piedra y tejados, con los materiales de Roblox: pesan poco en móvil (R27).
 - Pocas esferas, cilindros y contornos circulares. Rocas, islas y adornos angulosos e irregulares.
-- **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas.
+- **Muelle (R32):** como el [del muelle](referencias/lobby-escala-muelle.png): madera oscura, postes finos, techo azul grisáceo, faroles y un cartel colgados, tablas separadas. El del lobby, desde R117, no lleva techo: solo una portada de cuatro postes con los carteles.
 - **Cielo (R37):** azul suave con muchas nubes blancas y grises, y un horizonte que se funde en azul. Siempre claro al navegar de día. En el lobby, Isla Brisa y Cangrejal, una tarde morada y nublada, con ventanas y faroles encendidos (R79, R84 y R85): al alejarse de Cangrejal se despeja. Solo hay noche un momento, en el final.
 - **Mar:** verde azulado, con corrientes claras y pequeñas crestas blancas, como en la [captura del barco](referencias/barco-en-el-mar-visto-desde-atras.png).
 
@@ -363,7 +369,7 @@ Para retocar una isla (en `src/server/World/Islands`, un archivo por isla):
 - **Tripulación:** en el lobby te subes a un muelle y ya eres del grupo. Quien llega primero es capitán, elige el tamaño (1 a 6) y da la orden de zarpar. Los bichos tienen un 35 % más de vida por cada tripulante extra.
 - **Cada tripulación, aparte (R29):** el lobby lo comparte todo el mundo. Al zarpar, el grupo pasa entero a un servidor propio, solo con el mar. Nadie de fuera puede entrar en ese viaje, y puede haber muchos a la vez. Al terminar, todos vuelven al lobby.
 - **Combustible (R43):** cada barril da 20 (el tanque es de 100). Se recoge pulsando, ocupa un hueco entero de la bolsa y se echa en la caldera del barco: una pulsación mete los que hagan falta. Sin combustible se rema muy despacio. Cada isla pide 2 barriles, pero se puede pasar de largo si te alcanza. Desde el puerto 4, la caldera ya no se apaga nunca (R64).
-- **Botín:** las monedas de cada bicho y de cada cofre las recibe entera toda la tripulación, así nadie compite. Uno de cada ocho suelta además una curación, que se queda en el suelo. Los secuaces de los jefes no dan monedas, pero sí alguna curación.
+- **Botín:** las monedas de cada bicho y de cada cofre las recibe entera toda la tripulación, así nadie compite. Más o menos uno de cada once suelta además una curación (R112), que se queda en el suelo. Los secuaces de los jefes no dan monedas, pero sí alguna curación.
 - **Vida:** 100, y más con los corazones de los cofres: 5 en cada una de las seis primeras islas y 10 en cada una de la 7 a la 11 (hasta 180, solo durante ese viaje). Sola se regenera hasta el 40 %; el resto se cura con objetos de la bolsa o en la ciudad. El chaleco absorbe el 70 % del daño hasta gastarse.
 - **Dos vidas para todo el viaje (R96 y R106):** cada persona zarpa con 2. En grupos de 4 o más, con 1. Al caer se gasta una y se vuelve al barco a los 7 segundos. No se recuperan nunca, tampoco en los puertos. Sin ninguna, para volver hay que pagar (más abajo).
 - **Naufragio:** si están fuera todos y nadie paga por volver, el viaje acaba ahí y se regresa al lobby. El barco no se puede hundir (R15).
@@ -373,7 +379,7 @@ Para retocar una isla (en `src/server/World/Islands`, un archivo por isla):
 
 **En el lobby** se entra solo con Chispa y con las armas pagadas, regaladas o prestadas por una recompensa (R94 y R102). Mientras se arma el grupo: campo de tiro con muñecos y las 12 armas en sus pedestales, para tomar la que quieras y probarla hasta zarpar; el Circuito del Delfín, una carrera contra reloj para practicar la movilidad, y la tienda (sección 9).
 
-**El lobby es una plaza al atardecer (R79) y presume de quienes ganan (R70, R71 y R80):** se aparece mirando al mar. Delante, un camino de losas y la hoguera; a la derecha, el Salón de la Fama; a la izquierda, la tienda; al fondo, el muelle techado con las tres tripulaciones y sus barcos.
+**El lobby es una plaza al atardecer (R79) y presume de quienes ganan (R70, R71 y R80):** se aparece mirando al mar. Delante, un camino de losas y la hoguera; a la derecha, el Salón de la Fama; a la izquierda, la tienda; al fondo, el muelle con las tres tripulaciones y sus barcos, a cielo abierto (R117). Cada cartel lleva el marco del color de su aro. Entre la llegada y el muelle no va nada alto.
 
 - **El Salón de la Fama** es un edificio en el que se entra. Al fondo, el top 10 en grande y, debajo, las estatuas de las tres personas con más victorias. En una pared, las 10 primeras que pasaron el juego; en la otra, el top 50.
 - **El top 10 también está fuera**, junto al muelle, para verlo al llegar y mientras se espera a la tripulación.
@@ -478,6 +484,8 @@ La idea: moverse tiene que ser divertido aunque no haya enemigos, y todo se enca
 
 Las armas también mueven: el Rompeolas te lanza por los aires, la Gaviota te hace flotar, la Ballenera tiene gancho, y las de filo y el ancla te impulsan.
 
+**El impulso de las de filo (R113):** cada golpe da un paso hacia donde empujas la palanca. Es entero si avanzas hacia lo que miras, menor cuanto más de lado y ninguno si te alejas, y nunca frena a quien ya va más deprisa. Antes te lanzaba siempre hacia donde mirabas: al esquivar a un jefe sin dejar de pegarle, en cada golpe tiraba de ti hacia él.
+
 **Nadar (R75): hecho**
 
 - Se nada hacia donde se mira, por arriba y por debajo del agua. A flor de agua, mirar un poco hacia abajo no hunde: hay que querer bucear.
@@ -557,33 +565,35 @@ Daño por segundo, contando las recargas y sin usar el poder:
 | Rompeolas | Un barrilito de ron con dos trompetas de niebla | Boca arriba, suelta el humo que le quedaba |
 | R15 | Un faro tumbado, a franjas, con la linterna siempre encendida en la punta | Un par de golpecitos al cargador |
 | Gaviota | Una gaviota de madera con el ceño fruncido. Dispara por el pico y lleva las balas en una lata de sardinas | Mira a un lado y a otro, y protesta |
-| Rompemareas | El ancla de un barco hundido, con percebes, su alga y tres eslabones que aún cuelgan | Dos encogidas de hombros para acomodarla |
+| Rompemareas | El ancla de un barco hundido, con percebes, su alga y tres eslabones que aún cuelgan. Por las grietas del hierro todavía corre el mar | Dos encogidas de hombros para acomodarla |
 | AK-47 | Rescatado de un naufragio: madera de deriva, percebes en la culata y un cargador remendado | Se sacude la sal |
 | Rifle | El del vigía: culata tallada, un banderín y un catalejo de latón que se estira | Se lo lleva al ojo y repasa el horizonte |
 | Hacha | La de siempre (R26) | Una vuelta en el aire, y a la mano |
-| Viento | Un alfanje con la guarda en forma de ola y una cinta que siempre encuentra viento | Dos molinetes |
+| Viento | Un alfanje con la guarda en forma de ola, tres rachas grabadas que brillan y una cinta que siempre encuentra viento | Dos molinetes |
 | Ballenera | Una ballena de astillero, con la panza de tablas y el arpón entre los dientes | Coge aire y resopla por el lomo |
-| Espada morada | El pararrayos del faro viejo. Le cayeron tantas tormentas que el acero se volvió violeta | Se suelta de la mano, flota y salta la chispa |
-| Espada de fuego | La misma que forja Forjamares (R68) | Dos molinetes, echando llamas |
+| Espada morada | El pararrayos del faro viejo. Le cayeron tantas tormentas que el acero se volvió violeta y se partió en siete. El último rayo sigue dentro, sujetando los pedazos | Se suelta de la mano, flota y salta la chispa |
+| Espada de fuego | La que forja Forjamares (R68), a medio enfriar: obsidiana por fuera y al rojo por dentro. La guarda es un fénix | Dos molinetes, echando llamas |
 
 - **Nunca están muertas en la mano:** respiran, lo que cuelga se balancea, y el tambor, la corredera, el cerrojo o el cargador se mueven al disparar y al recargar. La gracia sale tras unos segundos de calma y se corta en cuanto haces algo.
-- Son modelos de Blender (`blender/taller`), de 900 a 2200 triángulos, menos el hacha y la espada de fuego, que conservan el suyo. Borrar uno de `assets/Armas` devuelve el dibujo de antes.
+- Son modelos de Blender (`blender/taller`), de 900 a 2700 triángulos; la espada de fuego, 4500. El hacha conserva el suyo. Borrar uno de `assets/Armas` devuelve el dibujo de antes.
+- **Las cinco de filo cortan con su elemento (R114, propuesta):** rayos, viento, agua, hielo o llamas. El tajo deja su estela y se ve también en quien lo recibe. Es solo dibujo: el daño, el alcance y el ritmo son los de antes.
 - Chispa no se vende, pero también se rehízo (propuesta): si no, el arma con la que empieza todo el mundo se quedaría con el aspecto de antes.
 
 **La espada morada (R50): hecha**
 
-- **Aspecto:** espada de una mano de acero violeta, sobria, con el filo encendido y chispas que la recorren.
+- **Aspecto (R114, propuesta):** siete pedazos de acero violeta que sujeta un rayo. Al cortar se separan, y la espada llega hasta donde llega el tajo. La guarda es una luna de porcelana.
 - **Elemento:** el rayo violeta. El cuarto golpe del combo suelta una descarga que salta a 3 bichos cercanos.
 - **Animaciones propias:** cuatro golpes seguidos (dos tajos cruzados, un giro completo y uno de arriba abajo), con su estela, su sonido y una pose en reposo.
 - **Ataque especial, Luna violeta:** un tajo en forma de media luna que sale volando 75 studs y atraviesa a todos los que encuentra. Se repite cada 5 segundos.
-- Los golpes y el rayo están hechos por código. La espada, en Blender desde R99.
+- **Cómo se ve desde R114 (propuesta):** se oscurece el cielo, cae un rayo en la espada y detrás de ti sale una luna violeta enorme. El tajo la parte por la mitad, y la rodaja que falta sale volando: abre una cicatriz en el suelo, de la que brotan rayos, y revienta.
+- Los golpes y el rayo están hechos por código. La espada, en Blender desde R99, y la luna, desde R114.
 
 **La espada de fuego (R68): hecha**
 
 - **Cómo se consigue:** está en el cofre de Forjamares, el jefe de la isla 12, para toda la tripulación. No se vende, no se presta en el lobby y quien es dueño tampoco zarpa con ella: es el premio de esa pelea. Solo la tiene antes quien la recibe de regalo (R69).
-- **Aspecto:** hoja ancha y oscura con el filo al rojo y llamas que la recorren. Es la misma que él forja delante de ti (y usa contra ti).
+- **Aspecto (R114, propuesta):** la que él forja delante de ti (y usa contra ti), a medio enfriar: placas de obsidiana sobre metal vivo, con lenguas de fuego por el lomo y un fénix por guarda.
 - **Elemento:** el fuego. Cada golpe deja ardiendo a quien toca, y el cuarto del combo revienta en llamas alrededor.
-- **Ataque especial, Fénix:** un pájaro de fuego que va y vuelve, y pega en los dos viajes. Se repite cada 7 segundos.
+- **Ataque especial, Fénix:** un pájaro de fuego que va y vuelve, y pega en los dos viajes. Se repite cada 7 segundos. Desde R114 (propuesta) se levanta detrás de ti con las alas abiertas, deja el suelo ardiendo por donde pasa y, al volver, se mete en la espada.
 - **Para qué sirve en el final:** contra Su Piojeza corta de un tajo el hilo con el que te engancha, y sus marionetas, que son de madera, sufren más del doble.
 
 **Mejoras y accesorios (por diseñar).** El código ya reserva 4 niveles por arma y 4 huecos (mira, cañón, cargador y empuñadura). Hay tres accesorios de ejemplo desactivados: mira catalejo, cañón de coral y cargador caracola. Falta decidir cuáles queremos, cuánto cuestan y dónde se consiguen.
@@ -970,7 +980,7 @@ Estos precios son para una persona. Cada tripulante que zarpa los sube un 60 % (
 - Quien compra un arma la lleva desde la primera isla, y no la pierde nunca (R93). Todas se consiguen también jugando. **Desde R98 es más ventaja que antes:** con las mejores se empieza pegando casi cuatro veces más que con Chispa, y antes era el doble (pregunta 43).
 - También vende auras y skins (más abajo). El panel tiene una pestaña para cada cosa.
 
-**A la venta desde el 2026-12-29.** Son 21 pases: 11 de armas, 4 de auras y 6 de skins ([nombres, textos y precios](pases.md)). El precio se cambia en Roblox cuando se quiera, sin publicar otra vez. Si un pase deja de venderse, la tienda dice *Coming soon*.
+**A la venta desde el 2026-12-29.** Son 25 pases: 11 de armas, 8 de auras (cuatro, desde el 2026-12-30) y 6 de skins ([nombres, textos y precios](pases.md)). El precio se cambia en Roblox cuando se quiera, sin publicar otra vez. Si un pase deja de venderse, la tienda dice *Coming soon*.
 
 Falta probar una compra de verdad, con otra cuenta: a quien creó el juego, Roblox le da por comprados todos sus pases.
 
@@ -980,13 +990,17 @@ Solo cambian el aspecto: ninguna pega más. Las más llamativas se compran; las 
 
 | Aura | Cómo es | Se consigue |
 |---|---|---|
-| **Guardia de Noche** | Un farito flota detrás del hombro y barre el suelo con sus dos haces | 399 Robux |
-| **Abrazo del Kraken** | Cuatro tentáculos salen del suelo. Si corres, te siguen por debajo; si te quedas quieto, te abrazan | 399 Robux |
-| **Tormenta de Bolsillo** | Una borrasca a la altura de las rodillas: solo llueve sobre los zapatos | 399 Robux |
-| **Marea del Tesoro** | Monedas y joyas que te rodean como una ola. Quieto, la ola rompe | 399 Robux |
-| **Flota de Papel** | Tres barquitos de periódico dan la vuelta a los pies, con su estela | Entrando 7 días |
-| **Club de Polillas** | Cinco polillas revolotean alrededor. Si te quedas quieto, una se te posa en el hombro | Entrando 14 días |
-| **La Cadena de Davy** | Una cadena a la cintura, con un ancla que se columpia al correr | Jugando 20 horas |
+| **Guardia de Noche** | Un faro entero, con su roca, flota detrás del hombro. Sus haces barren el suelo y descubren lo que ronda de noche: una ballena, un galeón y un banco de peces, hechos de luz | 399 Robux |
+| **Abrazo del Kraken** | El suelo se vuelve tinta y salen los brazos, con ventosas que brillan. Si corres, te sigue nadando por debajo; si te quedas quieto, asoma la cabeza por detrás y te abraza | 399 Robux |
+| **Tormenta de Bolsillo** | Un huracán en pequeño: nubes a la altura de las rodillas, un nubarrón encima y rayos. Solo llueve sobre los zapatos. Quieto, los relámpagos enseñan la sombra de algo enorme | 399 Robux |
+| **Marea del Tesoro** | De un cofre abierto sale un río de monedas y joyas que te rodea, rompe como una ola y vuelve dentro. Quieto, salta todo en surtidor | 399 Robux |
+| **Hondura** | Resplandor violeta ceñido al cuerpo, con agujas claras y oscuras que suben. Quieto, sube una oleada | 599 Robux |
+| **Fuego de San Telmo** | Tres llamas azules, en la cabeza y los hombros, y chispas que recorren el cuerpo. Quieto, las llamas crecen | 599 Robux |
+| **Hora Dorada** | Polvo de oro, dos hilos de luz que dan vueltas y un aro fino tras la cabeza. Quieto, sale el sol por detrás | 599 Robux |
+| **Bandera Negra** | Humo negro con el borde rojo, que al correr ondea como una bandera. Quieto, se abren dos ojos rojos sobre la cabeza | 599 Robux |
+| **Flota de Papel** | Un teatrillo a los pies: olas de papel recortado, tres barquitos y, quieto, una ballena que salta | Entrando 7 días |
+| **Club de Polillas** | Ocho polillas revolotean alrededor. Si te quedas quieto, entre todas te hacen dos alas | Entrando 14 días |
+| **La Cadena de Davy** | Un ancla vieja, clavada al lado, con su cadena enroscada hasta la cintura. Corriendo, la llevas a rastras y saca chispas | Jugando 20 horas |
 
 | Skin | Arma | Cómo es | Se consigue |
 |---|---|---|---|
@@ -1001,8 +1015,10 @@ Solo cambian el aspecto: ninguna pega más. Las más llamativas se compran; las 
 | **El Remo** | Viento | Medio remo, tres clavos y muy mala idea | Entrando 10 días |
 | **Turno de Noche** | R15 | El mismo faro, pintado para quien no se acuesta | Jugando 6 horas |
 
-- **No tapan a quien las lleva:** casi todo va de las rodillas para abajo o detrás, y lo más vistoso solo pasa si su dueño está quieto. Peleando no estorban, y se recogen si la cámara se pega a la espalda.
-- **Se prueban antes de comprar:** en la tienda, un aura se lleva puesta 20 segundos. Las enseña Mopsy, una fregona metida en su cubo (propuesta).
+- **Las cuatro últimas de pago son sutiles (R116, propuesta, pregunta 48):** solo luz, pegada al cuerpo y por detrás. Son para quien quiere lucirse sin llevar un faro a cuestas.
+- **Las demás, rehechas con R114 (propuesta, pregunta 47):** cada una es una escena, con algo en el suelo y algo grande detrás. Las de pago llevan luz propia; las que se ganan, no. Hay fotos en la [guía de estilo](estilo.md#cómo-se-hace-un-aura).
+- **No tapan a quien las lleva:** lo grande se pone al otro lado de quien mira, y lo más vistoso solo pasa si su dueño está quieto. Peleando se agachan. La propia, además, en cuanto hay un jefe despierto delante, y se recoge entera si la cámara se pega a la espalda.
+- **Se prueban antes de comprar:** en la tienda, un aura se lleva puesta 20 segundos. Las enseña Mopsy, una fregona metida en su cubo (propuesta), en dos tarimas delante de la puerta; las sutiles, dentro, a los lados de la alfombra. En los escaparates dan vueltas las skins de pago (R114, propuesta).
 - **Se ponen y se quitan en la taquilla** (*Locker*), en el lobby. Las ve todo el mundo, también durante el viaje.
 - Una skin se compra aunque no se tenga el arma: se ve en cuanto se consiga.
 
@@ -1065,7 +1081,7 @@ En el lobby, el botón *Rewards* (abajo a la izquierda y, en el móvil, en la ba
 - Tampoco se pueden probar en local las compras con Robux, ni las de armas ni la de volver (R97), ni que las victorias, las coronas (R70 y R71), los regalos (R69), las auras, las skins y las recompensas (R102) sigan ahí otro día. Se ensayó con un almacén de datos de mentira.
 - Si a alguien se le corta la conexión en pleno viaje, pierde sus monedas y sus armas compradas aunque consiga volver con su tripulación.
 - No se guarda el progreso: monedas, armas y mejoras duran lo que dura el viaje. Las armas, a propósito (R93). Sí se guardan las auras, las skins y las recompensas.
-- Personajes, bichos y jefes son modelos hechos con piezas simples y animados por código. Las armas, menos el hacha y la espada de fuego, las skins, las auras y los números del top son de Blender.
+- Personajes, bichos y jefes son modelos hechos con piezas simples y animados por código. Las armas, menos el hacha, las skins, las auras y los números del top son de Blender, y también la luna y el fénix de los poderes.
 - El viaje completo es largo: 12 islas, 4 puertos y el final. Como no se guarda el progreso, hay que hacerlo de una sentada.
 - No hay cinemáticas ni voces: solo cuatro escenas cortas en las que la cámara se mueve sola, una cuando se traga la luz y tres en el final.
 - Dificultad y precios sin equilibrar con jugadores reales. La de los jefes se midió con un robot de pruebas (sección 7). El mando físico está sin probar.
@@ -1132,9 +1148,36 @@ Lo demás es de antes de rehacerlas. Los sitios de los jefes no han cambiado, me
 | La plaza del lobby | 227 000 triángulos, 360 dibujos | 234 000 y 379, con tres auras y dos números |
 | El muelle de Volcancito | 215 000 y 338 | 226 000 y 368, con cuatro de cada |
 
-- Cada aura o número añade unos 1400 triángulos y 4 dibujos. En el móvil se ven como mucho siete auras a la vez, además de la propia, y solo de cerca.
+- Cada número añade unos 1400 triángulos y 4 dibujos. Las auras eran las de antes de R114; las de ahora, más abajo.
 - En el lobby, con cuatro personas y cuatro auras, todos nuestros scripts gastan 1,8 milésimas de segundo por cuadro en este PC. Las auras, 0,13.
 - **En un iPhone 16 simulado,** que dibuja con más calidad, el lobby llega a 756 000 triángulos y 1333 dibujos: pasa de los 600 que se buscan. No es por lo nuevo: 1138 son del suelo y el mar de terreno, como en PC.
+
+**Auras, armas de filo y poderes rehechos (R114),** el 2026-12-30, a solas en Studio:
+
+| Dónde | Móvil barato simulado | PC (ventana de 1310 × 764) |
+|---|---|---|
+| Al llegar al lobby | 214 000 triángulos, 380 dibujos | 306 000 y 671 |
+| La plaza, mirando a la tienda | 200 000 y 437 | |
+| Delante de la tienda, con las cuatro auras de pago | 211 000 y 516 | 328 000 y 819 |
+
+| Aura, vista de cerca en PC | Triángulos | Dibujos |
+|---|---|---|
+| Guardia de Noche | 2200 | 25 |
+| Abrazo del Kraken | 7900 | 27 |
+| Tormenta de Bolsillo | 7400 | 67 |
+| Marea del Tesoro | 12 300 | 19 |
+| Flota de Papel | 2700 | 5 |
+| Club de Polillas | 1700 | 2 |
+| La Cadena de Davy | 2800 | 3 |
+| Hondura | menos de 600 | 7 |
+| Fuego de San Telmo | menos de 600 | 12 |
+| Hora Dorada | menos de 600 | 20 |
+| Bandera Negra | menos de 600 | 7 |
+
+- En el móvil se ven como mucho seis auras a la vez, además de la propia (en PC, doce), y sus luces y partículas, solo de cerca.
+- Cinco auras a la vez gastan 0,66 milésimas de segundo por cuadro en este PC.
+- Las cuatro sutiles (R116) se midieron aparte. Sus muestras añaden 88 dibujos dentro de la tienda (de 587 a 675, en PC), que sigue por debajo de lo que cuesta verla desde fuera.
+- Falta verlo en un teléfono de verdad y con varias personas usando sus poderes a la vez.
 
 Como referencia, lo que se busca es no pasar de unos 800 000 triángulos y 600 dibujos por cuadro. En el móvil barato se cumple con margen. En PC se pasan los dibujos: casi todos son del mar y el suelo de terreno (916 de los 958 del muelle del lobby). En medio de Cangrejal, con sus 20 bichos, nuestros scripts gastaban 1,4 milésimas de segundo por cuadro en este PC, antes de los Cachivaches. Los bichos nuevos llevan de 17 a 45 piezas, y a más de 110 studs se dibujan sin sus detalles menudos.
 
@@ -1331,6 +1374,20 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 | 2026-12-29 | El Cofre Gallina | Propuesta al programar: una sorpresa que no sale siempre, para que dos viajes no sean iguales |
 | 2026-12-29 | El juego apunta hasta dónde llega cada quien y dónde lo deja (R111) | Propuesta al programar, con vía libre de quien dirige: sin datos, saber si lo de R110 retiene a la gente es adivinar |
 | 2026-12-29 | Las partidas de la cuenta que creó el juego no se apuntan | Propuesta al programar: ahí todo sale gratis, y falsearían los números |
+| 2026-12-29 | Menos curaciones de los enemigos (R112). Las de las casas, los cofres y el botiquín del final siguen igual | Pedido por quien dirige: un 26 % menos |
+| 2026-12-29 | El impulso de las de filo sigue a la palanca, no a la mirada (R113) | Quien dirige pidió arreglar los tirones; cómo, propuesta al programar |
+| 2026-12-30 | Auras y armas cuerpo a cuerpo mucho más llamativas, sobre todo la Espada morada y su poder (R114) | Pedido por quien dirige: lo que gana el juego depende de que den prestigio |
+| 2026-12-30 | Cada aura es una escena, con algo grande detrás de quien la lleva y un momento para cuando se queda quieto | Propuesta al programar (pregunta 47): que se note de lejos sin tapar a nadie |
+| 2026-12-30 | Las auras de pago llevan luz propia y las que se ganan, no | Propuesta al programar: que se vea cuál es cuál |
+| 2026-12-30 | La luna, el fénix y los tajos son solo dibujo: no cambian ni el daño ni el alcance. Los dos poderes salen 0,06 segundos después que antes, para que se les vea asomar | Propuesta al programar: se pidió diseño, y el daño ya estaba medido |
+| 2026-12-30 | Las auras de pago salen a dos tarimas delante de la tienda, y sus escaparates enseñan las skins | Propuesta al programar: ahora son grandes, y dentro no cabían |
+| 2026-12-30 | El barco no se puede llevar hasta vencer a las nasas de la fiesta, y se avisa mejor de que hay que hacerlo (R115) | Pedido por quien dirige: mucha gente se iba directa al barco sin verlas |
+| 2026-12-30 | Tampoco se puede llevar antes de tocar la campana ni durante la escena del Tragamares | Propuesta al programar: quien ya llevara el timón al levantarse las nasas se saltaría el bloqueo |
+| 2026-12-30 | Cuatro auras de pago más, sutiles, a partir de una foto (R116) | Pedido por quien dirige: que no ocupen mucho, pero se vean bien y den prestigio |
+| 2026-12-30 | Las cuatro son solo luz y cada una se mueve a su manera. | Propuesta al programar (pregunta 48): cuatro colores de la misma sabrían a poco |
+| 2026-12-30 | Las auras sutiles cuestan 599 Robux; las grandes siguen a 399 | Decidido por quien dirige al crear sus pases |
+| 2026-12-30 | Muelle del lobby más visible y abierto, farolas fuera de la hoguera y ventanas sin parpadeo (R117) | Pedido por quien dirige: se sentía estrecho y no se veía bien |
+| 2026-12-30 | El muelle pierde el techo y ocho de sus doce postes. Quedan cuatro farolas: dos en la llegada y dos en el muelle | Propuesta al programar: en medio de la plaza, cualquiera tapaba el muelle o el Top 10 |
 
 ---
 
@@ -1376,9 +1433,11 @@ Cómo se consigue: cada jugador solo tiene cargado lo que hay a 1024 studs (meno
 38. ¿El juego estará también en español para quien lo tenga en ese idioma? *Hoy: solo en inglés. Roblox puede traducirlo solo (README, "Al publicar el juego"), aunque los chistes y los nombres saldrán peor que si los escribimos: los originales están en la guía de estilo y en el código de antes de R86.*
 39. ¿Te convence la idea de cada isla (la tabla de la sección 3) y sus letreros? *Son bromas en inglés que nadie ha revisado. Por ejemplo: "NET OR WEB? LICK IT." (isla 4), "SOCKS IN: 40. SOCKS OUT: 39." (isla 9) o "FREE SHIP INCLUDED" (isla 12, en un ancla más grande que su barco).*
 40. Las vidas: ¿te convencen los detalles de R106? *Hoy: si están fuera todos hay 30 segundos para pagar y, si nadie lo hace, al lobby; no se gastan en la fiesta ni después de vencer a Su Piojeza, y ahí se levanta gratis quien estuviera fuera. Si la gente abandona pronto, lo más sencillo es subir `Lives`, en `ReviveConfig`.*
-41. ¿Te gustan las auras y las skins, sus nombres y sus precios? ¿Y Mopsy, la fregona que las enseña en la tienda? *Los precios ya están puestos en Roblox: 399 Robux un aura y 199 una skin.*
+41. ¿Te gustan las auras y las skins, sus nombres y sus precios? ¿Y Mopsy, la fregona que las enseña en la tienda? *Los precios ya están puestos en Roblox: 399 Robux un aura grande, 599 una sutil y 199 una skin.*
 42. Las recompensas: ¿te convence lo que toca cada día y lo que hay que jugar? ¿Faltar un día debería hacer empezar de nuevo? *Hoy: no se pierde nada. Se cambian en `RewardConfig.luau`.*
 43. Con R98, quien compra un arma de Robux empieza pegando hasta casi cuatro veces más que quien va con Chispa, y a menudo juegan juntos. ¿Lo quieres así? *Hoy: sí. Si es demasiado, las armas pagadas podrían empezar más flojas y crecer en cada puerto.*
 44. ¿Te gustan los jefes de las islas 1 a 5, sus nombres y lo demás de R110? *Hoy: el Capitán Tenazas (Cap'n Crabtree), el Profe Globo (Coach Puffer), Don Espumoso (Sir Sudsworth), Madame Bobina (Madame Bobbin) y Dama Campanela (Dame Jellybell); los carteles, los tablones y el Cofre Gallina (Chicken Chest). Se inventaron porque diste libertad para hacerlo. Cambiar un nombre es cambiar una línea. Hay una foto de los cinco en la [guía de estilo](estilo.md#los-jefes).*
 45. El castigo por pelear desde el borde: ¿está bien así? *Hoy: desde fuera no se hace daño y, a los 7 segundos, unos hilos te meten dentro. No quita vida. Si te parece blando, lo más sencillo es que al caer se pierda algo de vida; si te parece duro, subir `Patience`, en `MonsterConfig.Ring`.*
 46. Para abrir los cofres de las islas 1, 2, 4 y 5 ahora hay que vencer a su jefe; antes estaban al alcance de cualquiera. ¿Lo quieres así? *Hoy: sí. Los barriles y las casas siguen libres, así que se puede avanzar sin pelear con ninguno.*
+47. ¿Te gustan las auras, las armas de filo y los poderes rehechos con R114? *Son ideas nuestras: la ballena, el galeón y los peces de luz que descubre el faro; el kraken, que ahora tiene cabeza; la sombra del Tragamares dentro de la tormenta; la Espada morada partida en siete, con una luna por guarda; la luna enorme de su poder; y, en la tienda, las auras fuera, en tarimas, y las skins en los escaparates. Quitar una no afecta a las demás.*
+48. ¿Te gustan las cuatro auras sutiles de R116 y sus nombres? *Hoy: Hondura (Deep End), Fuego de San Telmo (St. Elmo's Fire), Hora Dorada (Golden Hour) y Bandera Negra (Black Flag). El precio lo pusiste tú: 599 Robux.*

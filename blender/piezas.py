@@ -83,7 +83,8 @@ def hiedra(name, w, h, seed, cuelga=6, masa=70, tiras=8):
 # Arquitectura ----------------------------------------------------------------------------------------
 def ventana(m, M, w, h, luz=True, cols=2, filas=2, repisa=True, vidrio='amber'):
     """Ventana encendida con dintel y repisa de pizarra. M = centro, en la cara de la pared, mirando a -Z."""
-    m.box(M @ T(0, 0, .15), (w, h, .3), 'Neon' if luz else 'Glass', vidrio if luz else '8FB0C4', 0)
+    # El cristal asoma un poco de la pared: a ras de ella, los dos parpadean al moverse
+    m.box(M @ T(0, 0, .05), (w, h, .3), 'Neon' if luz else 'Glass', vidrio if luz else '8FB0C4', 0)
     for s in (-1, 1): m.box(M @ T(s * (w / 2 + .3), 0, -.2), (.7, h + .3, .9), 'Wood', 'dark', .06)
     for i in range(1, cols): m.box(M @ T((i / cols - .5) * w, 0, -.12), (.26, h, .4), 'Wood', 'wood', 0)
     for i in range(1, filas): m.box(M @ T(0, (i / filas - .5) * h, -.12), (w, .26, .36), 'Wood', 'wood', 0)

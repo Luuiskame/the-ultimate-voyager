@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Fx = require(script.Parent.Fx)
+local Glow = require(script.Parent.Glow)
 local Make = require(script.Parent.Make)
 local Rigs = require(script.Parent.Rigs)
 
@@ -100,7 +101,9 @@ local function trail(parent: BasePart, top: Vector3, bottom: Vector3, color: Col
 	item.Attachment0 = Make.attachment(parent, CFrame.new(top), "Estela0")
 	item.Attachment1 = Make.attachment(parent, CFrame.new(bottom), "Estela1")
 	item.Color = ColorSequence.new(color)
-	item.Transparency = NumberSequence.new(0.45, 1)
+	item.Transparency = NumberSequence.new(0.2, 1)
+	-- Con un resplandor por textura es una estela; sin ella, un polígono que en las carreras largas llega hasta la cámara
+	item.Texture, item.TextureMode = Glow.Soft, Enum.TextureMode.Stretch
 	item.Lifetime = life
 	item.LightEmission = 0.5
 	item.LightInfluence = 0

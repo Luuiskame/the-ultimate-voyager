@@ -1,6 +1,6 @@
 {
- "total": 95963,
- "piezas": 375,
+ "total": 88739,
+ "piezas": 352,
  "modulos": [
   {
    "nombre": "Salon",
@@ -16,9 +16,9 @@
   },
   {
    "nombre": "Muelle",
-   "tris": 8128,
+   "tris": 3708,
    "veces": 1,
-   "mallas": 13
+   "mallas": 8
   },
   {
    "nombre": "RocaA",
@@ -37,18 +37,6 @@
    "tris": 3052,
    "veces": 1,
    "mallas": 1
-  },
-  {
-   "nombre": "Guirnaldas",
-   "tris": 2960,
-   "veces": 1,
-   "mallas": 2
-  },
-  {
-   "nombre": "Farola",
-   "tris": 348,
-   "veces": 8,
-   "mallas": 3
   },
   {
    "nombre": "RocaB",
@@ -73,6 +61,12 @@
    "tris": 532,
    "veces": 4,
    "mallas": 4
+  },
+  {
+   "nombre": "Guirnaldas",
+   "tris": 2048,
+   "veces": 1,
+   "mallas": 2
   },
   {
    "nombre": "Seco2",
@@ -109,6 +103,12 @@
    "tris": 1432,
    "veces": 1,
    "mallas": 4
+  },
+  {
+   "nombre": "Farola",
+   "tris": 348,
+   "veces": 4,
+   "mallas": 3
   },
   {
    "nombre": "Hoguera",
@@ -261,25 +261,19 @@
    "mallas": 1
   },
   {
-   "nombre": "HiedraM1",
-   "tris": 298,
-   "veces": 1,
-   "mallas": 3
-  },
-  {
    "nombre": "hacha",
    "tris": 292,
    "veces": 1,
    "mallas": 6
   },
   {
-   "nombre": "HiedraM0",
-   "tris": 290,
+   "nombre": "HiedraS3",
+   "tris": 264,
    "veces": 1,
    "mallas": 3
   },
   {
-   "nombre": "HiedraS3",
+   "nombre": "CartelMuelle",
    "tris": 264,
    "veces": 1,
    "mallas": 3
@@ -343,12 +337,6 @@
    "tris": 176,
    "veces": 1,
    "mallas": 1
-  },
-  {
-   "nombre": "CartelMuelle",
-   "tris": 176,
-   "veces": 1,
-   "mallas": 3
   },
   {
    "nombre": "tituloTOP 50",

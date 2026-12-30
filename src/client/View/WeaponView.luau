@@ -17,11 +17,15 @@ local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Fx = require(script.Parent.Fx)
+local Glow = require(script.Parent.Glow)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Make = require(script.Parent.Make)
 local MonsterView = require(script.Parent.MonsterView)
+local Moon = require(script.Parent.Moon)
+local Phoenix = require(script.Parent.Phoenix)
 local Projectiles = require(script.Parent.Projectiles)
 local Rigs = require(script.Parent.Rigs)
+local Slash = require(script.Parent.Slash)
 local WeaponModels = require(script.Parent.WeaponModels)
 local WeaponMotion = require(script.Parent.WeaponMotion)
 
@@ -52,8 +56,13 @@ type Held = {
 	Weapon: WeaponModels.Weapon,
 	Motion: WeaponMotion.Motion,
 	Lamps: { Color3 }, -- el color de cada pieza "Brillo", tal como viene
+	Halo: Beam?, -- el resplandor que envuelve la hoja
+	Spine: { Beam }, -- el rayo que sujeta los pedazos de la espada morada cuando se abre
+	Open: number, -- cuánto está abierta (de 0 a 1)
+	Edge: Vector3, -- dónde acaba la hoja cuando no lo está
+	ArcAt: number, -- cuándo le salta la siguiente chispa
+	Tilt: number, -- el ladeo del último tajo
 	Grip: Motor6D, -- de la mano al arma
-	Trail: Trail?,
 	RightTarget: Attachment,
 	LeftTarget: Attachment,
 	RightIK: IKControl?,
@@ -69,7 +78,7 @@ type Held = {
 	Reloading: boolean,
 	Hidden: boolean, -- ¿falta el arpón?
 	Rope: { Beam: Beam, Hook: Part, End: Attachment }?,
-	Slash: { Until: number, Hit: { [number]: boolean }, Seq: number, Stats: Stats }?,
+	Slash: { From: Vector3, Until: number, Hit: { [number]: boolean }, Seq: number, Stats: Stats }?,
 	Whirl: number, -- radianes girados en el trompo del hacha (0 = quieto)
 	Aura: ParticleEmitter?, -- lo que desprende la hoja (ver AURAS)
 }
@@ -95,10 +104,16 @@ local LONG_GUN: HoldDef = {
 	Relaxed = { At = Vector3.new(-0.05, -0.62, -0.4), Turn = A(0.42, 0.85, 0), Weight = 1 },
 }
 
--- Las espadas largas. En guardia baja, la hoja va por delante y a un lado, para que se vea también desde la espalda.
+-- La hoja hacia un lado y de plano a quien mira desde la espalda, que es como se ve jugando. `way`: hacia dónde apunta.
+local function broad(way: Vector3): CFrame
+	return CFrame.lookAlong(Vector3.zero, way, Vector3.new(-way.Y, way.X, 0))
+end
+
+-- Las espadas largas, en guardia baja: la hoja sale por la derecha, a la altura de la cintura. Se ve entera, con su guarda, y
+-- queda por debajo de la mira.
 local LONG_BLADE: HoldDef = {
-	Ready = { At = Vector3.new(0.14, -0.34, -0.58), Turn = A(0.75, -0.3, 0.25), Weight = 1 },
-	Relaxed = { At = Vector3.new(0.34, -0.84, -0.2), Turn = A(-0.24, -0.62, 0) * A(0, 0, -0.5), Weight = 1 },
+	Ready = { At = Vector3.new(0.42, -0.6, -0.3), Turn = broad(Vector3.new(0.86, 0.04, -0.5)), Weight = 1 },
+	Relaxed = { At = Vector3.new(0.4, -0.84, -0.05), Turn = broad(Vector3.new(0.84, -0.34, 0.2)), Weight = 1 },
 }
 
 local Holds: { [string]: HoldDef } = {
@@ -128,15 +143,16 @@ local Holds: { [string]: HoldDef } = {
 		Relaxed = { At = Vector3.new(-0.05, -0.62, -0.32), Turn = A(0.4, 0.85, 0), Weight = 1 },
 	},
 	sable = {
-		Ready = { At = Vector3.new(0.1, -0.3, -0.62), Turn = A(0.95, 0.35, 0), Weight = 1 },
-		Relaxed = { At = Vector3.new(0.28, -0.86, 0.18), Turn = A(-0.2, 2.75, 0), Weight = 1 },
+		-- En guardia, la hoja arriba y hacia fuera; en calma, colgando hacia atrás: es la única espada que se lleva así
+		Ready = { At = Vector3.new(0.5, -0.42, -0.36), Turn = broad(Vector3.new(0.8, 0.42, -0.42)), Weight = 1 },
+		Relaxed = { At = Vector3.new(0.42, -0.86, 0.12), Turn = broad(Vector3.new(0.8, -0.24, 0.55)), Weight = 1 },
 	},
 	ancla = {
 		Ready = { At = Vector3.new(0.05, -0.25, -0.55), Turn = A(1, 0.25, 0), Weight = 1 },
 		Relaxed = { At = Vector3.new(0.05, 0.02, -0.42), Turn = A(0.55, math.pi - 0.25, 0), Weight = 1 },
 	},
 	hacha = {
-		Ready = { At = Vector3.new(0.12, -0.3, -0.6), Turn = A(0.9, 0.3, 0), Weight = 1 },
+		Ready = { At = Vector3.new(0.46, -0.5, -0.4), Turn = broad(Vector3.new(0.72, 0.5, -0.48)), Weight = 1 },
 		-- En reposo va erguida y de plano: que se vea entera también desde la espalda.
 		Relaxed = {
 			At = Vector3.new(0.34, -0.9, -0.16),
@@ -146,31 +162,23 @@ local Holds: { [string]: HoldDef } = {
 	},
 }
 
-local VIOLET, LILAC = rgb(104, 40, 214), rgb(190, 140, 255)
-local FLAME, EMBER = rgb(214, 74, 8), rgb(255, 150, 60)
+local LILAC, FLAME = rgb(190, 140, 255), rgb(214, 74, 8)
 -- Entre qué dos colores late el grabado de cada arma, y a qué ritmo.
 local GLOWS: { [string]: { Color3 } } = {
 	hacha = { rgb(44, 140, 226), rgb(120, 214, 255) },
 	espada = { rgb(78, 18, 168), rgb(150, 70, 250) },
 	espadafuego = { rgb(150, 34, 2), rgb(236, 112, 14) },
+	sable = { rgb(10, 98, 104), rgb(64, 204, 196) },
+	ancla = { rgb(12, 84, 116), rgb(56, 178, 204) },
 }
-local BEATS: { [string]: number } = { espada = 3.4, espadafuego = 5.2 }
--- Lo que desprende la hoja: qué partículas y cuántas por segundo, en calma y al atacar.
-local AURAS: { [string]: { Kind: string, Color: Color3?, Calm: number, Lively: number } } = {
-	espada = { Kind = "Spark", Color = LILAC, Calm = 4, Lively = 26 },
-	espadafuego = { Kind = "Flame", Calm = 34, Lively = 90 },
+local BEATS: { [string]: number } = { espada = 3.4, espadafuego = 5.2, sable = 2.4 }
+-- Lo que desprende la hoja: qué partículas y cuántas por segundo, en calma y al atacar. `Power`: el modelo que saca su poder.
+type Breath = { Kind: string, Color: Color3?, Calm: number, Lively: number, Light: Color3, Power: string }
+local AURAS: { [string]: Breath } = {
+	espada = { Kind = "Spark", Color = LILAC, Calm = 5, Lively = 26, Light = rgb(140, 70, 255), Power = "luna" },
+	espadafuego = { Kind = "Flame", Calm = 26, Lively = 90, Light = rgb(255, 126, 44), Power = "fenix" },
 }
 local WHIRL_SPEED = 15 -- radianes por segundo
-local WATER = rgb(96, 196, 255)
--- Color del tajo y de la estela de cada arma cuerpo a cuerpo.
-local EDGES: { [string]: Color3 } = {
-	sable = rgb(170, 255, 246),
-	ancla = rgb(255, 224, 140),
-	hacha = rgb(150, 218, 255),
-	espada = VIOLET,
-	espadafuego = FLAME,
-}
-
 local function easeOut(t: number): number
 	return 1 - (1 - t) ^ 3
 end
@@ -182,7 +190,17 @@ end
 -- Devuelve posición de la mano (en brazos, desde el centro del pecho) y rotación del arma.
 local function swingPose(kind: string, t: number): (Vector3, CFrame)
 	local k = easeOut(math.clamp(t, 0, 1))
-	if kind == "cruz" or kind == "reves" or kind == "luna" then
+	if kind == "llamada" then
+		-- Levanta la espada al cielo, la deja ahí un suspiro y corta en diagonal.
+		local up, cut = easeOut(math.clamp(t / 0.16, 0, 1)), easeOut(math.clamp((t - 0.3) / 0.32, 0, 1))
+		local yaw, pitch = math.rad(26 - 148 * cut), math.rad(20 + 58 * up - 116 * cut)
+		return direction(yaw, pitch) * 0.96 + UP * 0.05,
+			CFrame.lookAlong(Vector3.zero, direction(yaw - 0.3 * cut, math.min(pitch * 1.1, 1.45))) * A(
+				0,
+				0,
+				math.rad(20 + 42 * cut)
+			)
+	elseif kind == "cruz" or kind == "reves" or kind == "luna" then
 		-- Tajos en diagonal: de arriba a la derecha hacia abajo a la izquierda, y su vuelta. "luna" es el mismo
 		-- gesto más amplio.
 		local wide = if kind == "luna" then 1.25 else 1
@@ -227,7 +245,7 @@ local function clearHeld(rig: Rig)
 	end
 	rig.Data.Held = nil
 	rig.Data.Spin = 0
-	h.Weapon.Model:Destroy() -- con él se va también el aura
+	h.Weapon.Model:Destroy() -- con él se van también sus luces
 	h.RightTarget:Destroy()
 	h.LeftTarget:Destroy()
 	if h.RightIK then
@@ -279,26 +297,38 @@ local function equip(rig: Rig, slot: number, previous: Held?)
 	local grip = Make.joint(hand, weapon.Handle, GRIP)
 	weapon.Model.Parent = Make.Folder
 
-	local trail: Trail? = nil
-	if weapon.Edge0 and weapon.Edge1 then
-		local created = Instance.new("Trail")
-		created.Attachment0, created.Attachment1 = weapon.Edge0, weapon.Edge1
-		created.Color = ColorSequence.new(EDGES[id] or rgb(255, 255, 255))
-		created.Transparency = NumberSequence.new(0.25, 1)
-		created.Lifetime = 0.14
-		created.LightEmission = 0.7
-		created.LightInfluence = 0
-		created.Enabled = false
-		created.Parent = weapon.Handle
-		trail = created
+	-- Las armas cuerpo a cuerpo brillan: un resplandor a lo largo de la hoja. Las skins, no, que tienen su propia pinta.
+	local halo: Beam?, spine: { Beam } = nil, {}
+	local edge = if weapon.Edge1 then weapon.Edge1.Position else Vector3.zero
+	if weapon.Edge0 and not skin then
+		local from, color = weapon.Edge0.Position, Slash.Styles[id].Halo
+		local along = (edge - from).Unit
+		halo = Glow.streak(weapon.Handle, from - along * 1.4, edge + along * 1.5, 2.9, color, 0.45)
+		if id == "espada" then
+			for level, look in { { 1.1, color }, { 0.34, rgb(255, 236, 255) } } do
+				local bolt = Glow.streak(weapon.Handle, from, edge, look[1] :: number, look[2] :: Color3)
+				bolt.ZOffset = 0.1 * level
+				Glow.lit(bolt, 0)
+				spine[level] = bolt
+			end
+		end
 	end
 	local aura: ParticleEmitter? = nil
 	local gives = AURAS[id]
 	if gives then
-		-- Si el modelo trae una pieza "Llama", sale de toda ella; si no, de la mitad de la hoja.
-		local spot = weapon.Model:FindFirstChild("Llama")
-			or Make.attachment(weapon.Handle, CFrame.new(0, 0, -3.6), "Aura")
-		aura = Fx.stream(gives.Kind, spot, gives.Calm, gives.Color)
+		-- Sale de toda la hoja, no de un punto
+		local from = if weapon.Edge0 then weapon.Edge0.Position else Vector3.zero
+		local size, rest = Vector3.new(0.3, 0.8, (edge - from).Magnitude), CFrame.new((from + edge) / 2)
+		local along = Make.part(weapon.Model, size, weapon.Handle.CFrame * rest, gives.Light, { Transparency = 1 })
+		along.Anchored = false -- antes de pegarla: anclada frenaría en seco a quien cambia de arma corriendo
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1, weld.C0 = weapon.Handle, along, rest
+		weld.Parent = along
+		aura = Fx.stream(gives.Kind, along, gives.Calm, gives.Color)
+		Make.light(along, gives.Light, 12, 1.1)
+		if rig.IsLocal then
+			Fx.warm("Golpes", gives.Power)
+		end
 	end
 	local right = Make.attachment(rig.Root, CFrame.new(rig.RightShoulder), "ObjetivoDerecho")
 	local left = Make.attachment(rig.Root, CFrame.new(rig.LeftShoulder), "ObjetivoIzquierdo")
@@ -310,8 +340,13 @@ local function equip(rig: Rig, slot: number, previous: Held?)
 		Weapon = weapon,
 		Motion = WeaponMotion.new(id, skin, weapon, now),
 		Lamps = lamps,
+		Halo = halo,
+		Spine = spine,
+		Open = 0,
+		Edge = edge,
+		ArcAt = now + 1,
+		Tilt = 0,
 		Grip = grip,
-		Trail = trail,
 		RightTarget = right,
 		LeftTarget = left,
 		RightIK = reach(rig, "RightHand", "RightUpperArm", right),
@@ -577,8 +612,13 @@ local function meleeHits(
 		table.insert(list, { view.Id, 1, false })
 		local away = flat(view.Center - rig.Root.Position)
 		MonsterView.react(view, if away.Magnitude > 0.1 then away.Unit else flat(look), force)
-		Fx.emit("Spark", view.Center:Lerp(rig.Root.Position, 0.25), 9)
-		Fx.emit("Star", view.Center, 3, rgb(255, 255, 255))
+		local h = held(rig)
+		if h and Slash.Styles[h.Id] then
+			Slash.hit(h.Id, view.Center:Lerp(rig.Root.Position, 0.15), h.Tilt, force >= 40)
+		else
+			Fx.emit("Spark", view.Center:Lerp(rig.Root.Position, 0.25), 9)
+			Fx.emit("Star", view.Center, 3, rgb(255, 255, 255))
+		end
 	end
 	if #list > 0 then
 		Net.event("WeaponHit"):FireServer(seq, list)
@@ -591,6 +631,11 @@ local function meleeHits(
 	end
 end
 
+-- Hasta dónde llega el dibujo del tajo, respecto a su alcance de verdad.
+local REACH: { [string]: number } = { espada = 0.95, sable = 0.86, hacha = 0.84, ancla = 0.86, espadafuego = 0.88 }
+-- Cuánto se levanta por delante el trazo de cada tajo (ver Slash.Cut).
+local SWEEP_LEAN: { [string]: number } =
+	{ derecha = -0.52, izquierda = 0.52, arriba = -0.7, cruz = -0.62, reves = 0.62 }
 -- Inclinación del trazo de cada tajo.
 local SWEEP_TILT: { [string]: number } = {
 	derecha = 0.28 - math.pi,
@@ -619,31 +664,55 @@ local function swing(rig: Rig, h: Held, stats: Stats, seq: number, step: number)
 			Fx.emit("Fire", h.Weapon.Edge1.WorldPosition, if last then 9 else 4, nil, if last then 1.5 else 1)
 		end
 	end
-	local color = EDGES[h.Id] or rgb(255, 255, 255)
 	local root = rig.Root
 	local look = lookOf(rig)
 	local pitch = math.asin(math.clamp(look.Y, -0.7, 0.7))
+	local lift = if combo.Swing == "giro" then -0.9 else 0.6
 	local function frame(): CFrame
 		local facing = flat(lookOf(rig))
 		facing = if facing.Magnitude > 0.05 then facing.Unit else flat(root.CFrame.LookVector)
-		return CFrame.lookAlong(root.Position + UP * 0.6, facing) * A(pitch * 0.8, 0, 0)
+		return CFrame.lookAlong(root.Position + UP * lift, facing) * A(pitch * 0.8, 0, 0)
 	end
 	-- El trazo sale de donde empieza el gesto y sigue al filo.
-	local radius = combo.Reach * 0.78
-	local arc, lasts, tilt = combo.Arc + 20, 0.2, SWEEP_TILT[combo.Swing] or 0
+	local radius = combo.Reach * REACH[h.Id]
+	local arc, lasts, tilt = combo.Arc + 24, 0.3, SWEEP_TILT[combo.Swing] or 0
+	local lean = SWEEP_LEAN[combo.Swing] or 0
 	if combo.Swing == "giro" then
-		arc, lasts, tilt = 350, 0.36, 0.06
+		arc, lasts, tilt = 290, 0.42, 0.06
+		radius *= 0.8 -- y a la altura de la cintura: más arriba o más ancho pasaría por delante de la cámara
 	elseif combo.Swing == "arriba" then
-		arc, lasts = 150, 0.24
+		arc, lasts = 160, 0.36
 	end
-	Fx.slash(frame, radius, arc, color, lasts, tilt)
-	if h.Id == "espadafuego" then
-		Fx.slash(frame, radius * 0.8, arc, EMBER, lasts * 1.2, tilt, true) -- el corazón de la llama
+	h.Tilt = tilt
+	Slash.cut(h.Id, {
+		Frame = frame,
+		Radius = radius,
+		Arc = arc,
+		Tilt = tilt,
+		Lean = lean,
+		Time = lasts,
+		Power = if last then 1.25 else 1,
+	})
+	if last then
+		-- El que cierra el combo deja eco: otro trazo más fino, un poco después y un poco más allá
+		Slash.cut(h.Id, {
+			Frame = frame,
+			Radius = radius * 1.1,
+			Arc = arc,
+			Tilt = tilt + 0.3,
+			Lean = lean,
+			Time = lasts,
+			Power = 0.55,
+			Delay = 0.07,
+		})
 	end
 	if not rig.IsLocal then
 		return
 	end
 	CameraController.kick(if heavy then -1.6 else -0.6)
+	if last then
+		CameraController.punch(5)
+	end
 	-- El golpe conecta a mitad del movimiento.
 	task.delay(if heavy then 0.11 else 0.045, function()
 		if root.Parent then
@@ -768,16 +837,16 @@ attack[Kind.Alt] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: 
 			end)
 		end
 	elseif alt.Kind == "Wave" then
-		-- Luna violeta: un tajo amplio que se desprende de la hoja.
+		-- Luna violeta (View/Moon): la llama, la parte y lo que falta sale volando.
 		local root = rig.Root
-		h.Swing = { Kind = "luna", At = os.clock(), Time = 0.42 }
-		Audio.play("TajoRelampago", root.Position, 1, 0.82)
-		Audio.play("Chispazo", root.Position, 0.7, 0.9)
-		Fx.emit("Star", root.Position, 8, LILAC)
-		if rig.IsLocal then
-			CameraController.punch(9)
-		end
-		task.delay(0.1, function()
+		h.Swing = { Kind = "llamada", At = os.clock(), Time = 0.56 }
+		h.Tilt = Moon.TILT
+		local cut = Moon.rise(root, function()
+			local edge = h.Weapon.Edge1
+			return if edge and edge.Parent then edge.WorldPosition else nil
+		end, rig.IsLocal)
+		task.delay(Moon.WAIT, function()
+			cut()
 			if not root.Parent then
 				return
 			end
@@ -787,45 +856,44 @@ attack[Kind.Alt] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: 
 			heading = if heading.Magnitude > 0.05 then heading.Unit else flat(root.CFrame.LookVector).Unit
 			heading = (heading + UP * math.clamp(look.Y, -0.3, 0.7)).Unit
 			local struck: { [number]: boolean } = {}
-			Fx.ring(root.Position - UP * 2, 2, 12, LILAC, 0.3, 1.4)
-			Projectiles.moon(
-				root.Position + UP * 0.4 + heading * 2,
-				heading,
-				alt.Speed,
-				alt.Range,
-				alt.Radius,
-				carriedVelocity(rig),
-				0.5,
-				if rig.IsLocal
-					then function(views)
+			Audio.play("TajoRelampago", root.Position, 1, 0.82)
+			Fx.ring(root.Position - UP * 2.4, 2, 10, LILAC, 0.35, 1)
+			Moon.fly({
+				From = root.Position + UP * 0.4 + heading * 2,
+				Heading = heading,
+				Speed = alt.Speed,
+				Range = alt.Range,
+				Radius = alt.Radius,
+				Carry = carriedVelocity(rig),
+				Own = rig.IsLocal,
+				Touch = if rig.IsLocal
+					then function(views: { MonsterView.View })
 						if #views > 0 then
 							meleeHits(rig, seq, views, heading, alt.Knockback, struck)
 						end
 					end
-					else nil
-			)
+					else nil,
+			})
 			if rig.IsLocal then
-				CameraController.shake(0.35)
+				CameraController.shake(0.5)
+				CameraController.punch(13)
 			end
 		end)
 	elseif alt.Kind == "Phoenix" then
-		-- Fénix: sale de la hoja hacia donde miras, da la vuelta y vuelve a tu mano.
+		-- Fénix (View/Phoenix): se levanta detrás, sale hacia donde miras, da la vuelta y vuelve a tu mano.
 		local root = rig.Root
-		h.Swing = { Kind = "luna", At = os.clock(), Time = 0.42 }
-		Audio.play("LlamaGrande", root.Position, 1, 1.15)
-		Audio.play("Tajo", root.Position, 1, 0.7)
-		Fx.emit("Fire", root.Position, 10, nil, 1.5)
-		if rig.IsLocal then
-			CameraController.punch(9)
-		end
-		task.delay(0.1, function()
+		h.Swing = { Kind = "llamada", At = os.clock(), Time = 0.56 }
+		h.Tilt = Moon.TILT
+		local launch = Phoenix.rise(root, rig.IsLocal)
+		task.delay(Phoenix.WAIT, function()
 			if not root.Parent then
 				return
 			end
 			local heading = lookOf(rig)
 			local going: { [number]: boolean }, coming: { [number]: boolean } = {}, {}
-			Fx.ring(root.Position - UP * 2, 2, 12, FLAME, 0.3, 1.4)
-			Projectiles.phoenix({
+			Audio.play("Tajo", root.Position, 1, 0.7)
+			Fx.ring(root.Position - UP * 2.4, 2, 12, FLAME, 0.35, 1.2)
+			launch({
 				From = root.Position + UP * 0.6 + heading * 3,
 				Heading = heading,
 				Speed = alt.Speed,
@@ -842,7 +910,8 @@ attack[Kind.Alt] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: 
 					else nil,
 			})
 			if rig.IsLocal then
-				CameraController.shake(0.35)
+				CameraController.shake(0.4)
+				CameraController.punch(12)
 			end
 		end)
 	elseif alt.Kind == "Blast" then
@@ -885,23 +954,64 @@ attack[Kind.Alt] = function(rig: Rig, h: Held, stats: Stats, seq: number, step: 
 		end
 	elseif alt.Kind == "DashSlash" then
 		h.Swing = { Kind = "estocada", At = os.clock(), Time = alt.Range / alt.Speed + 0.12 }
-		h.Slash = { Until = os.clock() + alt.Range / alt.Speed + 0.05, Hit = {}, Seq = seq, Stats = stats }
-		Audio.play("TajoRelampago", rig.Root.Position)
-		Fx.emit("Star", rig.Root.Position, 10, rgb(150, 255, 245))
+		local root, lasts = rig.Root, alt.Range / alt.Speed
+		h.Slash = { From = root.Position, Until = os.clock() + lasts + 0.05, Hit = {}, Seq = seq, Stats = stats }
+		h.Tilt = 0.4
+		Audio.play("TajoRelampago", root.Position)
+		-- Rompe el aire: un aro donde arranca y dos rachas que se enroscan mientras dura
+		local way = flat(lookOf(rig))
+		way = if way.Magnitude > 0.05 then way.Unit else root.CFrame.LookVector
+		local across = CFrame.lookAlong(Vector3.zero, way) * A(math.pi / 2, 0, 0)
+		Fx.ring(root.Position + way * 5, 1.2, 6, rgb(170, 255, 246), 0.26, 0.9, across)
+		Fx.ring(root.Position + way * 13, 0.8, 4.6, rgb(120, 236, 226), 0.3, 0.6, across)
+		Fx.emit("Dust", root.Position - UP * 2.4, 10, nil, 1.5)
+		for index = 0, 1 do
+			Slash.cut("sable", {
+				Frame = function()
+					return across * A(0, index * 2.6, 0) + (root.Position + way * (1.5 - index * 3))
+				end,
+				Radius = 4.6 - index * 0.8,
+				Arc = 330,
+				Tilt = 0,
+				Time = 0.26,
+				Power = 0.8,
+				Delay = index * 0.07,
+			})
+		end
 		if rig.IsLocal then
 			CameraController.punch(16)
 		end
 	elseif alt.Kind == "Slam" then
+		-- Salta con la marea: el agua sube con él
+		local feet = rig.Root.Position - UP * 2.5
 		Audio.play("AnclaGiro", rig.Root.Position, 1, 0.8)
-		Fx.emit("Dust", rig.Root.Position - UP * 2.5, 10, nil, 1.5)
+		Audio.play("Geiser", feet, 0.45, 1.2)
+		Fx.emit("Dust", feet, 5, nil, 1.3)
+		Slash.spout(feet - UP, UP, 14, 3.4, 0.6)
+		Slash.spout(feet - UP, (UP + rig.Root.CFrame.RightVector * 0.35).Unit, 8, 2, 0.5, 0.04)
+		Slash.spout(feet - UP, (UP - rig.Root.CFrame.RightVector * 0.35).Unit, 8, 2, 0.5, 0.04)
+		Fx.ring(feet + UP * 0.3, 1.5, 9, rgb(120, 220, 232), 0.4, 2)
 	elseif alt.Kind == "Whirl" then
 		-- Un golpe por vuelta: `step` cuenta las vueltas.
 		local root = rig.Root
 		Audio.play("AnclaGiro", root.Position, 0.8, 1.25 + step * 0.05)
-		Fx.slash(function()
-			return CFrame.new(root.Position + UP * 0.4) * A(0, step * 1.7, 0)
-		end, alt.Radius * 0.72, 330, WATER, 0.3, 0.05, true)
-		Fx.emit("Foam", root.Position - UP * 1.5, 3, rgb(200, 238, 255), 1.4)
+		-- Un remolino de tres pisos: cada vuelta, más ancho por arriba
+		for floor = 0, 2 do
+			Slash.cut("hacha", {
+				Frame = function()
+					return CFrame.new(root.Position + UP * (floor * 1.9 - 1.5)) * A(0, step * 1.7 + floor * 2.1, 0)
+				end,
+				Radius = alt.Radius * (0.44 + floor * 0.22),
+				Arc = 330,
+				Tilt = 0.05 + floor * 0.05,
+				Time = 0.36,
+				Power = 0.72 - floor * 0.12,
+				Delay = floor * 0.035,
+			})
+		end
+		Fx.ring(root.Position - UP * 2.4, alt.Radius * 0.5, alt.Radius, rgb(120, 206, 255), 0.3, 0.7)
+		h.Tilt = 0.1
+		Fx.emit("Foam", root.Position - UP * 2, 1, rgb(120, 170, 205), 0.9)
 		if rig.IsLocal then
 			CameraController.shake(0.1)
 			meleeHits(rig, seq, MonsterView.inRadius(root.Position, alt.Radius), lookOf(rig), alt.Knockback)
@@ -913,9 +1023,45 @@ attack[Kind.Impact] = function(rig: Rig, h: Held, stats: Stats, _seq: number, _s
 	local alt = stats.Alt
 	local ground = rig.Root.Position - UP * 2.6
 	h.Swing = { Kind = "caer", At = os.clock(), Time = 0.3 }
-	Fx.explosion(ground, alt.Radius, "Slam")
-	Fx.ring(ground + UP * 0.4, 2, alt.Radius * 1.5, rgb(120, 230, 235), 0.5, 3)
 	Audio.play("Anclazo", ground)
+	Audio.play("Explosion", ground, 0.7, 0.85)
+	Audio.play("OlaGrande", ground, 0.35, 1.3)
+	-- El suelo se abre y la marea sale por las grietas, primero cerca y luego en las puntas
+	local ends = Slash.crack(ground, alt.Radius, rgb(10, 22, 30), rgb(96, 226, 240), 1.5)
+	for index, tip in ends do
+		local out = tip - ground
+		out = if out.Magnitude > 0.1 then out.Unit else UP
+		local way, late = (UP * 3 + out).Unit, 0.04 + index % 3 * 0.05
+		Slash.spout(ground:Lerp(tip, 0.92) - UP, way, 9 + index % 3 * 3.5, 2.2, 0.6, late)
+		Slash.spout(ground:Lerp(tip, 0.5) - UP, way, 5 + index % 2 * 2, 1.5, 0.45, late * 0.5)
+	end
+	for index = 0, 1 do
+		Slash.cut("ancla", {
+			Frame = function()
+				return CFrame.new(ground + UP * (0.8 + index * 0.9)) * A(0, index * 2.4, 0)
+			end,
+			Radius = alt.Radius * (0.92 - index * 0.25),
+			Arc = 340,
+			Tilt = 0,
+			Time = 0.5,
+			Power = 0.8,
+			Delay = index * 0.05,
+		})
+	end
+	Fx.ring(ground + UP * 0.4, alt.Radius * 0.2, alt.Radius * 1.2, rgb(120, 220, 232), 0.42, 2)
+	Fx.emit("Spark", ground + UP, 16, rgb(170, 240, 250), 2)
+	Fx.emit("Dust", ground + UP * 0.5, 6, rgb(150, 164, 160), 2)
+	if ground.Y < 1 then
+		Fx.splash(ground, 1.6, true) -- cayó al agua
+	end
+	Fx.bits(ground, 9, {
+		Colors = { rgb(108, 104, 112), rgb(84, 78, 88), rgb(132, 122, 116) },
+		Speed = 34,
+		Up = 42,
+		Size = 1.1,
+		Life = 1.1,
+		Floor = ground.Y,
+	})
 	if rig.IsLocal then
 		CameraController.shake(0.85)
 		CameraController.kick(-4)
@@ -1063,8 +1209,16 @@ local function hold(rig: Rig, h: Held, now: number, dt: number, near: boolean)
 	-- Respira, lo que cuelga se balancea y, en calma, hace su gracia.
 	local velocity = root.AssemblyLinearVelocity - carriedVelocity(rig)
 	local speed = flat(velocity).Magnitude
+	-- La hoja de la espada morada se abre mientras corta, y luego se recoge
+	local cutting = false
+	if h.Swing then
+		local along = (now - h.Swing.At) / h.Swing.Time
+		cutting = along < 0.8 and (h.Swing.Kind ~= "llamada" or along > 0.28)
+	end
+	h.Open += ((if cutting then 1 else 0) - h.Open) * (1 - math.exp((if cutting then -34 else -13) * dt))
 	local motion = WeaponMotion.step(h.Motion, {
 		Now = now,
+		Open = h.Open,
 		Dt = dt,
 		Ready = h.Ready,
 		Shot = now - h.AttackAt,
@@ -1102,7 +1256,39 @@ local function hold(rig: Rig, h: Held, now: number, dt: number, near: boolean)
 		-- Los de las espadas chisporrotean: cada tramo va a su aire.
 		local beat = BEATS[h.Id] or 1.8
 		for index, part in h.Weapon.Glow do
+			if part:GetAttribute("Hueso") == "Farola" then
+				continue -- el farol del ancla conserva su luz
+			end
 			part.Color = glows[1]:Lerp(glows[2], if lively then 1 else 0.5 + math.sin(now * beat + index * 1.9) * 0.5)
+		end
+	end
+	local halo, edge = h.Halo, h.Weapon.Edge1
+	if halo and edge then
+		local lively = if h.Whirl > 0 or h.Swing ~= nil or slam ~= 0 then 1 else 0.5 + h.Ready * 0.2
+		Glow.lit(halo, if near then lively + 0.1 * math.sin(now * (BEATS[h.Id] or 1.8)) else 0)
+		if h.Id == "espada" then
+			local tip = h.Edge - Vector3.zAxis * (WeaponMotion.STRETCH * h.Open)
+			edge.Position = tip
+			for level, bolt in h.Spine do
+				(bolt.Attachment1 :: Attachment).Position = tip
+				Glow.lit(
+					bolt,
+					if h.Open > 0.04 then math.min(h.Open * 1.5, 1) * (0.75 + 0.25 * math.sin(now * 70 + level)) else 0
+				)
+			end
+			(halo.Attachment1 :: Attachment).Position = tip - Vector3.zAxis * 1.5
+			-- El rayo de dentro se le escapa: salta de la luna de la guarda a la hoja o al suelo
+			if near and now > h.ArcAt and speed < 40 then
+				h.ArcAt = now
+					+ (if h.Ready > 0.5 then 0.12 else 0.3)
+					+ math.random() * (if h.Ready > 0.5 then 0.25 else 0.9)
+				local pole = h.Weapon.Handle:FindFirstChild(if math.random() < 0.5 then "Polo1" else "Polo2")
+				if pole and pole:IsA("Attachment") then
+					local down = math.random()
+					local goal = h.Weapon.Handle.CFrame * Vector3.new(0, 0, -3 - down * 4.4)
+					Fx.bolt(pole.WorldPosition, goal, LILAC, 0.1, 0.09)
+				end
+			end
 		end
 	end
 	local gives = AURAS[h.Id]
@@ -1165,9 +1351,6 @@ local function hold(rig: Rig, h: Held, now: number, dt: number, near: boolean)
 		h.LeftIK.Enabled = both > 0.01
 	end
 
-	if h.Trail then
-		h.Trail.Enabled = h.Swing ~= nil or slam == 2 or h.Whirl > 0
-	end
 	-- El arpón puesto solo se ve si hay uno cargado.
 	if #h.Weapon.Loaded > 0 then
 		local empty = (rig.Humanoid:GetAttribute("Mag" .. h.Slot) :: number? or 0) <= 0
@@ -1210,6 +1393,7 @@ local function step(rig: Rig, now: number, dt: number, near: boolean)
 		end
 		h.Seq = seq
 		h.AttackAt = now
+		rig.Data.StruckAt = now -- lo miran las auras
 	end
 
 	local reloading = (humanoid:GetAttribute("ReloadEnd") :: number? or 0) > 0
@@ -1229,9 +1413,15 @@ local function step(rig: Rig, now: number, dt: number, near: boolean)
 	if slash then
 		if now > slash.Until then
 			h.Slash = nil
+			-- Y cuando ya ha pasado, todos los cortes a la vez
+			Slash.flurry("sable", slash.From, rig.Root.Position, 9, 0.05)
+			Audio.play("Corte", rig.Root.Position, 0.8, 1.2)
+			Audio.play("Tajo", rig.Root.Position, 0.7, 1.4)
 		else
-			Fx.emit("Star", rig.Root.Position, 1, rgb(150, 255, 245))
-			if rig.IsLocal then
+			-- En la propia no: la cámara pasa por donde se quedan, y de cerca son enormes
+			if not rig.IsLocal then
+				Fx.emit("Star", rig.Root.Position, 1, rgb(150, 255, 245), 0.5)
+			else
 				local struck = MonsterView.inRadius(rig.Root.Position, slash.Stats.Alt.Radius)
 				if #struck > 0 then
 					meleeHits(rig, slash.Seq, struck, lookOf(rig), 45, slash.Hit)

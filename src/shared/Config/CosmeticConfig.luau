@@ -8,7 +8,7 @@
 -- activa entonces la venta, con su precio. Con 0 se enseña, pero no se puede comprar.
 --
 -- Los modelos salen de blender/taller (skins.py y auras.py) y están en assets/Skins y assets/Auras. Cómo se mueve cada una:
--- las auras, en client/View/AuraView; las armas, con skin o sin ella, en client/View/WeaponMotion.
+-- las auras, en client/View/Auras; las armas, con skin o sin ella, en client/View/WeaponMotion.
 
 export type Cosmetic = {
 	Id: string, -- en las skins, también el nombre de su modelo
@@ -20,7 +20,7 @@ export type Cosmetic = {
 	Robux: number?, -- solo las de pago, y solo hasta que Roblox diga el precio de verdad
 }
 
-local AURA, SKIN = 399, 199 -- lo que cuestan, en Robux
+local AURA, SUBTLE, SKIN = 399, 599, 199 -- lo que cuestan, en Robux
 
 local List: { Cosmetic } = {}
 local Items: { [string]: Cosmetic } = {}
@@ -39,10 +39,21 @@ local function skin(weapon: string, id: string, name: string, text: string, robu
 end
 
 -- De pago. El último número de cada una es su pase.
-aura("farolillo", "Night Watch", "A lighthouse the size of a cat. It does your guard duty for you.", AURA, 2134399774)
+aura("farolillo", "Night Watch", "A whole lighthouse, rock and all. It does your guard duty for you.", AURA, 2134399774)
 aura("tentaculos", "Kraken's Hug", "He only wants a hug. He always wants a hug.", AURA, 2134645307)
 aura("tormenta", "Pocket Storm", "Bad weather, travel size. It only rains on your shoes.", AURA, 2134385954)
 aura("tesoro", "Treasure Tide", "Loose change from a galleon that won't be needing it.", AURA, 2134978370)
+-- Las sutiles: solo luz, pegada al cuerpo.
+aura("hondura", "Deep End", "You went off it once. Some of it followed you home.", SUBTLE, 2135103835)
+aura("santelmo", "St. Elmo's Fire", "Sailors call it a good omen. Your hat disagrees.", SUBTLE, 2135626603)
+aura(
+	"dorada",
+	"Golden Hour",
+	"Photographers chase this light ten minutes a day. You get all of it.",
+	SUBTLE,
+	2135299174
+)
+aura("bandera", "Black Flag", "It used to mean no mercy. Now it just goes with everything.", SUBTLE, 2135359106)
 skin("metralleta", "metralleta_pato", "Rubber Duck", "Captain's hat, life ring and zero respect.", SKIN, 2134347932)
 skin("revolver", "revolver_canon", "Pocket Cannon", "Off a ship in a bottle. The fuse is always lit.", SKIN, 2134875003)
 skin("trabuco", "trabuco_acordeon", "Squeezebox", "Every shot is a note. None of them in tune.", SKIN, 2134385955)

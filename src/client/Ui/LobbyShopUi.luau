@@ -43,7 +43,7 @@ local FACE = 50 -- el retrato de quien atiende
 local ROOM, TALL, GAP = 744, 250, 12 -- lo que hay para las fichas, su alto y lo que las separa
 local TRIAL = 20 -- segundos que dura puesta un aura que se prueba
 local TABS: { Tab } = { "Weapons", "Auras", "Skins" }
-local COLUMNS: { [Tab]: number } = { Weapons = 3, Auras = 2, Skins = 3 } -- las auras, más anchas: son cuatro
+local COLUMNS: { [Tab]: number } = { Weapons = 3, Auras = 2, Skins = 3 } -- las auras, más anchas
 
 local screen: ScreenGui
 local plate: Frame
@@ -90,7 +90,8 @@ local function refreshLooks()
 	for _, look in looks do
 		local item, button = look.Item, look.Button
 		local owned, wears = Locker.owns(player, item.Id), Locker.wears(player, item.Id)
-		local price = prices[item.Id]
+		-- Sin pase no se puede cobrar: que su cartel no prometa un precio
+		local price = if item.Pass > 0 or IS_STUDIO then prices[item.Id] else nil
 		for _, listener in listeners do
 			listener(item.Id, if owned then "You own it" else tagOf(price), owned or not price)
 		end
@@ -176,6 +177,7 @@ end
 -- El arma da vueltas despacio en su vitrina: se mueve la cámara, no el modelo.
 local function showcase(id: string, parent: Instance)
 	local view = WeaponIcon.create(id, { Size = UDim2.fromScale(1, 1), Parent = parent }, "", 2.2)
+	CosmeticIcon.edge(id, view)
 	local camera = view.CurrentCamera :: Camera
 	local model = view:FindFirstChildOfClass("Model") :: Model
 	local center = CFrame.new(model:GetBoundingBox().Position)
@@ -185,8 +187,16 @@ local function showcase(id: string, parent: Instance)
 	end)
 end
 
--- La ficha, sin sus botones: la vitrina, el nombre, el precio y lo que cuenta de ella. Devuelve también la vitrina.
-local function sheet(parent: Instance, order: number, name: string, text: string, price: number?): (Frame, Frame)
+-- La ficha, sin sus botones: la vitrina, el nombre, el precio y lo que cuenta de ella. Devuelve también la vitrina. Con
+-- `beside`, la vitrina no va encima del texto, sino a su derecha y más alta: las auras suben mucho.
+local function sheet(
+	parent: Instance,
+	order: number,
+	name: string,
+	text: string,
+	price: number?,
+	beside: boolean?
+): (Frame, Frame)
 	local frame: Frame = make("Frame", {
 		LayoutOrder = order,
 		BackgroundColor3 = C.InkSoft,
@@ -195,16 +205,16 @@ local function sheet(parent: Instance, order: number, name: string, text: string
 		Parent = parent,
 	}, { Kit.corner(8), Kit.stroke(C.Line, 1.5, 0.1) })
 	local window: Frame = make("Frame", {
-		Position = UDim2.fromOffset(10, 10),
-		Size = UDim2.new(1, -20, 0, 100),
+		Position = if beside then UDim2.new(0.44, 0, 0, 10) else UDim2.fromOffset(10, 10),
+		Size = if beside then UDim2.new(0.56, -10, 0, 168) else UDim2.new(1, -20, 0, 100),
 		BackgroundColor3 = C.Ink,
 		BackgroundTransparency = 0.35,
 		BorderSizePixel = 0,
 		Parent = frame,
 	}, { Kit.corner(6) })
 	label({
-		Position = UDim2.fromOffset(14, 113),
-		Size = UDim2.new(1, -28, 0, 24),
+		Position = UDim2.fromOffset(14, if beside then 14 else 113),
+		Size = if beside then UDim2.new(0.44, -20, 0, 24) else UDim2.new(1, -28, 0, 24),
 		Text = name,
 		TextSize = 18,
 		Parent = frame,
@@ -223,8 +233,8 @@ local function sheet(parent: Instance, order: number, name: string, text: string
 		})
 	end
 	label({
-		Position = UDim2.fromOffset(14, 137),
-		Size = UDim2.new(1, -28, 0, 48),
+		Position = UDim2.fromOffset(14, if beside then 42 else 137),
+		Size = if beside then UDim2.new(0.44, -22, 0, 136) else UDim2.new(1, -28, 0, 48),
 		Text = text,
 		TextSize = 15,
 		FontFace = Kit.BodyFont,
@@ -276,13 +286,14 @@ local function addLook(look: Look, order: number)
 	local about = if item.Weapon
 		then `<font color="#FFFFFF">{WeaponConfig.Weapons[item.Weapon].Name}.</font> {item.Text}`
 		else item.Text
-	local frame, window = sheet(lists[which], order, item.Name, about, if item.Pass == 0 then item.Robux else nil)
+	local half = item.Weapon == nil
+	local price = if item.Pass == 0 and IS_STUDIO then item.Robux else nil
+	local frame, window = sheet(lists[which], order, item.Name, about, price, half)
 	-- Los retratos, de uno en uno: abrir la pestaña no da un tirón
 	task.delay(order / 30, function()
 		local icon = CosmeticIcon.create(item.Id, { Size = UDim2.fromScale(1, 1), Parent = window }, 2.2)
 		table.insert(turning[which], icon.Step)
 	end)
-	local half = item.Weapon == nil
 	if half then
 		Kit.button({
 			AnchorPoint = Vector2.new(0, 1),

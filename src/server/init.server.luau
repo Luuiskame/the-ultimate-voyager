@@ -74,6 +74,12 @@ Players.PlayerRemoving:Connect(function(player)
 	seen[player] = nil
 end)
 
+-- Un servidor privado casi siempre es un mar: se da por hecho y se empieza a levantar sin esperar a nadie. Si luego resulta ser un
+-- lobby, se le añade la plaza.
+if Travel.isPrivate() then
+	Travel.setRole("Voyage")
+	World.start("Voyage")
+end
 local role = Travel.resolve()
 if role ~= "Voyage" then
 	Crews.start()

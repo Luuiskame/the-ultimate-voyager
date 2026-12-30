@@ -19,7 +19,7 @@ export type ComboStep = {
 	Delay: number, -- hasta poder encadenar el siguiente golpe
 	Reach: number,
 	Arc: number, -- grados del abanico
-	Lunge: number, -- velocidad del impulso hacia delante
+	Lunge: number, -- velocidad a la que te lleva al avanzar (de lado, menos; hacia atrás, nada: MovementSim.lunge)
 	Knockback: number,
 	Swing: string, -- animación (client/View/WeaponView): "derecha" | "izquierda" | "arriba" | "giro" | "cruz" | "reves"
 }

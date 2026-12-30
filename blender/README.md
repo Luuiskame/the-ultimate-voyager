@@ -32,6 +32,7 @@ bash correr.sh exportar.py && node montar.js
 
 - **Choques y sombras:** los bloques lisos (`Bloques`) chocan y dan sombra. Las mallas solo se ven.
 - **Colores:** los que en Roblox salen distintos se corrigen en `datos/tonos.json`. `Neon` sale mucho más claro que su color.
+- **Parpadeos:** dos caras de distinto color en el mismo plano parpadean al moverse la cámara. `montar.js` las separa solo y dice cuántas eran; en una pieza nueva, mejor que asome un poco.
 - **Subir las mallas** (solo si lo pide quien dirige, porque lo subido no se borra): los GLB de `exportado/`, como modelos. Después se apuntan en `datos/subidas.json`, con esta forma: `{ "L001": { "Mesh": 123, "Size": [x, y, z] } }`, y se repite `node montar.js`. Con todas apuntadas, las piezas provisionales desaparecen.
 - Falta comprobar con la primera subida si las mallas llegan giradas o a otra escala.
 
@@ -48,18 +49,18 @@ En `taller/`. **No se sube ninguna malla a Roblox:** Studio rehace cada modelo c
 
 | Archivo | Qué hay |
 |---|---|
-| `armas.py`, `skins.py`, `auras.py`, `numeros.py` | Una función por modelo, con la idea de cada uno |
+| `armas.py`, `skins.py`, `auras.py`, `golpes.py`, `numeros.py` | Una función por modelo, con la idea de cada uno. En `golpes.py`, la luna y el fénix de los poderes |
 | `solidos.py` | Las herramientas: sólidos convexos, colores (`C`) y las hojas de fotos |
 | `hacer.sh` | Lo modela todo y escribe `modelos.json`. No abre ninguna ventana |
 
 ```bash
 ./taller/hacer.sh                                  # exporta todo (unos segundos)
-./taller/hacer.sh C:/ruta/foto.png Armas tres 4    # y además, una foto: grupo o nombres, vista (lado, tres, frente o alto) y columnas
+./taller/hacer.sh C:/ruta/foto.png Armas tres 4    # y además, una foto: grupo o nombres (con comas), vista (lado, tres, frente, alto o detras) y columnas
 ```
 
 **Para llevarlos al juego:**
 
-1. `node tools/modelos.js espada` (o un grupo: `Armas`, `Skins`, `Auras`, `Numeros`; sin nada, todos). Crea un lugar aparte y dice dónde; con `--abrir`, lo abre en Studio.
+1. `node tools/modelos.js espada` (o un grupo: `Armas`, `Skins`, `Auras`, `Golpes`, `Numeros`; sin nada, todos). Crea un lugar aparte y dice dónde; con `--abrir`, lo abre en Studio.
 2. En ese lugar, sin dar a Play, en la barra de comandos: `require(game.ServerStorage.Hacer)()`. Tarda unos 20 segundos con todos. Después, `Ctrl+S`.
 3. `node tools/modelos.js guardar` los deja en `assets`.
 4. En el Studio del juego, **Disconnect** y **Connect** en el plugin de Rojo.
