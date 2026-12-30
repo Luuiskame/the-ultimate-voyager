@@ -79,7 +79,8 @@ function CameraController.kick(degrees: number)
 end
 
 function CameraController.punch(degrees: number)
-	fovPunch = math.max(fovPunch, degrees)
+	-- En negativo, acerca: para coger impulso
+	fovPunch = if degrees < 0 then math.min(fovPunch, degrees) else math.max(fovPunch, degrees)
 end
 
 function CameraController.look(direction: Vector3)

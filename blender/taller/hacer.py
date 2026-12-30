@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
 import importlib, json
 import solidos as S
-for f in ('armas', 'skins', 'auras', 'numeros'):
+for f in ('armas', 'skins', 'auras', 'numeros', 'golpes'):
     if os.path.exists(os.path.join(S.AQUI, f + '.py')): importlib.import_module(f)
 a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 datos = {}

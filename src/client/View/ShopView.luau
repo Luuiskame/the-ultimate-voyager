@@ -1,5 +1,5 @@
 --!strict
--- Las fichas de la tienda del lobby: qué hace cada arma, en grande, debajo de ella; y los maniquíes de los escaparates, con las
+-- Las fichas de la tienda del lobby: qué hace cada arma, en grande, debajo de ella; y los maniquíes, con las
 -- auras de pago. El mapa solo pone la pieza (etiquetas "Ficha" y "Maniqui", World/LobbyMap); los números salen de WeaponConfig,
 -- y el precio, de Ui/LobbyShopUi.
 local CollectionService = game:GetService("CollectionService")
@@ -14,7 +14,7 @@ local AuraView = require(script.Parent.AuraView)
 local TAG, DUMMY = "Ficha", "Maniqui"
 local SCALE = 36 -- píxeles por stud
 local WIDTH, HEIGHT = 14, 8.6 -- la ficha, en sus propias medidas: las pequeñas son la misma, encogida
-local PLATE_W, PLATE_H = 14, 14 * 2.1 / 8.6 -- el cartel de un maniquí
+local PLATE_W, PLATE_H = 14, 14 * 2.1 / 8.6 -- el cartel de un aura o de una skin
 local rgb = Color3.fromRGB
 local BACK, HEAD, EMPTY, RULE = rgb(27, 32, 41), rgb(43, 51, 64), rgb(57, 65, 79), rgb(70, 80, 98)
 local GREY, SAND, GOLD, WHITE = rgb(185, 194, 208), rgb(201, 208, 219), rgb(240, 200, 104), rgb(255, 255, 255)
@@ -129,13 +129,14 @@ local function paint(gui: Instance, def: WeaponConfig.WeaponDef): Price
 	return { Label = label, Button = button }
 end
 
--- El cartel de un maniquí: cómo se llama el aura y cuánto vale.
+-- El cartel de un aura o de una skin: cómo se llama y cuánto vale.
 local function plate(gui: Instance, item: CosmeticConfig.Cosmetic): Price
 	local middle = PLATE_H / 2
 	box(gui, PLATE_W / 2, middle, PLATE_W, PLATE_H, BACK, 0.4)
 	box(gui, 0.6, middle, 0.42, PLATE_H - 0.9, GOLD, 0.12)
 	write(gui, item.Name, 1.15, middle - 0.45, PLATE_W - 6.2, 1.45, {})
-	write(gui, "AURA", 1.15, middle + 0.8, 5, 0.8, { TextColor3 = GREY })
+	local kind = if item.Weapon then Kit.upper(`{WeaponConfig.Weapons[item.Weapon].Name} skin`) else "AURA"
+	write(gui, kind, 1.15, middle + 0.8, PLATE_W - 6.2, 0.8, { TextColor3 = GREY })
 	local button = box(gui, PLATE_W - 2.75, middle, 4.4, 1.9, GREEN, 0.4)
 	local label = write(gui, "", PLATE_W - 4.75, middle, 4, 1.15, { TextXAlignment = Enum.TextXAlignment.Center })
 	return { Label = label, Button = button }
@@ -163,7 +164,7 @@ local function show(mark: Instance)
 			then Vector2.new(PLATE_W * SCALE, PLATE_H * SCALE)
 			else Vector2.new(WIDTH * SCALE, HEIGHT * SCALE),
 		LightInfluence = 0.2,
-		MaxDistance = 130, -- dentro de la tienda y poco más
+		MaxDistance = mark:GetAttribute("Sight") or 130, -- dentro de la tienda y poco más
 	})
 	prices[id] = prices[id] or {}
 	prices[id][mark] = if item then plate(gui, item) else paint(gui, WeaponConfig.Weapons[id])
@@ -174,7 +175,12 @@ end
 local function dress(mark: Instance)
 	if mark:IsA("BasePart") then
 		local feet = mark.CFrame * CFrame.new(0, -mark.Size.Y / 2, 0)
-		AuraView.stand(feet, mark:GetAttribute("Aura") :: string, mark:GetAttribute("Scale") :: number)
+		AuraView.stand(
+			feet,
+			mark:GetAttribute("Aura") :: string,
+			mark:GetAttribute("Scale") :: number,
+			mark:GetAttribute("Sight") :: number?
+		)
 	end
 end
 

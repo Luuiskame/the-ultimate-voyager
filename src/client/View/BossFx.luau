@@ -448,10 +448,16 @@ function on.Tiles(center: Vector3, size: number, count: number, mask: number, cl
 	end)
 end
 
--- Tiñe la pantalla entera un rato: la luz del Farolero, un relámpago... Sin color, la deja como estaba.
+-- Tiñe la pantalla entera un rato: la luz del Farolero, un relámpago... Sin color, la deja como estaba. Con `brief` es un destello
+-- de adorno, como el de los poderes: no le quita el sitio al tinte de un jefe, que es un aviso.
 local wash: ColorCorrectionEffect? = nil
 local washToken = 0
-function BossFx.wash(color: Color3?, seconds: number, brightness: number?)
+local held = false -- ¿hay puesto un tinte que no es de adorno?
+function BossFx.wash(color: Color3?, seconds: number, brightness: number?, brief: boolean?)
+	if brief and held then
+		return
+	end
+	held = color ~= nil and not brief
 	washToken += 1
 	local token = washToken
 	local effect = wash

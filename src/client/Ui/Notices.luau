@@ -143,7 +143,7 @@ end
 
 -- Consejo corto en plena pelea ("¡Salta las ondas!"): grande, arriba y poco rato.
 local tipToken = 0
-local function tip(text: string)
+local function tip(text: string, seconds: number?)
 	tipToken += 1
 	local mine = tipToken
 	local size = 40
@@ -153,7 +153,7 @@ local function tip(text: string)
 	tipText.Visible = true
 	Kit.tween(tipText, 0.25, { TextSize = size }, Enum.EasingStyle.Back)
 	Audio.play("Objetivo", nil, 0.45, 1.5)
-	task.delay(1.5, function()
+	task.delay(seconds or 1.5, function()
 		if tipToken == mine then
 			tipText.Visible = false
 		end
@@ -235,7 +235,7 @@ local function weaponCard(id: string, parent: ScreenGui, seconds: number, rows: 
 			moving:Disconnect()
 		end)
 	else
-		WeaponIcon.create(id, props)
+		CosmeticIcon.edge(id, WeaponIcon.create(id, props))
 	end
 	for _, row in rows do
 		label({
@@ -536,6 +536,9 @@ function Notices.start()
 			title(text, subtitle)
 		elseif style == "Tip" then
 			tip(text)
+		elseif style == "Halt" then
+			tip(text, 2.6) -- no se puede, y por qué: fuera de una pelea, con tiempo para leerlo
+			Audio.play("Error")
 		else
 			toast(text, style)
 		end

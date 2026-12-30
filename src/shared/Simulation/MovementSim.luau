@@ -100,6 +100,36 @@ function MovementSim.burst(frame: Frame, velocity: Vector3, duration: number)
 	set(frame.Root, "SlideOn", false)
 end
 
+-- A qué velocidad van las piernas con la palanca a fondo.
+local function legSpeed(frame: Frame): number
+	if frame.Now < number(frame.Humanoid, "SipUntil", 0) then
+		return MovementConfig.SipSpeed -- con la boca llena no se corre
+	end
+	return if bit32.btest(frame.Held, Bits.Sprint) then MovementConfig.SprintSpeed else MovementConfig.RunSpeed
+end
+
+-- Estocada: el paso adelante de cada golpe de filo. Va hacia donde se empuja la palanca, no hacia donde se mira: a un jefe se
+-- le mira mientras se le esquiva, y lanzarse hacia él en cada golpe era sentir que el juego tira de uno hacia atrás. Empuja
+-- entera al ir hacia lo que se mira, menos cuanto más de lado y nada al alejarse. Y nunca frena a quien ya va más deprisa.
+function MovementSim.lunge(frame: Frame, strength: number, duration: number)
+	local look = flat(frame.Look)
+	if look.Magnitude < 0.05 then
+		return
+	end
+	local direction, speed = look.Unit, strength * MovementConfig.LungeStill
+	local relative = flat(frame.Root.AssemblyLinearVelocity - frame.Platform)
+	local already = relative.Magnitude
+	if frame.Move.Magnitude > 0.1 then
+		direction = frame.Move.Unit
+		local pace = legSpeed(frame) * math.min(frame.Move.Magnitude, 1)
+		speed = pace + math.max(strength - pace, 0) * math.max(direction:Dot(look.Unit), 0)
+		already = math.max(relative:Dot(direction), pace)
+	end
+	if speed > already + 0.5 then
+		MovementSim.burst(frame, direction * speed, duration)
+	end
+end
+
 -- Hay alguna carga: cada dash suma su recarga y no se puede deber más de una.
 local function dashReady(root: BasePart, now: number): boolean
 	return number(root, "DashTat", 0) - now <= DASH.Recharge * (DASH.Charges - 1) + 0.001
@@ -475,11 +505,7 @@ function MovementSim.step(frame: Frame, dt: number)
 	local relative = flat(velocity - frame.Platform)
 	local move = frame.Move
 	local lookFlat = unitOr(flat(frame.Look), flat(root.CFrame.LookVector))
-	local sprinting = bit32.btest(frame.Held, Bits.Sprint)
-	local wishSpeed = if sprinting then MovementConfig.SprintSpeed else MovementConfig.RunSpeed
-	if now < number(humanoid, "SipUntil", 0) then
-		wishSpeed = MovementConfig.SipSpeed -- con la boca llena no se corre
-	end
+	local wishSpeed = legSpeed(frame)
 
 	-- El salto lo decidimos nosotros (margen de borde, memoria de salto y doble salto).
 	local holdingJump = bit32.btest(frame.Held, Bits.Jump)

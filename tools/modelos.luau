@@ -174,6 +174,12 @@ return function(): string
 		)
 		model.Parent = carpeta
 		task.wait()
+		-- Los cantos se redondean con el modelo ya puesto: antes no hace nada
+		for _, pieza in if lista[clave].suave > 0 then model:GetDescendants() else {} do
+			if pieza:IsA("PartOperation") then
+				pieza.SmoothingAngle = lista[clave].suave
+			end
+		end
 	end
 	return table.concat(informe, "\n")
 end

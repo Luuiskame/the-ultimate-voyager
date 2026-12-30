@@ -5,12 +5,58 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.Config.CosmeticConfig)
 local Auras = require(script.Parent.Parent.View.Auras)
+local Glow = require(script.Parent.Parent.View.Glow)
 local Make = require(script.Parent.Parent.View.Make)
+local Slash = require(script.Parent.Parent.View.Slash)
+local EnergyIcon = require(script.Parent.EnergyIcon)
 local WeaponIcon = require(script.Parent.WeaponIcon)
 
 export type Icon = { View: ViewportFrame, Step: (dt: number) -> () }
 
 local CosmeticIcon = {}
+
+-- Lo que ocupa cada aura, en studs: cuánto sube y hasta dónde llega por el suelo. La cámara se aleja hasta que cabe. Las de pago
+-- llevan además el color de su resplandor, porque en un retrato no se dibujan ni las luces ni los haces. Las de energía, que son
+-- solo eso, se pintan aparte (Ui/EnergyIcon).
+type Shot = { Tall: number, Wide: number, Color: Color3? }
+local SHOTS: { [string]: Shot } = {
+	farolillo = { Tall = 8.3, Wide = 4.2, Color = Color3.fromRGB(255, 140, 40) },
+	tentaculos = { Tall = 9.2, Wide = 4.4, Color = Color3.fromRGB(30, 200, 140) },
+	tormenta = { Tall = 10.6, Wide = 4.4, Color = Color3.fromRGB(70, 120, 255) },
+	tesoro = { Tall = 7.8, Wide = 4.6, Color = Color3.fromRGB(255, 176, 40) },
+	hondura = { Tall = 7.4, Wide = 1.4 },
+	santelmo = { Tall = 7.4, Wide = 1.4 },
+	dorada = { Tall = 7.4, Wide = 1.4 },
+	bandera = { Tall = 7.4, Wide = 1.4 },
+	barquitos = { Tall = 5.6, Wide = 4.8 },
+	polillas = { Tall = 7, Wide = 2.6 },
+	cadena = { Tall = 5.6, Wide = 3.6 },
+}
+local VIEW = 24 -- grados que abarca de arriba abajo
+local SLOPE = 0.27 -- cuánto baja la mirada por cada stud que avanza
+
+-- Un resplandor detrás de un retrato ya colocado, del color de lo que enseña.
+local function halo(view: ViewportFrame, color: Color3)
+	local anchor = view.AnchorPoint
+	local wide, tall = view.Size.X, view.Size.Y
+	local x, y = 0.5 - anchor.X, 0.52 - anchor.Y
+	local made = Instance.new("ImageLabel")
+	made.BackgroundTransparency = 1
+	made.Image, made.ImageColor3, made.ImageTransparency = Glow.Soft, color, 0.4
+	made.AnchorPoint = Vector2.new(0.5, 0.5)
+	made.Position = view.Position + UDim2.new(wide.Scale * x, wide.Offset * x, tall.Scale * y, tall.Offset * y)
+	made.Size = UDim2.new(wide.Scale * 1.3, wide.Offset * 1.3, tall.Scale * 1.3, tall.Offset * 1.3)
+	made.ZIndex = view.ZIndex - 1
+	made.Parent = view.Parent
+end
+
+-- El de un arma, si es de filo: del color de sus tajos.
+function CosmeticIcon.edge(id: string, view: ViewportFrame)
+	local style = Slash.Styles[id]
+	if style then
+		halo(view, style.Halo)
+	end
+end
 
 local function aura(id: string, props: { [string]: any }): Icon
 	local view = Instance.new("ViewportFrame")
@@ -31,26 +77,28 @@ local function aura(id: string, props: { [string]: any }): Icon
 	end
 	local worn = Auras.create(id, view, false)
 	local camera = Instance.new("Camera")
-	camera.FieldOfView = 24
-	camera.CFrame = CFrame.lookAt(Vector3.new(0, 6.4, -15.4), Vector3.new(0, 2.35, 0))
+	camera.FieldOfView = VIEW
+	-- Vista un poco desde arriba, el borde de delante baja más que los pies: se centra entre él y la punta de arriba
+	local shot = SHOTS[id]
+	local middle = (shot.Tall - shot.Wide * SLOPE) / 2
+	local away = (shot.Tall + shot.Wide * SLOPE) / 2 * 1.1 / math.tan(math.rad(VIEW / 2))
+	camera.CFrame = CFrame.lookAt(Vector3.new(0, middle + away * SLOPE, -away), Vector3.new(0, middle, 0))
 	camera.Parent = view
 	view.CurrentCamera = camera
-	local stage: Auras.Stage = {
-		Feet = Vector3.zero,
-		Turn = CFrame.Angles(0, 0.5, 0),
-		Shoulder = CFrame.Angles(0, 0.5, 0) * Vector3.new(-1, 3.5, 0),
-		Drag = Vector3.zero,
-		Pace = 0,
-		Rest = 3,
-		Age = 9,
-		Now = 0,
-		Dt = 0,
-	}
+	local stage = Auras.stage()
+	stage.Turn = CFrame.Angles(0, 0.5, 0)
+	stage.Shoulder = stage.Turn * Vector3.new(-1, 3.5, 0)
+	stage.Eye = camera.CFrame.Position
+	stage.Rest, stage.Age = 3, 9
+	local energy: ((clock: number) -> ())? = nil
 	local function step(dt: number)
 		if not worn then
 			return
 		end
 		stage.Now += dt
+		if energy then
+			energy(stage.Now)
+		end
 		stage.Rest += dt
 		stage.Dt = dt
 		worn.Step(stage)
@@ -58,10 +106,14 @@ local function aura(id: string, props: { [string]: any }): Icon
 			part.CFrame = worn.Frames[index]
 		end
 	end
-	step(1 / 30)
 	if props.Parent then
 		view.Parent = props.Parent
+		energy = EnergyIcon.paint(id, view, middle, (shot.Tall + shot.Wide * SLOPE) * 1.1)
+		if shot.Color then
+			halo(view, shot.Color)
+		end
 	end
+	step(1 / 30)
 	return { View = view, Step = step }
 end
 

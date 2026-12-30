@@ -51,6 +51,7 @@ end
 local HALL, HALL_W, HALL_D, HALL_H = facing(90, -30, 0, 10), 88, 62, 36
 local SHOP, SHOP_W, SHOP_D = facing(-91, -30, 0, 10), 84, 54
 local FLOOR = 1.2 -- el suelo de los dos, sobre el césped
+local AISLE_SIGHT = 48 -- desde dónde se ven las auras de dentro de la tienda: desde la plaza costarían sin que se notaran
 local DOCK, DOCK_DEPTH, DOCK_ROOF = at3(at(0, LAWN + 0.6, -168)), 44, 23
 local PAD_X, PAD_RADIUS = { -46, 0, 46 }, 13
 local PAD_COLORS = { rgb(206, 74, 66), rgb(214, 160, 52), rgb(58, 160, 156) }
@@ -277,9 +278,88 @@ local function offer(
 	prompt:SetAttribute("Weapon", id)
 end
 
--- Los escaparates: las auras de pago, puestas en maniquíes que se ven también desde la plaza. Dos en cada uno.
+-- El cartel de un aura o de una skin: cómo se llama y cuánto vale. Desde él se abre la tienda. `sight` = desde dónde se lee.
+local function label(parent: Instance, item: CosmeticConfig.Cosmetic, spot: CFrame, width: number, sight: number?)
+	local panel = Build.part(parent, Vector3.new(width, width * 2.1 / 8.6, 0.1), spot, C.Panel, HIDDEN)
+	panel.Name = "Ficha"
+	panel:SetAttribute("Weapon", item.Id)
+	panel:SetAttribute("Sight", sight)
+	panel:AddTag("Ficha")
+	local prompt = Build.prompt(panel, "View", item.Name, 11)
+	prompt.Name = "AbrirTiendaLobby"
+	prompt:SetAttribute("Weapon", item.Id)
+end
+
+-- Una marca: aquí pone el cliente un maniquí con esa aura. `sight` = desde cuán lejos se dibuja, si no es desde la plaza.
+local function dummy(parent: Instance, item: CosmeticConfig.Cosmetic, feet: CFrame, scale: number, sight: number?)
+	local mark = Build.part(parent, Vector3.new(2, 6, 2), feet * at3(0, 3, 0), C.Panel, {
+		Transparency = 1,
+		CanQuery = false,
+		CanCollide = false,
+		CastShadow = false,
+	})
+	mark.Name = "Maniqui"
+	mark:SetAttribute("Aura", item.Id)
+	mark:SetAttribute("Scale", scale)
+	mark:SetAttribute("Sight", sight)
+	mark:AddTag("Maniqui")
+end
+
+-- Delante de la tienda, en dos tarimas: las primeras auras de pago, puestas en maniquíes. Al aire libre y a lo grande, para que se vean
+-- desde la plaza y ninguna se coma a la de al lado.
+local function stage(parent: Instance)
+	local top, scale = 0.7, 1.5
+	for _, side in { -1, 1 } do
+		local deck = SHOP * at3(side * 25.5, 0, -15.5)
+		Build.part(parent, Vector3.new(34, 2, 15), deck * at3(0, top - 1, 0), C.WoodDark, PLANK)
+		Build.part(
+			parent,
+			Vector3.new(35.2, 2, 16.2),
+			deck * at3(0, top - 1.35, 0),
+			C.StoneDark,
+			{ Material = M.Slate }
+		)
+	end
+	local index = 0
+	for _, item in CosmeticConfig.List do
+		if item.Kind ~= "Aura" or not item.Robux or index == 4 then
+			continue
+		end
+		local x = (if index < 2 then 25.5 else -25.5) + (if index % 2 == 0 then 8.6 else -8.6)
+		index += 1
+		dummy(parent, item, SHOP * at3(x, top, -15), scale)
+		-- Su cartel, en el borde de la tarima y echado hacia atrás
+		local spot = SHOP * at3(x, top + 0.95, -22.4) * A(0.5, 0, 0)
+		Build.part(parent, Vector3.new(9, 2.5, 0.35), spot * at3(0, 0, 0.26), C.Wood, TRIM)
+		label(parent, item, spot, 8.6)
+	end
+end
+
+-- Dentro, a los lados de la alfombra: las otras auras de pago, las sutiles. Con menos luz lucen más, y desde la plaza no cuestan.
+local function aisle(parent: Instance)
+	local index = 0
+	for _, item in CosmeticConfig.List do
+		if item.Kind ~= "Aura" or not item.Robux then
+			continue
+		end
+		index += 1
+		if index <= 4 or index > 8 then
+			continue
+		end
+		local side = if index % 2 == 1 then 1 else -1
+		local base = SHOP * at3(side * 9.2, FLOOR, if index < 7 then 28 else 38) * A(0, side * 0.3, 0)
+		Build.column(parent, 2.5, 0.8, base, C.Stone, { Material = M.Slate })
+		dummy(parent, item, base * at3(0, 0.8, 0), 1.2, AISLE_SIGHT)
+		-- Su cartel, a los pies y echado hacia atrás
+		local spot = base * at3(0, 1, -3) * A(0.6, 0, 0)
+		Build.part(parent, Vector3.new(5.7, 1.7, 0.3), spot * at3(0, 0, 0.24), C.Wood, TRIM)
+		label(parent, item, spot, 5.3, AISLE_SIGHT)
+	end
+end
+
+-- Los escaparates: las skins de pago, que dan vueltas en su peana. Tres en cada uno.
 local function windows(parent: Instance)
-	local top, scale = 4.4, 1.45 -- a ras del alféizar, y más grandes que una persona: la tienda también lo es
+	local top = 4.4 -- a ras del alféizar
 	for _, side in { -1, 1 } do
 		local low = top - FLOOR
 		Build.part(
@@ -293,33 +373,25 @@ local function windows(parent: Instance)
 	end
 	local index = 0
 	for _, item in CosmeticConfig.List do
-		if item.Kind ~= "Aura" or not item.Robux or index == 4 then
+		if item.Kind ~= "Skin" or not item.Robux or index == 6 then
 			continue
 		end
-		local x = (if index < 2 then 27 else -27) + (if index % 2 == 0 then 4.7 else -4.7)
+		local x = (if index < 3 then 27 else -27) + (1 - index % 3) * 5.6
 		index += 1
-		local mark = Build.part(parent, Vector3.new(2, 6, 2), SHOP * at3(x, top + 3, 4.9), C.Panel, {
-			Transparency = 1,
-			CanQuery = false,
-			CastShadow = false,
-		})
-		mark.Name = "Maniqui"
-		mark:SetAttribute("Aura", item.Id)
-		mark:SetAttribute("Scale", scale)
-		mark:AddTag("Maniqui")
-		-- Su cartel, por dentro y a sus pies
-		local card = SHOP * at3(x, FLOOR + 1.5, 7.92) * A(0, math.pi, 0)
-		local panel = Build.part(parent, Vector3.new(8.6, 2.1, 0.1), card, C.Panel, HIDDEN)
-		panel.Name = "Ficha"
-		panel:SetAttribute("Weapon", item.Id)
-		panel:AddTag("Ficha")
-		local prompt = Build.prompt(panel, "View", item.Name, 11)
-		prompt.Name = "AbrirTiendaLobby"
-		prompt:SetAttribute("Weapon", item.Id)
+		local spot = SHOP * at3(x, top, 4.7)
+		Build.column(parent, 1.7, 0.7, spot, C.Stone, { Material = M.Slate, CanCollide = false })
+		local mark = Build.part(parent, Vector3.one, spot * at3(0, 4.3, 0), C.Panel, HIDDEN)
+		mark.Name = "Pedestal_" .. item.Id
+		mark:SetAttribute("Weapon", item.Weapon)
+		mark:SetAttribute("Skin", item.Id)
+		mark:SetAttribute("Length", 5.3)
+		label(parent, item, SHOP * at3(x, FLOOR + 1.75, 7.92) * A(0, math.pi, 0), 5.3)
 	end
 end
 
 local function shop(parent: Instance)
+	stage(parent)
+	aisle(parent)
 	windows(parent)
 	sign(parent, SHOP * at3(0, 20.4, -2.42), 27, 3.7, "SHOP", CREAM)
 	for _, side in { -1, 1 } do

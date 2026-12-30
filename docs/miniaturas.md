@@ -1,11 +1,14 @@
 # Miniaturas: contexto para hacerlas
 
-Hacen falta seis miniaturas para la página del juego en Roblox. **Hay cinco hechas y un icono**, en [docs/miniaturas](miniaturas/README.md): todas las del apartado 4 menos la 2, en render de Blender. Aquí está lo que necesita saber quien las haga, sea persona o agente. Escrito el 2026-12-28.
+**Hay siete hechas y un icono**, en [docs/miniaturas](miniaturas/README.md), con lo que busca cada una y cómo usarlas en los anuncios. Las siete son del 2026-12-29 y sustituyen a las cinco del día anterior; el icono se rehízo el 2026-12-30. Aquí está lo que necesita saber quien haga más, sea persona o agente.
 
-**El juego cambió después de hacerlas:** los bichos de siempre, los vecinos y todas las islas son otros, y los textos están en inglés. Los jefes, el barco y los sitios donde se pelea no han cambiado. Antes de hacer otra, mira la [guía de estilo](estilo.md).
+**Con qué criterio se hicieron las siete** (falta que los clics digan si aciertan):
 
-- **La 5 (`5-cofre-en-la-selva.jpg`) hay que rehacerla:** enseña un hongo gigante, y en Selva Rebote ya no hay. Ahora se salta en camas elásticas hechas con velas. Roblox exige que la imagen se parezca al juego.
-- **La 2 (`2-tripulacion.jpg`) se puede quedar:** Volcancito sigue siendo un volcán con lava, aunque ahora le sale de unos grifos y tiene un pato encima.
+- **Una sola idea por imagen,** con dos o tres cosas grandes. En los anuncios se ven a unos 150 píxeles de ancho: compruébalas a ese tamaño.
+- **Caras grandes con una emoción clara.** Si alguien corre, que se vea de qué.
+- **El monstruo, con los dos ojos y los dientes a la vista.** De lado o de lejos parece un bloque.
+- **Un color de fondo distinto en cada una,** que contraste con el protagonista.
+- **Sin texto.**
 
 Las escenas y el estilo son propuestas: los decide quien dirige el juego. Si algo no coincide con [el GDD](GDD.md), manda el GDD.
 
@@ -42,7 +45,7 @@ Lo que prohíbe, y en qué afecta aquí:
 
 También prohíbe mucha sangre, inodoros y contenido con restricción de edad. El juego no tiene nada de eso.
 
-El icono es aparte (cuadrado, 512 × 512) y no se ha pedido.
+El icono es aparte: cuadrado, de [512 × 512 como mínimo](https://create.roblox.com/docs/production/publishing/experience-icons), y con las mismas prohibiciones. Roblox lo enseña a 150 píxeles o menos.
 
 ## 3. Qué tienen que contar
 
@@ -61,7 +64,9 @@ En un segundo y a tamaño de móvil: **una tripulación, en un barco, contra mon
 - **Sin escribir nombres de jefes ni de islas:** muchos son provisionales (preguntas 25, 27 y 28 del GDD).
 - **Sin destripar el final:** que la villana es Su Piojeza es la sorpresa. No sale.
 
-## 4. Seis escenas (propuesta)
+## 4. Seis escenas (la primera propuesta)
+
+Las siete de ahora salieron de otra lista. De esta quedan sin usar la 2, la 5 y las de reserva.
 
 Cada una con un color dominante, para que no parezcan la misma.
 

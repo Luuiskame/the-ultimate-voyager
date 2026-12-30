@@ -1004,6 +1004,10 @@ local function story()
 
 	-- Y los trastos de la fiesta se levantan, uno detrás de otro.
 	State.set("Stage", "Defender")
+	for _, player in Voyage.members() do
+		local alarm = StoryConfig.Alarm
+		Net.event("Notice"):FireClient(player, alarm.Title, "Title", string.format(alarm.Text, amount))
+	end
 	local options: Monsters.SpawnOptions = { Group = "Fiesta", Worth = StoryConfig.CrabsAtStart / amount }
 	for index, spot in spots do
 		local sleeper = info.Sleepers and info.Sleepers[index]
@@ -1016,7 +1020,7 @@ local function story()
 		end
 	end
 	ok = waitFor(mine, function()
-		-- A los últimos se les señala, por si se quedaron detrás de una casa.
+		-- La flecha los señala desde el principio: hasta que no caigan todos, no se zarpa.
 		local left, last = 0, nil
 		for _, m in Monsters.All do
 			if m.Group == "Fiesta" then
@@ -1024,7 +1028,7 @@ local function story()
 				last = Monsters.center(m) + Vector3.new(0, 3, 0)
 			end
 		end
-		State.objective(`{OBJ.Defender} ({amount - left}/{amount})`, if left <= 2 then last else nil)
+		State.objective(`{OBJ.Defender} ({amount - left}/{amount})`, last, false, "cangrejo")
 		return left == 0
 	end)
 	if not ok then
@@ -1557,7 +1561,14 @@ local function bossDown(m: any)
 	end
 end
 
+-- Hasta que caiga la última nasa de la fiesta, el barco no se mueve del muelle.
+local function moored(): string?
+	local words = StoryConfig.Moored[State.get("Stage")]
+	return if words then string.format(words, Monsters.countGroup("Fiesta")) else nil
+end
+
 function Voyage.start()
+	Boat.Moored = moored
 	Lives.start({
 		Members = Voyage.members,
 		Active = function()

@@ -6,7 +6,7 @@
 -- Attachments opcionales dentro del modelo: "Boca" (por donde dispara), "ManoIzquierda",
 -- "Filo0" y "Filo1" (estela de las armas cuerpo a cuerpo). Las piezas "Brillo" laten despacito.
 -- Casi todas usan ya el suyo: el hacha (assets/Armas/hacha.rbxmx) y las que salen de blender/taller. Las de aquí son
--- las de reserva, y la espada de fuego. Las skins son otro modelo del mismo arma, en Assets/Skins.
+-- las de reserva. Las skins son otro modelo del mismo arma, en Assets/Skins.
 --
 -- Huesos: un "Hueso_Nombre" (Attachment, en la empuñadura) dice alrededor de qué punto giran las piezas que llevan ese
 -- nombre en su atributo "Hueso". Los mueve View/WeaponMotion.

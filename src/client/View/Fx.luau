@@ -41,6 +41,38 @@ local function easeOut(t: number): number
 	return 1 - (1 - t) ^ 3
 end
 
+-- Un modelo de assets tarda un poco en verse la primera vez que sale. Enseñándolo antes, diminuto y casi transparente, ya está
+-- listo cuando hace falta: así la primera luna violeta no llega tarde.
+local warmed: { [string]: boolean } = {}
+function Fx.warm(group: string, name: string)
+	local source = Make.asset(group, name)
+	if not source or warmed[name] then
+		return
+	end
+	warmed[name] = true
+	local copy = source:Clone()
+	for _, part in copy:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow =
+				true, false, false, false, false
+			part.Transparency = math.max(part.Transparency, 0.96)
+		end
+	end
+	copy:ScaleTo(0.25 / copy:GetExtentsSize().Magnitude)
+	copy.Parent = Make.Folder
+	local age = 0
+	Fx.run(function(dt)
+		age += dt
+		local camera = Workspace.CurrentCamera
+		if age > 3 or not camera then
+			copy:Destroy()
+			return true
+		end
+		copy:PivotTo(camera.CFrame * CFrame.new(0, -4, -12))
+		return nil
+	end)
+end
+
 -- Reserva de piezas ------------------------------------------------------------------------------
 
 local PARKED = CFrame.new(0, -4000, 0)
@@ -351,6 +383,8 @@ local function stepBits(dt: number)
 		return
 	end
 	local parts: { BasePart }, frames: { CFrame } = {}, {}
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else UP * 9999
 	for index = #bits, 1, -1 do
 		local bit = bits[index]
 		bit.Age += dt
@@ -368,9 +402,11 @@ local function stepBits(dt: number)
 			bit.Velocity = Vector3.new(bit.Velocity.X * 0.6, -bit.Velocity.Y * 0.45, bit.Velocity.Z * 0.6)
 		end
 		bit.Rotation *= CFrame.Angles(bit.Spin.X * dt, bit.Spin.Y * dt, bit.Spin.Z * dt)
-		local left = 1 - bit.Age / bit.Life
-		if left < 0.35 then
-			bit.Part.Size = Vector3.one * math.max(bit.Size * left / 0.35, 0.05)
+		-- Al acabar se encogen. También al venirse a la cámara: una piedra pegada a ella taparía la pantalla
+		local fit =
+			math.min((1 - bit.Age / bit.Life) / 0.35, math.clamp((bit.Position - eye).Magnitude / 7 - 0.3, 0, 1), 1)
+		if fit < 1 or bit.Part.Size.X < bit.Size then
+			bit.Part.Size = Vector3.one * math.max(bit.Size * fit, 0.05)
 		end
 		table.insert(parts, bit.Part)
 		table.insert(frames, bit.Rotation + bit.Position)
@@ -455,14 +491,29 @@ local function giveRing(ring: Ring)
 	table.insert(spareRings, ring)
 end
 
-function Fx.ring(position: Vector3, from: number, to: number, color: Color3, duration: number, width: number?)
+-- Con `turn`, no va tumbado: un aro de aire alrededor de quien sale disparado.
+function Fx.ring(
+	position: Vector3,
+	from: number,
+	to: number,
+	color: Color3,
+	duration: number,
+	width: number?,
+	turn: CFrame?
+)
 	local ring = takeRing(color)
-	ring.Holder.CFrame = CFrame.new(position)
+	ring.Holder.CFrame = CFrame.new(position) * (turn or CFrame.identity)
 	local age, thick = 0, width or 2
 	Fx.run(function(dt)
 		age += dt
 		local t = math.min(age / duration, 1)
-		shapeRing(ring, math.max(from + (to - from) * easeOut(t), 0.1), thick * (1 - t * 0.6), t * t)
+		local shown = 1 - t * t
+		local camera = Workspace.CurrentCamera
+		if turn and camera then
+			-- La cámara lo cruza detrás de quien corre: al llegar a ella ya no tiene que verse
+			shown *= math.clamp(((camera.CFrame.Position - position).Magnitude - 7) / 5, 0, 1)
+		end
+		shapeRing(ring, math.max(from + (to - from) * easeOut(t), 0.1), thick * (1 - t * 0.6), 1 - shown)
 		if t >= 1 then
 			giveRing(ring)
 			return true

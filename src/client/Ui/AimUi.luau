@@ -13,6 +13,7 @@ local WeaponStats = require(ReplicatedStorage.Shared.WeaponStats)
 local Audio = require(script.Parent.Parent.Controllers.Audio)
 local CameraController = require(script.Parent.Parent.Controllers.CameraController)
 local Input = require(script.Parent.Parent.Controllers.Input)
+local MonsterView = require(script.Parent.Parent.View.MonsterView)
 local WeaponView = require(script.Parent.Parent.View.WeaponView)
 local Actions = require(script.Parent.Actions)
 local DialogueUi = require(script.Parent.DialogueUi)
@@ -284,6 +285,21 @@ local function buildMarker()
 end
 
 local aside = Vector2.zero -- cuánto se aparta ahora mismo
+local prey: MonsterView.View? = nil -- a qué bicho señala, si el objetivo es acabar con ellos
+
+-- El bicho de esa especie más cercano. No salta de uno a otro por unos pasos de diferencia.
+local function nearestPrey(species: string, from: Vector3): MonsterView.View?
+	local best: MonsterView.View?, gap = nil, math.huge
+	for _, view in MonsterView.All do
+		if view.Species == species and view.Ready and not view.Gone then
+			local distance = (view.Center - from).Magnitude - (if view == prey then 12 else 0)
+			if distance < gap then
+				best, gap = view, distance
+			end
+		end
+	end
+	return best
+end
 
 local function stepMarker(state: Instance, now: number, dt: number)
 	local target = state:GetAttribute("Marker")
@@ -302,6 +318,12 @@ local function stepMarker(state: Instance, now: number, dt: number)
 		end
 		point = boat.CFrame:PointToWorldSpace(target)
 	end
+	local species = state:GetAttribute("MarkerPrey")
+	prey = if type(species) == "string" then nearestPrey(species, root.Position) else nil
+	if prey then
+		point = prey.Center + Vector3.new(0, 4, 0)
+	end
+	arrow.TextColor3 = if species then C.Red else C.Yellow
 	local distance = (point - root.Position).Magnitude
 	if distance < 7 then
 		marker.Visible = false

@@ -2,18 +2,18 @@
 -- Quién lleva un aura y cuándo se ve. Qué aura, lo dice el atributo "Aura" (server/Services/Lockers); cómo es y cómo se mueve
 -- cada una, View/Auras.
 --
--- Para que no pese en un móvil: solo se dibujan las que se tienen cerca, todas las piezas de todas se mueven con una sola
--- llamada, y las de quien está quieto y lejos, no en todos los cuadros. Y para que no estorbe: la propia se recoge si la cámara
--- se pega a la espalda.
+-- Para que no pese en un móvil: solo se dibujan las que se tienen cerca, con sus luces y partículas más cerca todavía; todas las
+-- piezas de todas se mueven con una sola llamada, y las de quien está quieto y lejos, no en todos los cuadros. Y para que no
+-- estorbe: al pelear, lo alto se agacha. La propia, además, con un jefe despierto delante, y se recoge si la cámara se le pega.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local RouteConfig = require(ReplicatedStorage.Shared.Config.RouteConfig)
+local SimWorld = require(ReplicatedStorage.Shared.Simulation.SimWorld)
 local Input = require(script.Parent.Parent.Controllers.Input)
 local Auras = require(script.Parent.Auras)
-local Fx = require(script.Parent.Fx)
 local Make = require(script.Parent.Make)
 local Rigs = require(script.Parent.Rigs)
 
@@ -22,13 +22,18 @@ type Worn = {
 	Aura: Auras.Aura,
 	Stage: Auras.Stage,
 	Shown: boolean,
+	Fine: boolean, -- ¿lleva encendido lo fino?
+	Seen: boolean, -- ¿ha salido ya alguna vez?
 	Count: number, -- cuadros desde que existe
 	Owed: number, -- tiempo que lleva sin moverse
+	Marks: { [string]: any }, -- los contadores de saltos y dashes, para notar los nuevos
+	Fights: number, -- cuándo peleó por última vez
 }
 type Stand = {
 	Id: string,
 	Feet: CFrame,
 	Scale: number,
+	Sight: number?, -- desde dónde se ve, si no es desde tan lejos como las de la entrada
 	Dummy: { BasePart }, -- el maniquí, y dónde va cada pieza respecto a sus pies
 	Rests: { CFrame },
 	Worn: Worn?,
@@ -36,10 +41,13 @@ type Stand = {
 type Choice = { Key: any, Far: number }
 
 local SIGHT = 120 -- a cuántos studs de la cámara dejan de dibujarse
-local MOST, MOST_TOUCH = 12, 7 -- y cuántas a la vez, además de la propia
-local SIGHT_STAND = 75 -- las de los maniquíes, desde más cerca: que no le quiten el sitio a la de nadie
+local SIGHT_STAND, SIGHT_STAND_TOUCH = 160, 95 -- las de los maniquíes, desde la llegada al lobby: son el reclamo de la tienda
+local MOST, MOST_TOUCH = 12, 6 -- y cuántas a la vez, además de la propia: las más cercanas
 local FULL, HALF = 35, 70 -- quietas, más allá de FULL se mueven en uno de cada dos cuadros, y más allá de HALF, en uno de cada tres
+local FINE, FINE_TOUCH = 60, 38 -- hasta dónde llevan lo fino: luces, partículas y el viento de la tormenta (Stage.Fine)
 local CLOSE = 5.5 -- con la cámara más cerca que esto, la propia se recoge
+local CALM = 1.6 -- lo que tarda en volver a levantarse lo alto después de pelear
+local FALL = 14 -- hasta dónde se busca el suelo debajo de quien salta
 local LEVEL = RouteConfig.WaterLevel
 local UP = Vector3.yAxis
 local SPIN = 0.4 -- lo que gira un maniquí, en radianes por segundo
@@ -47,6 +55,7 @@ local SPIN = 0.4 -- lo que gira un maniquí, en radianes por segundo
 local worn: { [Player]: Worn } = {}
 local stands: { Stand } = {}
 local near: { [any]: boolean } = {} -- quién está entre los más cercanos
+local foes: { { Home: Vector3?, Reach: number } } = {} -- los jefes despiertos y hasta dónde se pelea con cada uno
 local trial: { Id: string, Until: number }? = nil
 local localPlayer = Players.LocalPlayer
 
@@ -64,22 +73,19 @@ local function create(id: string, scale: number?): Worn?
 	for _, item in aura.Lively do
 		item.Enabled = false
 	end
+	for _, item in aura.Fine do
+		item.Enabled = false
+	end
 	return {
 		Aura = aura,
 		Shown = false,
+		Fine = false,
+		Seen = false,
 		Count = 0,
 		Owed = 0,
-		Stage = {
-			Feet = Vector3.zero,
-			Turn = CFrame.identity,
-			Shoulder = Vector3.zero,
-			Drag = Vector3.zero,
-			Pace = 0,
-			Rest = 0,
-			Age = 0,
-			Now = 0,
-			Dt = 0,
-		},
+		Marks = {},
+		Fights = -99,
+		Stage = Auras.stage(),
 	}
 end
 
@@ -91,13 +97,27 @@ local function drop(player: Player)
 	end
 end
 
+-- Lo fino, solo de cerca.
+local function refine(item: Worn, far: number)
+	local on = item.Shown and far < (if Input.isTouch() then FINE_TOUCH else FINE)
+	if item.Fine ~= on then
+		item.Fine, item.Stage.Fine = on, on
+		for _, extra in item.Aura.Fine do
+			extra.Enabled = on
+		end
+	end
+end
+
 -- La enseña o la recoge. Al volver a salir, se abre otra vez desde dentro.
 local function show(item: Worn, on: boolean)
 	if item.Shown == on then
 		return
 	end
 	item.Shown = on
+	item.Count = -1 -- se coloca en este mismo cuadro: si no, sus estelas unirían donde se guarda con donde sale
 	item.Stage.Age = 0
+	item.Stage.First = on and not item.Seen
+	item.Seen = item.Seen or on
 	for _, extra in item.Aura.Lively do
 		extra.Enabled = on
 		if on and extra:IsA("Trail") then
@@ -105,6 +125,7 @@ local function show(item: Worn, on: boolean)
 		end
 	end
 	if not on then
+		refine(item, 0)
 		for _, part in item.Aura.Parts do
 			part.CFrame = Auras.PARKED
 		end
@@ -124,11 +145,58 @@ local function wanted(player: Player): string?
 	return if type(id) == "string" then id else nil
 end
 
+-- ¿Ha subido este contador desde la última vez? (Los pone la simulación: ver shared/Simulation/MovementSim.)
+local function rose(item: Worn, root: BasePart, name: string): boolean
+	local count = root:GetAttribute(name) or 0
+	local before = item.Marks[name]
+	item.Marks[name] = count
+	return before ~= nil and before ~= count
+end
+
+-- El suelo que tiene debajo, con su cuesta. Se acerca poco a poco: así no da saltos en las escaleras.
+local function footing(stage: Auras.Stage, feet: Vector3, afloat: boolean, dt: number)
+	local hit = if afloat then nil else Workspace:Raycast(feet + UP * 2.5, UP * -(FALL + 2.5), SimWorld.groundParams)
+	local normal = if hit and hit.Normal.Y > 0.6 then hit.Normal else UP
+	local height = if hit then hit.Position.Y elseif afloat then feet.Y else feet.Y - FALL
+	-- De cara al norte del mundo, tumbado en la cuesta
+	local goal = CFrame.fromMatrix(Vector3.zero, normal:Cross(Vector3.zAxis).Unit, normal)
+	local before = stage.Floor
+	local far = math.abs(before.Y - height) > 5 or (before.Position - feet).Magnitude > 30
+	local pull = if far then 1 else 1 - math.exp(-20 * dt)
+	local tilt = if far then goal else before.Rotation:Lerp(goal, 1 - math.exp(-12 * dt))
+	stage.Floor = CFrame.new(feet.X, before.Y + (height - before.Y) * pull, feet.Z) * tilt
+end
+
+-- Los jefes que están despiertos. El del mar no tiene corro: cuenta desde cualquier sitio.
+local function scout()
+	table.clear(foes)
+	local state = ReplicatedStorage:FindFirstChild("State")
+	local monsters = state and state:FindFirstChild("Monsters")
+	for _, holder in if monsters then monsters:GetChildren() else {} do
+		if holder:GetAttribute("Elite") == true and holder:GetAttribute("Awake") == true then
+			local edge, home = holder:GetAttribute("Edge"), holder:GetAttribute("Home")
+			local ring = type(edge) == "number" and typeof(home) == "Vector3"
+			table.insert(foes, { Home = if ring then home else nil, Reach = if ring then edge + 30 else 0 })
+		end
+	end
+end
+
+-- ¿Tiene un jefe despierto delante quien mira? Entonces la suya, que queda justo en medio, es como si ya peleara.
+local function threatened(position: Vector3): boolean
+	for _, foe in foes do
+		if not foe.Home or (foe.Home - position).Magnitude < foe.Reach then
+			return true
+		end
+	end
+	return false
+end
+
 -- Dónde está, cuánto corre y cuánto lleva quieto. Devuelve false si ahora mismo no se tiene que ver.
-local function follow(rig: Rig, stage: Auras.Stage, dt: number, eye: Vector3): boolean
-	local root = rig.Root
+local function follow(rig: Rig, item: Worn, dt: number, eye: Vector3): boolean
+	local root, stage = rig.Root, item.Stage
 	local feet = root.Position - UP * (rig.Humanoid.HipHeight + root.Size.Y / 2)
-	if rig.Humanoid:GetState() == Enum.HumanoidStateType.Swimming then
+	local afloat = rig.Humanoid:GetState() == Enum.HumanoidStateType.Swimming
+	if afloat then
 		if root.Position.Y < LEVEL - 4 then
 			return false -- bucea
 		end
@@ -144,8 +212,24 @@ local function follow(rig: Rig, stage: Auras.Stage, dt: number, eye: Vector3): b
 	stage.Drag = stage.Drag:Lerp(-lag, 1 - math.exp(-7 * dt))
 	stage.Pace += (math.clamp(speed / 22, 0, 1) - stage.Pace) * (1 - math.exp(-6 * dt))
 	local held = rig.Data.Held
-	local busy = speed > 1.5 or math.abs(velocity.Y) > 4 or (held ~= nil and held.Ready > 0.1)
+	local tense = rig.IsLocal and threatened(root.Position)
+	local busy = tense or speed > 1.5 or math.abs(velocity.Y) > 4 or (held ~= nil and held.Ready > 0.1)
 	stage.Rest = if busy then 0 else stage.Rest + dt
+	-- Peleando, lo alto se agacha. En la propia, también al moverse: que no tape por dónde se va
+	local now = os.clock()
+	local struck = rig.Data.StruckAt
+	if tense or (held ~= nil and held.Ready > 0.1) or (struck and now - struck < CALM) then
+		item.Fights = now
+	end
+	local fighting = now - item.Fights < CALM
+	local grand = if fighting then 0 elseif rig.IsLocal then 1 - 0.55 * stage.Pace else 1
+	stage.Grand += (grand - stage.Grand) * (1 - math.exp(-4 * dt))
+	stage.Fight += ((if fighting then 1 else 0) - stage.Fight) * (1 - math.exp(-5 * dt))
+	stage.Struck = if struck then now - struck else 99
+	stage.Landed = if rose(item, root, "LandSeq") then 0 else stage.Landed + dt
+	stage.Dashed = if rose(item, root, "DashSeq") then 0 else stage.Dashed + dt
+	stage.Own, stage.Eye, stage.Aboard = rig.IsLocal, eye, root:GetAttribute("OnBoat") == true
+	footing(stage, feet, afloat, dt)
 	local _, yaw = root.CFrame:ToOrientation()
 	stage.Turn = CFrame.Angles(0, yaw, 0)
 	stage.Shoulder = root.CFrame:PointToWorldSpace(rig.LeftShoulder)
@@ -169,32 +253,38 @@ end
 -- Los más cercanos a la cámara. No hace falta mirarlo en cada cuadro.
 local function choose(eye: Vector3)
 	table.clear(near)
+	local touch = Input.isTouch()
 	local list: { Choice } = {}
+	local function add(key: any, far: number, sight: number)
+		if far < sight then
+			table.insert(list, { Key = key, Far = far })
+		end
+	end
 	for player, rig in Rigs.All do
 		if wanted(player) then
-			local far = if rig.IsLocal then 0 else (rig.Root.Position - eye).Magnitude
-			table.insert(list, { Key = player, Far = far })
+			add(player, if rig.IsLocal then 0 else (rig.Root.Position - eye).Magnitude, SIGHT)
 		end
 	end
 	for _, stand in stands do
-		local far = (stand.Feet.Position - eye).Magnitude
-		if far < SIGHT_STAND then
-			table.insert(list, { Key = stand, Far = far })
-		end
+		local sight = stand.Sight or if touch then SIGHT_STAND_TOUCH else SIGHT_STAND
+		add(stand, (stand.Feet.Position - eye).Magnitude, sight)
 	end
 	table.sort(list, function(a: Choice, b: Choice)
 		return a.Far < b.Far
 	end)
-	for index = 1, math.min(#list, (if Input.isTouch() then MOST_TOUCH else MOST) + 1) do
-		if list[index].Far < SIGHT then
-			near[list[index].Key] = true
-		end
+	for index = 1, math.min(#list, (if touch then MOST_TOUCH else MOST) + 1) do
+		near[list[index].Key] = true
 	end
 end
 
--- En los escaparates de la tienda del lobby: la lleva puesta Mopsy, una fregona, que da vueltas despacio.
-function AuraView.stand(feet: CFrame, id: string, scale: number)
-	local stand: Stand = { Id = id, Feet = feet, Scale = scale, Dummy = {}, Rests = {}, Worn = nil }
+-- En la tienda del lobby: la lleva puesta Mopsy, una fregona, que da vueltas despacio.
+function AuraView.stand(feet: CFrame, id: string, scale: number, sight: number?)
+	for _, other in stands do
+		if other.Id == id and (other.Feet.Position - feet.Position).Magnitude < 1 then
+			return -- su marca se fue de lejos y ha vuelto a cargarse: ya está puesto
+		end
+	end
+	local stand: Stand = { Id = id, Feet = feet, Scale = scale, Sight = sight, Dummy = {}, Rests = {}, Worn = nil }
 	local source = Make.asset("Auras", "maniqui")
 	if source then
 		local dummy = source:Clone()
@@ -234,9 +324,11 @@ function AuraView.start()
 		if now - chosen > 0.3 then
 			chosen = now
 			choose(eye)
+			scout()
 		end
 		table.clear(parts)
 		table.clear(frames)
+		local busy = false -- como mucho se crea una en cada cuadro: todas a la vez darían un tirón
 
 		local function draw(item: Worn, owed: number)
 			local stage, aura = item.Stage, item.Aura
@@ -261,35 +353,41 @@ function AuraView.start()
 				continue
 			end
 			if not item then
-				local made = create(id)
+				local made = if busy then nil else create(id)
 				if not made then
 					continue
 				end
+				busy = true
 				worn[player], item = made, made
-				if rig.IsLocal then
-					Fx.ring(rig.Root.Position - UP * 2, 0.6, 5, Color3.fromRGB(255, 232, 190), 0.35, 0.8)
-				end
 			end
 			local owed = due(item, if rig.IsLocal then 0 else (rig.Root.Position - eye).Magnitude, dt)
 			if owed then
-				local seen = follow(rig, item.Stage, owed, eye)
+				local seen = follow(rig, item, owed, eye)
 				show(item, seen)
+				refine(item, (rig.Root.Position - eye).Magnitude)
 				if seen then
 					draw(item, owed)
 				end
 			end
 		end
 		for _, stand in stands do
-			local item = stand.Worn or (if near[stand] then create(stand.Id, stand.Scale) else nil)
+			local item = stand.Worn
+			if not item and near[stand] and not busy then
+				item = create(stand.Id, stand.Scale)
+				busy = item ~= nil
+			end
 			if not item then
 				continue
 			end
 			stand.Worn = item
 			show(item, near[stand] == true)
-			local owed = if item.Shown then due(item, (stand.Feet.Position - eye).Magnitude, dt) else nil
+			local far = (stand.Feet.Position - eye).Magnitude
+			refine(item, far)
+			local owed = if item.Shown then due(item, far, dt) else nil
 			if owed then
 				local stage, turned = item.Stage, stand.Feet * CFrame.Angles(0, now * SPIN % (math.pi * 2), 0)
-				stage.Feet, stage.Turn = turned.Position, turned.Rotation
+				stage.Feet, stage.Turn, stage.Eye = turned.Position, turned.Rotation, eye
+				stage.Floor = stand.Feet
 				stage.Shoulder = turned:PointToWorldSpace(Vector3.new(-1, 3.5, 0))
 				stage.Rest += owed
 				draw(item, owed)

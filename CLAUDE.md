@@ -7,7 +7,7 @@ Juego cooperativo de Roblox hecho con Rojo y Luau `--!strict`. Antes de tocar na
 - `README.md`: cómo está organizado el código, dónde se cambia cada cosa y sus reglas técnicas.
 - `assets/README.md`: cómo tiene que ser un modelo propio.
 - `docs/estadisticas.md`: qué apunta el juego sobre dónde se va la gente (`server/Services/Logbook.luau`) y cómo se lee. Mírala antes de decidir qué isla mejorar.
-- `docs/miniaturas.md`: solo para las miniaturas de la página del juego. Qué exige Roblox, seis escenas propuestas y cómo fotografiarlas.
+- `docs/miniaturas.md`: solo para las miniaturas de la página del juego. Qué exige Roblox, con qué criterio están hechas y cómo hacer más.
 
 ## Probar rápido
 
@@ -25,7 +25,7 @@ Juego cooperativo de Roblox hecho con Rojo y Luau `--!strict`. Antes de tocar na
 - El diseño lo decide quien dirige. No inventes jefes, nombres ni islas: propón y espera.
 - Los jefes importan más que las islas, cuyos detalles y personajes pueden cambiar. Todas llevan ya el mismo diseño (R87): bloques, casas con botín y la estética del lobby. Cómo se hace una, en `docs/estilo.md`.
 - Los conceptos y las animaciones de los jefes le gustan como están: no los rehagas si no lo pide.
-- Los nombres e ideas de las islas 7 a 12, sus jefes, los de las islas 1 a 5 y Su Piojeza son propuestas: se inventaron porque lo pidió para esos encargos. También lo son los Cachivaches, el Cofre Gallina, los carteles, todos los nombres en inglés, lo que cuenta cada isla y sus letreros, las frases de los hilos, los detalles de las vidas, las auras y skins con sus precios, y lo que toca en cada recompensa (preguntas 36 y 39 a 46 del GDD).
+- Los nombres e ideas de las islas 7 a 12, sus jefes, los de las islas 1 a 5 y Su Piojeza son propuestas: se inventaron porque lo pidió para esos encargos. También lo son los Cachivaches, el Cofre Gallina, los carteles, todos los nombres en inglés, lo que cuenta cada isla y sus letreros, las frases de los hilos, los detalles de las vidas, las auras y skins con sus precios, y lo que toca en cada recompensa (preguntas 36 y 39 a 47 del GDD).
 - **Las armas no se guardan** de un viaje a otro: solo las que cuestan Robux y las que regala quien creó el juego. Las de las recompensas son prestadas, para un viaje. Las balas son infinitas: no añadas munición.
 - No publiques el juego ni subas nada a Roblox (mallas, imágenes, animaciones, pases) sin que lo pida.
 - Commit y push, solo cuando los pida. El repositorio es público: `docs/referencias/lobby-escala-muelle.png` y `lobby-escala-plaza.png` enseñan nombres de otros jugadores y se quedan fuera, así que nada de `git add -A`.
@@ -35,8 +35,8 @@ Juego cooperativo de Roblox hecho con Rojo y Luau `--!strict`. Antes de tocar na
 
 Qué es cada una lo dicen las secciones 6 y 9 del GDD.
 
-- **Modelos:** en `blender/taller`, una función por modelo. Se traen al juego con `tools/modelos.js`, sin subir nada a Roblox (pasos, en `blender/README.md`). El hacha es el modelo de quien dirige, y la espada de fuego la dibuja el código.
-- **Cómo se mueven:** las armas, en `client/View/WeaponMotion.luau`; las auras, en `client/View/Auras.luau`. En algo pegado a un personaje, nunca cambies el `C0` de un `Weld` en cada cuadro: usa `Make.joint` (por qué, en las reglas técnicas del `README.md`).
+- **Modelos:** en `blender/taller`, una función por modelo. Se traen al juego con `tools/modelos.js`, sin subir nada a Roblox (pasos, en `blender/README.md`). El hacha es el modelo de quien dirige.
+- **Cómo se mueven:** las armas, en `client/View/WeaponMotion.luau`; cada aura, en su archivo de `client/View/Auras`; los tajos y los poderes de las de filo, en `Slash.luau`, `Moon.luau` y `Phoenix.luau`. En algo pegado a un personaje, nunca cambies el `C0` de un `Weld` en cada cuadro: usa `Make.joint` (por qué, en las reglas técnicas del `README.md`).
 - **Daño:** entre un puerto y el siguiente se tiene que notar (R98). Si tocas `WeaponConfig`, van a la vez la vida de bichos y jefes (`Tiers`, en `MonsterConfig`), las torretas y trampas (`ShopConfig`) y los cañones (`Cannon`, en `BoatConfig`). Para medirlo, el muñeco (`node tools/robot.js armas`) y, como mucho, un jefe: así lo pidió quien dirige.
 - **Las auras y las skins solo cambian el aspecto.** Cuáles hay, en `CosmeticConfig`; con qué se ganan, en `RewardConfig`; quién tiene cada una y cómo se guarda, en `server/Services/Lockers.luau`. Lo más vistoso se vende: no lo regales en las recompensas.
 

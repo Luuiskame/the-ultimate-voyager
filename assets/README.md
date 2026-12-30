@@ -15,9 +15,10 @@ Casi todo lo que ves en el juego se construye con piezas simples por código. Pa
 | Carpeta | Nombre del archivo |
 |---|---|
 | `Monstruos` | `cangrejo`, `planta`, `coquero`, `tiburon`, `piranha`, `medusa`, `arana`, `aranita`, `gallina`, `tela`, `pescador`, `entrenador`, `banista`, `costurera`, `diva`, `viuda`, `inquilino`, `chasquido`, `manta`, `pulpini`, `farolero`, `forjamares`, `piojeza`, `piojito`, `reycangrejo`, `muneco`. Los nueve primeros son los Cachivaches y tienen nombre de animal: qué es cada uno está en la [guía de estilo](../docs/estilo.md#los-cachivaches) |
-| `Armas` | `revolver`, `pistola`, `trabuco`, `r15`, `metralleta`, `ak47`, `rifle`, `arponera`, `ancla`, `sable`, `espada`, `espadafuego`, `hacha`. Todas tienen ya su modelo, menos `espadafuego`; el del hacha es un boceto. Sustituye el que quieras |
+| `Armas` | `revolver`, `pistola`, `trabuco`, `r15`, `metralleta`, `ak47`, `rifle`, `arponera`, `ancla`, `sable`, `espada`, `espadafuego`, `hacha`. Todas tienen ya su modelo; el del hacha es un boceto. Sustituye el que quieras |
 | `Skins` | Los `Id` de las skins, en `src/shared/Config/CosmeticConfig.luau`. Siguen las reglas de su arma |
 | `Auras` | Las piezas de cada aura, y `maniqui` (la fregona de la tienda). El origen, en el centro de la pieza; el del maniquí, en el suelo |
+| `Golpes` | `luna` y `fenix`: lo que sale con el poder de la Espada morada y el de la Espada de fuego |
 | `Numeros` | `0` a `9` y `llama`, para el puesto del top 10 |
 | `Jefe` | `Tragamares` |
 | `Barco` | `Barco` |

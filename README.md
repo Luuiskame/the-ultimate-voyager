@@ -62,6 +62,7 @@ El lobby es un servidor público. Al zarpar, cada tripulación pasa a un **servi
 |---|---|
 | Servidor público | Solo el lobby |
 | Servidor reservado | Solo la ruta, para una tripulación |
+| Servidor privado al que llega alguien sin tripulación: la *preview* de los *early testers* | El lobby, además de la ruta, que ya había empezado a construirse |
 | Archivo local de Studio | Las dos cosas juntas. Roblox no deja viajar entre servidores desde ahí, así que sale un grupo cada vez |
 
 **Para ensayar el servidor de una tripulación sin publicar:** antes de dar a Play, pon en `Workspace` el atributo `EnsayoViaje` (número) con cuántas personas son. El juego arranca directamente como ese mar. Bórralo al terminar.
@@ -71,7 +72,7 @@ El lobby es un servidor público. Al zarpar, cada tripulación pasa a un **servi
 Lo que hay que hacer en Roblox. Los puntos 2 y 3 están hechos.
 
 1. **Viajes aparte:** no hay que activar nada. El máximo de jugadores por servidor vale a la vez para el lobby y para los viajes, así que tiene que ser 6 o más. Compruébalo con dos grupos zarpando a la vez.
-2. **Armas, auras y skins de pago:** hecho. Los 21 pases están a la venta, y sus ID, en `LobbyShopConfig.luau` (armas) y `CosmeticConfig.luau` (auras y skins). La lista, y cómo añadir otro, en [docs/pases.md](docs/pases.md).
+2. **Armas, auras y skins de pago:** hecho. Los 25 pases están a la venta, y sus ID, en `LobbyShopConfig.luau` (armas) y `CosmeticConfig.luau` (auras y skins). La lista, y cómo añadir otro, en [docs/pases.md](docs/pases.md).
    - El precio que se cobra es el del pase, y se puede cambiar sin publicar otra vez: la tienda enseña el que haya en Roblox, y *Coming soon* si no está a la venta. El `Robux` del código solo sale hasta que Roblox contesta.
    - Roblox da por comprados todos los pases a quien creó el juego, así que `LobbyShop` no se los cuenta. Los precios los ve cualquier otra cuenta o, en Studio, la tuya con el modo dueño apagado (panel `P`).
 3. **Volver por 52 Robux:** hecho. El *Developer Product* se llama *Revive* y su ID está en `Product`, en `ReviveConfig.luau`. El precio se cambia en Creator Hub → Monetization → Developer Products: el juego enseña el que haya ahí, sin publicar otra vez. Con `Product` a 0 deja de venderse, y quien se queda sin vidas solo puede mirar hasta que acabe el viaje. Quien publica el juego levanta a cualquiera gratis en los dos casos.
@@ -127,7 +128,9 @@ Cada comando abre una conversación directa con ese agente. Desde una sesión no
 | Cambiar las recompensas por día o por tiempo de juego | `RewardConfig.luau`. El panel, en `client/Ui/RewardUi.luau`; quién cobra y cómo se guarda, en `Services/Lockers.luau` |
 | Cambiar el nombre, el texto o el pase de un aura o una skin | `CosmeticConfig.luau` |
 | Cambiar lo que cuesta en Robux un arma, un aura o una skin | En su pase, en Creator Hub → Monetization → Passes. Se nota al volver a entrar, sin publicar otra vez |
-| Cambiar cómo se mueve un aura | Su función en `client/View/Auras.luau`. Cuántas se ven a la vez y desde dónde, en `client/View/AuraView.luau` |
+| Cambiar cómo se mueve un aura | Su archivo en `client/View/Auras`. Lo que comparten todas, en `Kit.luau`, ahí mismo; lo de las sutiles, que son solo luz, en `Energia.luau`. Cuántas se ven a la vez y desde dónde, en `client/View/AuraView.luau` |
+| Cambiar cómo se ven los tajos y los poderes de las armas de filo | `client/View/Slash.luau` (`Styles`, los colores de cada arma), `Moon.luau` (la Luna violeta) y `Phoenix.luau` (el Fénix). A quién dan, cuánto y cada cuánto no está ahí, sino en `WeaponConfig.luau` |
+| Dibujar una luz: un halo, un rayo, una mancha en el suelo | `client/View/Glow.luau`: usa las texturas que ya trae Roblox |
 | Cambiar cómo se ve un arma, una skin o una pieza de un aura | Su función en `blender/taller`, y traerla al juego ([blender/README.md](blender/README.md#el-taller-armas-skins-auras-y-números)) |
 | Cambiar lo que hace un arma en reposo, o cómo se mueven sus piezas | `client/View/WeaponMotion.luau`: `TRICKS` son las gracias; `BONES`, las piezas; `HANGING`, lo que cuelga |
 | Cambiar los nombres del lobby o las marcas de los compañeros | `client/View/NameView.luau` y `client/Ui/MateUi.luau`. Los colores de cada tripulante, en `client/Ui/CrewColors.luau` |
@@ -160,7 +163,7 @@ Cada comando abre una conversación directa con ese agente. Desde una sesión no
 | Cambiar cómo se nada, o el salto con el que se sale del agua | `Swim` y `SwimLeap`, en `MovementConfig.luau` |
 | Añadir un arma | `WeaponConfig.luau` (también en `Order`) y su dibujo en `client/View/WeaponModels.luau`. Si tiene modelo en `assets/Armas`, se usa ese. Sale sola en la armería de su puerto, en la tienda y la zona de tiro del lobby y en el panel de regalos; para venderla por Robux, una línea en `SALE`, en `LobbyShopConfig.luau`, con su pase y su precio. Un poder que no exista todavía se programa en `Simulation/WeaponSim.luau` y `Services/Combat.luau` |
 | Añadir una skin | Su modelo en `blender/taller/skins.py` (`arma_loquesea`), con los mismos puntos que el arma; traerlo al juego, y una línea en `CosmeticConfig.luau` con ese nombre. Si se gana, en `RewardConfig.luau`. Sale sola en la tienda y en la taquilla |
-| Añadir un aura | Sus piezas en `blender/taller/auras.py`, cómo se mueven en `client/View/Auras.luau` (una función de `build` que se llame como su `Id`) y una línea en `CosmeticConfig.luau` |
+| Añadir un aura | Sus piezas en `blender/taller/auras.py`; un archivo en `client/View/Auras`, que diga cómo se mueven, y una línea con su `Id` en `init.luau`, ahí mismo; lo que ocupa, en `SHOTS`, en `client/Ui/CosmeticIcon.luau`, y una línea en `CosmeticConfig.luau`. Una sutil no lleva piezas: parte de `Energia.luau`, y en las fichas la pinta `client/Ui/EnergyIcon.luau`. El sitio donde se enseña en la tienda, en `World/LobbyMap.luau` |
 | Activar un accesorio de arma | `UpgradeConfig.luau` (`Available = true`) y venderlo en `ShopConfig.luau`. Falta programar la compra (`Kind = "Attachment"`) en `Services/Shop.luau` |
 | Añadir una isla | Una entrada en `RouteConfig.luau` y su archivo en `World/Islands` (o un modelo en `assets/Islas`). Las estadísticas la cuentan solas, pero los pasos de detrás cambian de número |
 | Añadir otra ciudad | Una entrada en `RouteConfig.luau` con `Kind = "City"` y su `Checkpoint`, y una línea en `World/Islands/init.luau`: `Puerto2`, `Puerto3` y `Puerto4` usan el mismo archivo que `PuertoAlegre`. Las tiendas venden solas lo de su puerto |

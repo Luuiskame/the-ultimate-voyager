@@ -22,6 +22,7 @@ export type Frame = {
 	Quiet: boolean, -- quieto y sin nada entre manos
 	Speed: number, -- a qué velocidad anda, en studs por segundo
 	Velocity: Vector3,
+	Open: number, -- cuánto se abre la hoja de la espada morada: 0, entera; 1, en pedazos hasta donde alcanza el tajo
 	Near: boolean, -- ¿se ve bien? De lejos, los huesos no se mueven
 }
 -- Lo que hace con la mano y el arma. At va en brazos; Pose es un giro completo, y Blend, cuánto manda.
@@ -89,7 +90,42 @@ local function claw(side: number): (Look) -> CFrame
 	end
 end
 
+-- Los pedazos de la espada morada: los sujeta el rayo que lleva dentro. En calma flotan y crujen; al cortar se separan, cada uno
+-- más lejos que el anterior, y la espada llega hasta donde llega el tajo.
+local SPREAD = { 0.5, 1.5, 2.6, 3.6 } -- la guarda, el medio, la punta de la hoja y la aguja
+WeaponMotion.STRETCH = SPREAD[4]
+local function shard(row: number, side: number): (Look) -> CFrame
+	return function(c)
+		local open, own = c.F.Open, row * 1.9 + side
+		local jitter = math.sin(c.T * 23 + own * 3) * (0.012 + 0.05 * open)
+		local lift = side * (0.03 + 0.025 * math.sin(c.T * 1.6 + own) + 0.05 * c.Trick + 0.16 * open * (row % 2))
+		return CFrame.new(jitter, lift + jitter, -SPREAD[row] * open + 0.03 * math.sin(c.T * 1.2 + own * 2))
+			* A(side * 0.09 * open + 0.012 * math.sin(c.T * 1.9 + own), 0, open * 0.5 * math.sin(own * 2))
+	end
+end
+
+-- Las lenguas de la espada de fuego: entran y salen de la hoja, cada una a su aire. Al cortar se estiran y se van hacia atrás.
+local function tongue(row: number): (Look) -> CFrame
+	return function(c)
+		local lively = math.max(c.M.Flap, c.F.Open)
+		local lick = math.sin(c.T * (7 + row) + row * 2.1) * 0.6 + math.sin(c.T * (13 + row * 1.7)) * 0.4
+		return CFrame.new(0, -0.14 + 0.16 * lick + 0.34 * lively, 0.12 * lively) * A(0.2 * lick + 0.5 * lively, 0, 0)
+	end
+end
+
 local BONES: { [string]: (Look) -> CFrame } = {
+	Llama1 = tongue(1),
+	Llama2 = tongue(2),
+	Llama3 = tongue(3),
+	Llama4 = tongue(4),
+	Llama5 = tongue(5),
+	TrozoA1 = shard(1, 1),
+	TrozoA2 = shard(1, -1),
+	TrozoB1 = shard(2, 1),
+	TrozoB2 = shard(2, -1),
+	TrozoC1 = shard(3, 1),
+	TrozoC2 = shard(3, -1),
+	Punta = shard(4, 0),
 	Tambor = function(c)
 		return A(0, 0, c.M.Drum)
 	end,
@@ -167,8 +203,9 @@ local HANGING: { [string]: { Pull: number, Drag: number, Wind: number } } = {
 	Banderin = { Pull = 40, Drag = 6, Wind = 0.05 },
 	Cinta1 = { Pull = 40, Drag = 6, Wind = 0.045 },
 	Cinta2 = { Pull = 26, Drag = 4.6, Wind = 0.06 },
+	Cinta3 = { Pull = 18, Drag = 3.8, Wind = 0.07 },
 }
-local PARENTS: { [string]: string } = { Cinta2 = "Cinta1", Ocular = "Catalejo" }
+local PARENTS: { [string]: string } = { Cinta2 = "Cinta1", Cinta3 = "Cinta2", Ocular = "Catalejo" }
 
 -- Hacia dónde cae, visto desde el arma. Un muelle: así se pasa de largo y vuelve.
 local function hang(c: Look, name: string, rest: Vector3): Vector3
